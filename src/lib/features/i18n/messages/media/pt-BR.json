@@ -108,6 +108,7 @@
   "markers.clip": "Clipe",
   "markers.cut": "Corte",
   "markers.timestamp": "Marcador",
+  "markers.pairHint": "Adicionar marcadores {label}",
   "markers.delete": "Excluir marcadores",
   "markers.loopEndBeforeStart": "Mova o cursor após o início do loop",
   "markers.loopEndHint": "Defina o início do loop primeiro",

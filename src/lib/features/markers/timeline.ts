@@ -107,6 +107,7 @@ export function createTimeline() {
     const next = [...timestamps, newTimestamp].sort((a, b) => a.time - b.time);
 
     set(next);
+    return newTimestamp;
   }
 
   function removeTimestamp(

@@ -96,6 +96,7 @@
     toggleMute,
     togglePlay,
     addTimestamp,
+    addTimestampAndEdit,
     addLoopStart,
     addLoopEnd,
     handlePrevClick,
@@ -194,6 +195,7 @@
     toggleMute: () => void;
     togglePlay: () => void;
     addTimestamp: (offsetSeconds?: number) => void;
+    addTimestampAndEdit: () => void;
     addLoopStart: (offsetSeconds?: number) => void;
     addLoopEnd: (offsetSeconds?: number) => void;
     handlePrevClick: () => void;
@@ -828,6 +830,7 @@
         onTsMenuChange={(v: boolean) => (menuStore.tsMenuOpen = v)}
         onLoopMenuChange={(v: boolean) => (menuStore.loopMenuOpen = v)}
         {addTimestamp}
+        {addTimestampAndEdit}
         {addLoopStart}
         {addLoopEnd}
         addClipBoundary={clips.addClipBoundaryFromMedia}

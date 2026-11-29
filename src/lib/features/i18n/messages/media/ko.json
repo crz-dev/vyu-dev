@@ -105,6 +105,7 @@
   "markers.clip": "클립",
   "markers.cut": "컷",
   "markers.timestamp": "타임스탬프",
+  "markers.pairHint": "{label} 마커 추가",
   "markers.delete": "마커 삭제",
   "markers.loopEndBeforeStart": "재생 위치를 반복 시작 뒤로 이동하세요",
   "markers.loopEndHint": "먼저 반복 시작을 설정하세요",

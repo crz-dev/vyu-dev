@@ -162,7 +162,7 @@
   function positionMenu() {
     const rect = anchor?.getBoundingClientRect();
     if (!rect) return;
-    menuStyle = `left:${Math.round(rect.left + rect.width / 2)}px;top:${Math.round(rect.top - 12)}px;`;
+    menuStyle = `left:${Math.round(rect.left + rect.width / 2)}px;top:${Math.round(rect.top - 20)}px;`;
   }
 
   function portalMenu(node: HTMLElement) {
@@ -170,7 +170,7 @@
     const rect = anchor?.getBoundingClientRect();
     if (rect) {
       node.style.left = `${Math.round(rect.left + rect.width / 2)}px`;
-      node.style.top = `${Math.round(rect.top - 12)}px`;
+      node.style.top = `${Math.round(rect.top - 20)}px`;
     }
     return {
       destroy() {

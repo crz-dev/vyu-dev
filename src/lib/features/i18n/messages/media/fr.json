@@ -108,6 +108,7 @@
   "markers.clip": "Clip",
   "markers.cut": "Coupe",
   "markers.timestamp": "Horodatage",
+  "markers.pairHint": "Ajouter des marqueurs {label}",
   "markers.delete": "Supprimer les marqueurs",
   "markers.loopEndBeforeStart": "Placez la tête de lecture après le début de la boucle",
   "markers.loopEndHint": "Définissez d'abord le début de la boucle",

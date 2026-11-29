@@ -27,6 +27,60 @@
     { mode: "shuffle", key: "media.loop.mode.shuffle" },
   ];
 
+  function portalMenu(node: HTMLElement) {
+    const anchor = node.parentElement?.closest(
+      ".loop-menu-anchor",
+    ) as HTMLElement | null;
+    document.body.appendChild(node);
+    document.body.classList.add("loop-menu-open");
+    node.style.position = "fixed";
+    node.style.transform = "translateX(-50%)";
+    node.style.visibility = "hidden";
+    let gapBottom = 22;
+
+    function positionMenu() {
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      node.style.left = `${Math.round(rect.left + rect.width / 2)}px`;
+      gapBottom = window.innerHeight - rect.top + 22;
+      node.style.bottom = `${Math.round(gapBottom)}px`;
+      node.style.marginLeft = "0px";
+      node.style.marginBottom = "0px";
+
+      const menuRect = node.getBoundingClientRect();
+      const padding = 8;
+      let shiftX = 0;
+      if (menuRect.left < padding) {
+        shiftX = padding - menuRect.left;
+      } else if (menuRect.right > window.innerWidth - padding) {
+        shiftX = window.innerWidth - padding - menuRect.right;
+      }
+      if (shiftX !== 0) node.style.marginLeft = `${shiftX}px`;
+      if (menuRect.top < padding) {
+        gapBottom -= padding - menuRect.top;
+        node.style.bottom = `${Math.round(gapBottom)}px`;
+      }
+    }
+
+    const frame = requestAnimationFrame(() => {
+      positionMenu();
+      node.style.visibility = "";
+    });
+    const settleTimer = setTimeout(positionMenu, 420);
+    const onResize = () => requestAnimationFrame(positionMenu);
+    window.addEventListener("resize", onResize);
+
+    return {
+      destroy() {
+        cancelAnimationFrame(frame);
+        clearTimeout(settleTimer);
+        window.removeEventListener("resize", onResize);
+        document.body.classList.remove("loop-menu-open");
+        node.remove();
+      },
+    };
+  }
+
   function animStyle(index: number): string {
     return `animation: tsDropItemPopIn 200ms cubic-bezier(0.22, 0.8, 0.3, 1) backwards; animation-delay: ${TS_DROP_ANIM_DELAYS_MS[index]}ms`;
   }
@@ -40,6 +94,7 @@
 {#if open}
   <div
     class="loop-drop-menu"
+    use:portalMenu
     role="menu"
     out:menuOut={{ y: 8, scale: 0.9, duration: 220 }}
   >

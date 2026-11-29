@@ -105,6 +105,7 @@
   "markers.clip": "片段",
   "markers.cut": "剪裁",
   "markers.timestamp": "時間戳記",
+  "markers.pairHint": "新增{label}標記",
   "markers.delete": "刪除標記",
   "markers.loopEndBeforeStart": "請將播放位置移到循環起點之後",
   "markers.loopEndHint": "請先設定循環起點",

@@ -44,6 +44,11 @@
 .video-wrapper:hover .video-controls {
   opacity: 1;
 }
+body.loop-menu-open .video-controls,
+body.loop-menu-open .fs-controls {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
 body:has(.subtitle-select-menu) .video-controls,
 body:has(.subtitle-select-menu) .fs-controls,
 main.subtitle-menu-open .video-controls,
@@ -2209,7 +2214,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 
 .ts-drop-menu {
   position: absolute;
-  bottom: calc(100% + 14px);
+  bottom: calc(100% + 22px);
   left: 50%;
   transform: translateX(-50%);
   transform-origin: bottom center;
@@ -2234,7 +2239,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   animation: tsDropMenuPopIn 380ms cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
 }
 .marker-menu {
-  width: 176px;
+  width: 178px;
   min-width: 0;
 }
 .marker-menu .marker-list-card {
@@ -2250,8 +2255,8 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   --marker-text: var(--text-secondary);
   display: flex;
   align-items: center;
-  min-height: 30px;
-  padding: 2px 4px;
+  min-height: 28px;
+  padding: 1px 4px;
   border: 0.5px solid var(--bg-border);
   border-radius: 8px;
   background: color-mix(
@@ -2305,6 +2310,9 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .marker-slot.wide {
   width: 55px;
+}
+.marker-slot[data-tooltip] {
+  display: grid;
 }
 .marker-preview {
   position: relative;
@@ -2363,7 +2371,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   color: var(--marker-text);
   font-family: var(--font-family);
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 400;
   letter-spacing: 0.2px;
   text-align: center;
   white-space: nowrap;
@@ -2580,7 +2588,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 
 .loop-drop-menu {
   position: absolute;
-  bottom: calc(100% + 16px);
+  bottom: calc(100% + 24px);
   left: 50%;
   transform: translateX(-50%);
   transform-origin: bottom center;
@@ -2707,7 +2715,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .track-menu {
   position: absolute;
-  bottom: calc(100% + 12px);
+  bottom: calc(100% + 20px);
   left: 50%;
   z-index: 9999;
   display: flex;
@@ -4936,7 +4944,7 @@ main.subtitle-menu-open .subtitle-overlay {
   position: absolute;
   bottom: 100%;
   left: 50%;
-  transform: translateX(-50%) translateY(-14px);
+  transform: translateX(-50%) translateY(-22px);
   z-index: 100;
 }
 
@@ -5525,7 +5533,7 @@ main.subtitle-menu-open .subtitle-overlay {
 
 .retro-controls-row .loop-menu-anchor .loop-drop-menu {
   position: absolute;
-  bottom: calc(100% + 10px);
+  bottom: calc(100% + 18px);
   left: 50%;
   right: auto;
   top: auto;
@@ -5535,7 +5543,7 @@ main.subtitle-menu-open .subtitle-overlay {
 
 .retro-controls-row .ts-menu-anchor .ts-drop-menu {
   position: absolute;
-  bottom: calc(100% + 10px);
+  bottom: calc(100% + 18px);
   left: 50%;
   right: auto;
   top: auto;

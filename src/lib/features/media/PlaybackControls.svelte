@@ -51,6 +51,7 @@
     handleSpeedDiamondHover,
     startSpeedDrag,
     addTimestamp,
+    addTimestampAndEdit,
     addClipStart,
     addClipEnd,
     addCutStart,
@@ -117,6 +118,7 @@
     handleSpeedDiamondHover: (e: MouseEvent, vertical?: boolean) => void;
     startSpeedDrag: (e: MouseEvent, vertical?: boolean) => void;
     addTimestamp: (offsetSeconds?: number) => void;
+    addTimestampAndEdit: () => void;
     addClipStart: (offsetSeconds?: number) => void;
     addClipEnd: (offsetSeconds?: number) => void;
     addCutStart: (offsetSeconds?: number) => void;
@@ -1248,6 +1250,7 @@
           onClose={closeTsDropdown}
           {canCut}
           {addTimestamp}
+          {addTimestampAndEdit}
           {addLoopStart}
           {addLoopEnd}
           {addClipStart}
@@ -1960,6 +1963,7 @@
         onClose={closeTsDropdown}
         {canCut}
         {addTimestamp}
+        {addTimestampAndEdit}
         {addLoopStart}
         {addLoopEnd}
         {addClipStart}

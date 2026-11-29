@@ -108,6 +108,7 @@
   "markers.clip": "Klip",
   "markers.cut": "Kesme",
   "markers.timestamp": "Zaman damgası",
+  "markers.pairHint": "{label} işaretlerini ekle",
   "markers.delete": "İşaretleri sil",
   "markers.loopEndBeforeStart": "Oynatıcıyı döngü başlangıcından sonraya taşıyın",
   "markers.loopEndHint": "Önce döngü başlangıcını ayarlayın",
