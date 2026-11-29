@@ -51,6 +51,8 @@
   "timeline.clipMarkerStart": "Marcador de inicio de clip",
   "timeline.clipMarkerStartAt": "Marcador de inicio de clip en {time}",
   "timeline.clipMarkerStartTitled": "Marcador de inicio de clip {title} en {time}",
+  "timeline.cutEndAt": "Fin de corte en {time}",
+  "timeline.cutStartAt": "Inicio de corte en {time}",
   "timeline.loopEnd": "Fin del bucle B en {time}",
   "timeline.loopStart": "Inicio del bucle A en {time}",
   "timeline.resume": "Reanudar en {time}",

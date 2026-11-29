@@ -3,6 +3,7 @@
     VideoMarker,
     ClipBoundary,
     ClipPair,
+    CutMarkers,
     MediaChapter,
   } from "$lib/shared/types";
   import { locale } from "$lib/features/i18n/locale.svelte";
@@ -24,6 +25,7 @@
     durationSecs = 0,
     loopStart = null,
     loopEnd = null,
+    cutMarkers = { start: null, end: null },
     clipBoundaries = [],
     resumePoint = null,
     onScrubStart,
@@ -52,6 +54,10 @@
     formatTime,
     startLoopMarkerDrag,
     showLoopMarkerTooltip,
+    startCutMarkerDrag,
+    cutMarkerJustDragged = false,
+    showCutMarkerTooltip,
+    removeCutMarker,
   }: {
     filePath: string;
     progress: number;
@@ -61,6 +67,7 @@
     durationSecs?: number;
     loopStart?: number | null;
     loopEnd?: number | null;
+    cutMarkers?: CutMarkers;
     clipBoundaries?: ClipBoundary[];
     resumePoint?: number | null;
     onScrubStart: (e: MouseEvent) => void;
@@ -89,6 +96,10 @@
     formatTime?: (time: number) => string;
     startLoopMarkerDrag?: (e: MouseEvent, which: "start" | "end") => void;
     showLoopMarkerTooltip?: (e: MouseEvent, which: "start" | "end") => void;
+    startCutMarkerDrag?: (e: MouseEvent, which: "start" | "end") => void;
+    cutMarkerJustDragged?: boolean;
+    showCutMarkerTooltip?: (e: MouseEvent, which: "start" | "end") => void;
+    removeCutMarker?: (which: "start" | "end") => void;
   } = $props();
 
   const NUM_PEAKS = WAVEFORM_PEAK_COUNT;
@@ -494,6 +505,32 @@
     ></div>
   {/each}
 
+  {#if cutMarkers.start !== null}
+    <div
+      class="audio-cut-remove-range"
+      style="left: 0; width: {Math.max(0, pct(cutMarkers.start))}%"
+      aria-hidden="true"
+    ></div>
+  {/if}
+  {#if cutMarkers.end !== null}
+    <div
+      class="audio-cut-remove-range"
+      style="left: {Math.min(100, pct(cutMarkers.end))}%; width: {Math.max(
+        0,
+        100 - pct(cutMarkers.end),
+      )}%"
+      aria-hidden="true"
+    ></div>
+  {/if}
+  {#if cutMarkers.start !== null && cutMarkers.end !== null && cutMarkers.end > cutMarkers.start}
+    <div
+      class="audio-cut-keep-range"
+      style="left: {pct(cutMarkers.start)}%; width: {pct(cutMarkers.end) -
+        pct(cutMarkers.start)}%"
+      aria-hidden="true"
+    ></div>
+  {/if}
+
   {#each timestamps as ts (ts.id)}
     <div
       class="audio-marker audio-ts-marker"
@@ -659,6 +696,76 @@
     ></div>
   {/each}
 
+  {#if cutMarkers.start !== null}
+    <div
+      class="audio-marker audio-cut-marker start-marker"
+      style="left: {pct(cutMarkers.start)}%"
+      role="button"
+      tabindex="0"
+      onmousedown={(e) => {
+        e.stopPropagation();
+        startCutMarkerDrag?.(e, "start");
+      }}
+      onclick={(e) => {
+        e.stopPropagation();
+        if (cutMarkerJustDragged) return;
+        seekToTimestamp?.(cutMarkers.start!);
+      }}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        removeCutMarker?.("start");
+      }}
+      onmouseenter={(e) => showCutMarkerTooltip?.(e, "start")}
+      onmouseleave={hideTsTooltip}
+      onkeydown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          seekToTimestamp?.(cutMarkers.start!);
+        }
+      }}
+      aria-label={t("shell.timeline.cutStartAt", {
+        time: formatTime?.(cutMarkers.start!) ?? "",
+      })}
+    ></div>
+  {/if}
+
+  {#if cutMarkers.end !== null}
+    <div
+      class="audio-marker audio-cut-marker end-marker"
+      style="left: {pct(cutMarkers.end)}%"
+      role="button"
+      tabindex="0"
+      onmousedown={(e) => {
+        e.stopPropagation();
+        startCutMarkerDrag?.(e, "end");
+      }}
+      onclick={(e) => {
+        e.stopPropagation();
+        if (cutMarkerJustDragged) return;
+        seekToTimestamp?.(cutMarkers.end!);
+      }}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        removeCutMarker?.("end");
+      }}
+      onmouseenter={(e) => showCutMarkerTooltip?.(e, "end")}
+      onmouseleave={hideTsTooltip}
+      onkeydown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          seekToTimestamp?.(cutMarkers.end!);
+        }
+      }}
+      aria-label={t("shell.timeline.cutEndAt", {
+        time: formatTime?.(cutMarkers.end!) ?? "",
+      })}
+    ></div>
+  {/if}
+
   {#if resumePoint !== null}
     <div
       class="audio-marker audio-resume-marker"
@@ -746,6 +853,10 @@
   .audio-clip-marker {
     background: var(--blue);
   }
+  .audio-cut-marker {
+    background: var(--red);
+    z-index: 3;
+  }
   .audio-resume-marker {
     background: rgba(150, 150, 150, 0.5);
   }
@@ -753,26 +864,50 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    background: var(--green-border);
-    border-left: 2px solid var(--green-border-solid);
-    border-right: 2px solid var(--green-border-solid);
+    background: color-mix(in srgb, var(--green) 60%, transparent);
+    border-left: 2px solid var(--green);
+    border-right: 2px solid var(--green);
     pointer-events: auto;
     cursor: context-menu;
     z-index: 0;
     transition: background 0.2s ease;
   }
   .audio-ab-range:hover {
-    background: var(--green-border-strong);
+    background: color-mix(in srgb, var(--green) 78%, transparent);
   }
   .audio-clip-range {
     position: absolute;
     top: 0;
     bottom: 0;
-    background: var(--blue-bg-strong);
-    border-left: 1px solid var(--blue-lighter);
-    border-right: 1px solid var(--blue-lighter);
+    background: color-mix(in srgb, var(--blue) 60%, transparent);
+    border-left: 1px solid var(--blue-light);
+    border-right: 1px solid var(--blue-light);
     pointer-events: none;
     z-index: 0;
+  }
+  .audio-cut-remove-range {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in srgb, var(--red) 72%, transparent);
+    border-left: 1px solid var(--red);
+    border-right: 1px solid var(--red);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .audio-cut-keep-range {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(255, 255, 255, 0.7);
+    border-left: 1px solid rgba(255, 255, 255, 0.95);
+    border-right: 1px solid rgba(255, 255, 255, 0.95);
+    pointer-events: none;
+    z-index: 1;
+  }
+  :global([data-theme="light"]) .audio-cut-keep-range {
+    background: rgba(0, 0, 0, 0.28);
+    border-color: rgba(0, 0, 0, 0.65);
   }
   .waveform-canvas {
     width: 100%;

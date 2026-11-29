@@ -32,6 +32,7 @@
     markerStore,
     createMarkerActions,
   } from "$lib/features/markers/markers.svelte";
+  import { remapMarkersForCut } from "$lib/features/markers/timeline";
   import { createKeybindHandler } from "$lib/shared/keybinds";
   import {
     VOLUME_SEGMENTS,
@@ -142,6 +143,9 @@
     loadResumePoint as dbLoadResumePoint,
     saveResumePoint as dbSaveResumePoint,
     deleteResumePoint as dbDeleteResumePoint,
+    writeTimestamps,
+    writeClipBoundaries,
+    deleteCutMarkers,
   } from "$lib/services/database";
   import {
     buildTimelineProps,
@@ -641,6 +645,9 @@
     showTimestampTooltip,
     showLoopMarkerTooltip,
     showClipBoundaryTooltip,
+    showCutMarkerTooltip,
+    removeCutMarker,
+    startCutMarkerDrag,
     hideTsTooltip,
     openTimestampEditor,
     openSegmentEditor,
@@ -674,6 +681,7 @@
       previewAspectRatio,
       clipPairs: clips.clipPairs,
       clipBoundaries: clips.clipBoundaries,
+      cutMarkers: clips.cutMarkers,
       timestamps: markerStore.timestamps,
       chapters: markerStore.chapters,
       abLoopRegion: markerStore.abLoopRegion,
@@ -705,11 +713,16 @@
       startLoopMarkerDrag,
       loopMarkerJustDragged: markerStore.loopMarkerJustDragged,
       showLoopMarkerTooltip,
+      startCutMarkerDrag,
+      cutMarkerJustDragged: clips.cutMarkerJustDragged,
+      showCutMarkerTooltip,
+      removeCutMarker,
     }),
   );
   const audioMarkerProps = $derived(
     buildAudioMarkerProps({
       clipPairs: clips.clipPairs,
+      cutMarkers: clips.cutMarkers,
       abLoopRegion: markerStore.abLoopRegion,
       clipMarkerJustDragged: clips.clipMarkerJustDragged,
       timestampDragJustEnded: markerStore.timestampDragJustEnded,
@@ -733,6 +746,10 @@
       formatTime,
       startLoopMarkerDrag,
       showLoopMarkerTooltip,
+      startCutMarkerDrag,
+      cutMarkerJustDragged: clips.cutMarkerJustDragged,
+      showCutMarkerTooltip,
+      removeCutMarker,
     }),
   );
   const playbackProps = $derived(
@@ -765,23 +782,11 @@
       addTimestamp,
       addClipStart: () => clips.addClipBoundaryFromMedia("start"),
       addClipEnd: () => clips.addClipBoundaryFromMedia("end"),
+      addCutStart: () => clips.addCutBoundaryFromMedia("start"),
+      addCutEnd: () => clips.addCutBoundaryFromMedia("end"),
       addLoopStart,
       addLoopEnd,
-      hasLoopStart: markerStore.loopStart !== null,
-      hasLoopEnd: markerStore.loopEnd !== null,
-      hasAnyMarkers:
-        markerStore.timestamps.length > 0 ||
-        clips.clipBoundaries.length > 0 ||
-        markerStore.resumePoint !== null ||
-        markerStore.loopStart !== null ||
-        markerStore.loopEnd !== null,
-      deleteAllMarkers: () => {
-        clearAllTimestamps();
-        clips.clearBoundaries();
-        removeResumePoint();
-        clearLoopMarkers();
-        showToast({ message: t("shell.markers.cleared"), color: "yellow" });
-      },
+      canCut: !isRemote,
       durationSecs: rawDurationSecs,
       seekToTime: seekToTimestamp,
       jumpOpen: jumpToTimeOpen,
@@ -815,6 +820,120 @@
     }),
   );
 
+  let cutPreviewRaf: number | null = null;
+  function stopCutPreview() {
+    if (cutPreviewRaf !== null) {
+      cancelAnimationFrame(cutPreviewRaf);
+      cutPreviewRaf = null;
+    }
+  }
+
+  function previewCut() {
+    const el = isVideo ? videoEl : isAudio ? audioEl : null;
+    const region = clips.cutRegion;
+    if (!el || !region) return;
+    stopCutPreview();
+    const duration = Number.isFinite(el.duration) ? el.duration : region.end;
+    const end = Math.min(region.end, duration);
+    try {
+      el.currentTime = Math.max(0, region.start);
+    } catch {
+      return;
+    }
+    void el.play().catch(() => {});
+    const tick = () => {
+      if (el.paused || el.ended) {
+        stopCutPreview();
+        return;
+      }
+      if (el.currentTime >= end - 0.015) {
+        el.pause();
+        stopCutPreview();
+        return;
+      }
+      cutPreviewRaf = requestAnimationFrame(tick);
+    };
+    cutPreviewRaf = requestAnimationFrame(tick);
+  }
+
+  async function handleCut() {
+    stopCutPreview();
+    const sourcePath = filePath;
+    if (
+      !sourcePath ||
+      isRemote ||
+      clips.cutJobRunning ||
+      clips.clipJobRunning ||
+      !clips.cutRegion
+    )
+      return;
+    const sourceTimestamps = [...markerStore.timestamps];
+    const sourceBoundaries = [...clips.clipBoundaries];
+    clips.loadPrefs();
+
+    const mediaEl = isVideo ? videoEl : isAudio ? audioEl : null;
+    const restoreTime = mediaEl?.currentTime ?? 0;
+    const restorePlaying = !!mediaEl && !mediaEl.paused;
+    if (clips.cutReplaceOriginal) {
+      mediaEl?.pause();
+      if (mediaEl) {
+        try {
+          mediaEl.currentTime = 0;
+        } catch {
+          // A stale source can reject a seek; the reload below replaces it.
+        }
+      }
+      rawCurrentSecs = 0;
+      progress = 0;
+    }
+
+    const outcome = await clips.triggerCut();
+    if (!outcome) {
+      if (filePath === sourcePath && clips.cutReplaceOriginal && mediaEl) {
+        try {
+          mediaEl.currentTime = restoreTime;
+        } catch {
+          // Ignore a restore seek on a stale source.
+        }
+        if (restorePlaying) void mediaEl.play().catch(() => {});
+        rawCurrentSecs = restoreTime;
+        progress =
+          rawDurationSecs > 0 ? (restoreTime / rawDurationSecs) * 100 : 0;
+      }
+      return;
+    }
+    const { result, start, end } = outcome;
+    const target = result.replaced ? sourcePath : result.output_path;
+    const remapped = remapMarkersForCut(
+      sourceTimestamps,
+      sourceBoundaries,
+      start,
+      end,
+    );
+
+    await writeTimestamps(target, remapped.timestamps);
+    await writeClipBoundaries(target, remapped.boundaries);
+    await deleteCutMarkers(target);
+
+    // The user may have navigated away while FFmpeg was running. Metadata is
+    // written for the cut target, but never touch the now-current file.
+    if (filePath !== sourcePath) return;
+    clips.clearCutMarkers();
+
+    if (result.replaced) {
+      clearLoopMarkers();
+      markerStore.resumePoint = null;
+      void dbDeleteResumePoint(sourcePath);
+      await loadFile(sourcePath, true);
+      showToast({ message: t("media.cut.replaced"), color: "green" });
+    } else {
+      showToast({ message: t("media.cut.saved"), color: "green" });
+      await invokeOpenDirectory(getParentFolder(target)).catch(() => {
+        // revealing the output is best-effort
+      });
+    }
+  }
+
   const navigation = createNavigation({
     setFilePath: (v) => (filePath = v),
     setFileSrc: (v) => (fileSrc = v),
@@ -847,6 +966,7 @@
     setMediaProps: (v) => (mediaProps = v),
     setMediaPropsLoading: (v) => (mediaPropsLoading = v),
     setBoundaries: (v) => clips.setBoundaries(v),
+    setCutMarkers: (v) => clips.setCutMarkers(v),
     getFilePath: () => filePath,
     getFileList: () => fileList,
     getCurrentIndex: () => currentIndex,
@@ -2273,6 +2393,16 @@
   toggleClipDeleteOriginal={clips.toggleDeleteOriginal}
   toggleClipMergeSegments={clips.toggleMergeSegments}
   clipJobLabel={clips.clipJobLabel}
+  cutRegion={clips.cutRegion}
+  cutReplaceOriginal={clips.cutReplaceOriginal}
+  cutJobRunning={clips.cutJobRunning}
+  cutJobLabel={clips.cutJobLabel}
+  cutMenuResetKey={clips.cutMenuResetKey}
+  toggleCutReplaceOriginal={clips.toggleCutReplaceOriginal}
+  {previewCut}
+  triggerCut={handleCut}
+  {formatTime}
+  {isRemote}
   queueMenuVisible={menuStore.queueMenuVisible}
   sortMode={sort.mode}
   sortDesc={sort.desc}
@@ -2333,6 +2463,7 @@
   playbackSpeed={playbackUI.playbackSpeed}
   timestamps={markerStore.timestamps}
   clipBoundaries={clips.clipBoundaries}
+  cutMarkers={clips.cutMarkers}
   resumePoint={markerStore.resumePoint}
   parentFolder={() => getParentFolder(filePath)}
   {invokeOpenDirectory}
@@ -2442,9 +2573,6 @@
       {addTimestamp}
       {addLoopStart}
       {addLoopEnd}
-      {clearAllTimestamps}
-      {clearLoopMarkers}
-      {removeResumePoint}
       {handlePrevClick}
       {handleNextClick}
       onRemoteError={handleRemoteError}

@@ -51,6 +51,8 @@
   "timeline.clipMarkerStart": "Start clip marker",
   "timeline.clipMarkerStartAt": "Start clip marker at {time}",
   "timeline.clipMarkerStartTitled": "Start clip marker {title} at {time}",
+  "timeline.cutEndAt": "Cut end at {time}",
+  "timeline.cutStartAt": "Cut start at {time}",
   "timeline.loopEnd": "Loop end B at {time}",
   "timeline.loopStart": "Loop start A at {time}",
   "timeline.resume": "Resume at {time}",

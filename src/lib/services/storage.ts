@@ -343,16 +343,20 @@ export function saveEditBackupDir(dir: string): void {
 export function loadClipPreferences(): {
   deleteOriginal: boolean;
   mergeSegments: boolean;
+  cutReplaceOriginal: boolean;
 } {
   return {
     deleteOriginal: localStorage.getItem("vyu-clip-delete-original") === "true",
     mergeSegments: localStorage.getItem("vyu-clip-merge-segments") === "true",
+    cutReplaceOriginal:
+      localStorage.getItem("vyu-cut-replace-original") === "true",
   };
 }
 
 export function saveClipPreferences(prefs: {
   deleteOriginal?: boolean;
   mergeSegments?: boolean;
+  cutReplaceOriginal?: boolean;
 }): void {
   if (prefs.deleteOriginal !== undefined)
     localStorage.setItem(
@@ -363,6 +367,11 @@ export function saveClipPreferences(prefs: {
     localStorage.setItem(
       "vyu-clip-merge-segments",
       String(prefs.mergeSegments),
+    );
+  if (prefs.cutReplaceOriginal !== undefined)
+    localStorage.setItem(
+      "vyu-cut-replace-original",
+      String(prefs.cutReplaceOriginal),
     );
 }
 

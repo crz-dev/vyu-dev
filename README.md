@@ -28,12 +28,12 @@ It covers the everyday playback workflow of VLC and mpv: broad format support, a
 | Subtitles | Embedded text tracks, external SRT/WebVTT                                                          |
 | Streams   | HTTP(S) media links, HLS                                                                           |
 
-Bitmap subtitle tracks are not supported. Remote streams play in-stream; recents, resume, markers, clips, and track inspection are local-file features.
+Bitmap subtitle tracks are not supported. Remote streams play in-stream; recents, resume, markers, cut, clips, and track inspection are local-file features.
 
 ## What it does
 
 - **Images:** zoom, pan, rotate, crop, color adjustments, markup, conversion, and wallpaper or lock-screen output.
-- **Video:** timeline markers, clips, speed and frame controls, tracks, subtitles, resume, sleep timer, crop, and export.
+- **Video:** timeline markers, lossless cut and clips, speed and frame controls, tracks, subtitles, resume, sleep timer, crop, and export.
 - **Audio:** vinyl and cassette layouts, waveform scrubbing, 10-band EQ, effects, 8D modes, filter presets, and visualizers.
 - **Library and playback:** grid, river, list, and filmstrip views; recents, collections, favorites, search, queue, background audio, picture-in-picture, keyboard controls, and session persistence.
 - **Sharing:** clipboard, Explorer, open-in apps, print, Bluetooth, wallpaper, lock screen, and desktop shortcuts.

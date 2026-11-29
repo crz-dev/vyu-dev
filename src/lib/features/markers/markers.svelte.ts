@@ -15,10 +15,11 @@ import type {
   VideoMarker,
 } from "$lib/shared/types";
 import { locale } from "$lib/features/i18n/locale.svelte";
+import { showToast } from "$lib/components/toast.svelte";
 
 const timeline = createTimeline();
 
-export type MarkerTooltipTone = "yellow" | "blue" | "green" | "grey";
+export type MarkerTooltipTone = "yellow" | "blue" | "green" | "red" | "grey";
 
 export interface MarkerTooltip {
   visible: boolean;
@@ -149,6 +150,12 @@ export interface ClipsBridge {
   readonly clipBoundaries: ClipBoundary[];
   get clipMarkerJustDragged(): boolean;
   set clipMarkerJustDragged(v: boolean);
+  readonly cutStart: number | null;
+  readonly cutEnd: number | null;
+  setCutMarker: (kind: "start" | "end", time: number) => void;
+  clearCutMarker: (kind: "start" | "end") => void;
+  get cutMarkerJustDragged(): boolean;
+  set cutMarkerJustDragged(v: boolean);
 }
 
 export interface MarkerActionsDeps {
@@ -199,8 +206,13 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
   }
 
   function addTimestamp() {
+    const duration = deps.getRawDurationSecs();
+    const raw = deps.getMediaEl()?.currentTime ?? 0;
+    const current = Number.isFinite(raw) ? raw : 0;
+    const time =
+      duration > 0 ? Math.max(0, Math.min(current, duration)) : current;
     timeline.addTimestamp(
-      deps.getMediaEl()?.currentTime ?? 0,
+      time,
       markerStore.timestamps,
       (v) => (markerStore.timestamps = v),
     );
@@ -402,6 +414,28 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     };
   }
 
+  function showCutMarkerTooltip(e: MouseEvent, which: "start" | "end") {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const time = which === "start" ? deps.clips.cutStart : deps.clips.cutEnd;
+    markerStore.tsTooltip = {
+      visible: true,
+      x: rect.left + rect.width / 2,
+      y: rect.top - 6,
+      title:
+        which === "start"
+          ? locale.t("media.markers.cutStart")
+          : locale.t("media.markers.cutEnd"),
+      timeLabel: deps.formatTime(time ?? 0),
+      tone: "red",
+      targetId: which,
+    };
+  }
+
+  function removeCutMarker(which: "start" | "end") {
+    markerStore.tsTooltip = { ...markerStore.tsTooltip, visible: false };
+    deps.clips.clearCutMarker(which);
+  }
+
   function showLoopMarkerTooltip(e: MouseEvent, which: "start" | "end") {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const time =
@@ -535,23 +569,44 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     const mediaEl = deps.getMediaEl();
     const duration = deps.getRawDurationSecs();
     if (!mediaEl || duration <= 0) return;
-    const time = Math.max(0, Math.min(mediaEl.currentTime, duration));
+    const raw = mediaEl.currentTime;
+    const time = Math.max(
+      0,
+      Math.min(Number.isFinite(raw) ? raw : 0, duration),
+    );
     markerStore.loopStart = time;
-    if (markerStore.loopEnd !== null && markerStore.loopEnd < time) {
+    if (markerStore.loopEnd !== null && markerStore.loopEnd <= time + 0.04) {
       markerStore.loopEnd = null;
     }
     const mEl = deps.getMediaEl();
-    if (mEl && markerStore.loopStart !== null && markerStore.loopEnd !== null) {
-      mEl.loop = true;
+    if (mEl) {
+      mEl.loop = markerStore.loopEnd !== null || deps.getLoopMode() === "loop";
     }
   }
 
   function addLoopEnd() {
     const mediaEl = deps.getMediaEl();
     const duration = deps.getRawDurationSecs();
-    if (!mediaEl || duration <= 0 || markerStore.loopStart === null) return;
-    const time = Math.max(0, Math.min(mediaEl.currentTime, duration));
-    if (time <= markerStore.loopStart) return;
+    if (!mediaEl || duration <= 0) return;
+    if (markerStore.loopStart === null) {
+      showToast({
+        message: locale.t("media.markers.loopEndHint"),
+        color: "yellow",
+      });
+      return;
+    }
+    const raw = mediaEl.currentTime;
+    const time = Math.max(
+      0,
+      Math.min(Number.isFinite(raw) ? raw : 0, duration),
+    );
+    if (time <= markerStore.loopStart + 0.04) {
+      showToast({
+        message: locale.t("media.markers.loopEndBeforeStart"),
+        color: "yellow",
+      });
+      return;
+    }
     markerStore.loopEnd = time;
     mediaEl.loop = true;
   }
@@ -591,14 +646,21 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
       moved = true;
       const time = timeFromClientX(ev.clientX);
       if (which === "start") {
-        markerStore.loopStart = Math.max(0, Math.min(time, duration));
+        const max =
+          markerStore.loopEnd !== null ? markerStore.loopEnd - 0.04 : duration;
+        markerStore.loopStart = Math.max(0, Math.min(time, max));
       } else {
-        markerStore.loopEnd = Math.max(0, Math.min(time, duration));
+        const min =
+          markerStore.loopStart !== null ? markerStore.loopStart + 0.04 : 0;
+        markerStore.loopEnd = Math.max(min, Math.min(time, duration));
       }
       updateTooltipDuringDrag(
-        time,
+        (which === "start" ? markerStore.loopStart : markerStore.loopEnd) ??
+          time,
         "green",
-        which === "start" ? "Loop A" : "Loop B",
+        which === "start"
+          ? locale.t("shell.markers.loopA")
+          : locale.t("shell.markers.loopB"),
         which,
       );
     }
@@ -611,9 +673,11 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
           markerStore.loopMarkerJustDragged = false;
         }, 50);
       }
-      if (markerStore.loopStart !== null && markerStore.loopEnd !== null) {
-        const mediaEl = deps.getMediaEl();
-        if (mediaEl) mediaEl.loop = true;
+      const mediaEl = deps.getMediaEl();
+      if (mediaEl) {
+        mediaEl.loop =
+          (markerStore.loopStart !== null && markerStore.loopEnd !== null) ||
+          deps.getLoopMode() === "loop";
       }
       hideTsTooltip();
     }
@@ -679,6 +743,62 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
         deps.clips.clipMarkerJustDragged = true;
         setTimeout(() => {
           deps.clips.clipMarkerJustDragged = false;
+        }, 50);
+      }
+      hideTsTooltip();
+    }
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+    activeWindowListeners = [
+      { type: "mousemove", handler: onMouseMove as EventListener },
+      { type: "mouseup", handler: onMouseUp as EventListener },
+    ];
+  }
+
+  function startCutMarkerDrag(e: MouseEvent, which: "start" | "end") {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cleanupWindowListeners();
+
+    const duration = deps.getRawDurationSecs();
+    if (duration <= 0) return;
+    if (which === "start" && deps.clips.cutStart === null) return;
+    if (which === "end" && deps.clips.cutEnd === null) return;
+
+    const bar = getProgressBar();
+    if (!bar) return;
+
+    const startTime =
+      which === "start" ? deps.clips.cutStart! : deps.clips.cutEnd!;
+    updateTooltipDuringDrag(startTime, "red", undefined, which);
+
+    function timeFromClientX(clientX: number): number {
+      const rect = bar!.getBoundingClientRect();
+      const ratio = Math.max(
+        0,
+        Math.min(1, (clientX - rect.left) / rect.width),
+      );
+      return ratio * duration;
+    }
+
+    let moved = false;
+    function onMouseMove(ev: MouseEvent) {
+      moved = true;
+      const time = timeFromClientX(ev.clientX);
+      deps.clips.setCutMarker(which, time);
+      const shown =
+        (which === "start" ? deps.clips.cutStart : deps.clips.cutEnd) ?? time;
+      updateTooltipDuringDrag(shown, "red", undefined, which);
+    }
+
+    function onMouseUp() {
+      cleanupWindowListeners();
+      if (moved) {
+        deps.clips.cutMarkerJustDragged = true;
+        setTimeout(() => {
+          deps.clips.cutMarkerJustDragged = false;
         }, 50);
       }
       hideTsTooltip();
@@ -783,6 +903,9 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     showTimestampTooltip,
     showLoopMarkerTooltip,
     showClipBoundaryTooltip,
+    showCutMarkerTooltip,
+    removeCutMarker,
+    startCutMarkerDrag,
     hideTsTooltip,
     updateTooltipDuringDrag,
     openTimestampEditor,

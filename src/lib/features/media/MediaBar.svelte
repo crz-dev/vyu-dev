@@ -7,6 +7,7 @@
   import { queue } from "$lib/features/media/queue.svelte";
   import SortMenu from "$lib/features/navigation/SortMenu.svelte";
   import ViewMenu from "$lib/features/navigation/ViewMenu.svelte";
+  import CutPanel from "$lib/features/media/CutPanel.svelte";
   import { library } from "$lib/features/library/library.svelte";
   import { SORT_MODES } from "$lib/shared/constants";
   import type { SortMode } from "$lib/shared/constants";
@@ -14,6 +15,7 @@
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { formatByteSize } from "$lib/shared/fileMeta";
+  import type { CutRegion } from "$lib/shared/types";
 
   const t = locale.t;
   const tp = locale.tp;
@@ -80,6 +82,8 @@
   let dismissed = $state(false);
   let pinned = $state(false);
   let clipMenuElement = $state<HTMLElement | null>(null);
+  let clipPanelHeight = $state(0);
+  let cutDismissed = $state(false);
   let fileCountEl: HTMLButtonElement | null = $state(null);
   let filePositionTooltipVisible = $state(true);
   let sortMenuX = $state(0);
@@ -155,6 +159,16 @@
     toggleClipDeleteOriginal,
     toggleClipMergeSegments,
     clipJobLabel,
+    cutRegion,
+    cutReplaceOriginal,
+    cutJobRunning,
+    cutJobLabel,
+    cutMenuResetKey,
+    toggleCutReplaceOriginal,
+    previewCut,
+    triggerCut,
+    formatTime,
+    isRemote = false,
     toggleQueueMenu,
     queueMenuVisible,
     closeQueueMenu,
@@ -226,6 +240,16 @@
     toggleClipDeleteOriginal: () => void;
     toggleClipMergeSegments: () => void;
     clipJobLabel: string;
+    cutRegion: CutRegion | null;
+    cutReplaceOriginal: boolean;
+    cutJobRunning: boolean;
+    cutJobLabel: string;
+    cutMenuResetKey: number;
+    toggleCutReplaceOriginal: () => void;
+    previewCut: () => void;
+    triggerCut: () => void;
+    formatTime: (time: number) => string;
+    isRemote?: boolean;
     toggleQueueMenu: () => void;
     queueMenuVisible: boolean;
     closeQueueMenu: () => void;
@@ -291,6 +315,38 @@
       dismissed = false;
     }
   });
+
+  $effect(() => {
+    void cutMenuResetKey;
+    cutDismissed = false;
+  });
+
+  $effect(() => {
+    if (!cutRegion) cutDismissed = false;
+  });
+
+  $effect(() => {
+    const el = clipMenuElement;
+    if (!el || clipCount <= 0 || dismissed || !cutRegion) {
+      clipPanelHeight = 0;
+      return;
+    }
+    void clipJobRunning;
+    const frame = requestAnimationFrame(() => {
+      clipPanelHeight = el.offsetHeight;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  const cutPanelVisible = $derived(
+    (isVideo || isAudio) && !!cutRegion && !isRemote && !cutDismissed,
+  );
+  const cutPanelTop = $derived(
+    42 +
+      ((isVideo || isAudio) && clipCount > 0 && !dismissed
+        ? clipPanelHeight + 8
+        : 0),
+  );
 
   let zoomMenuVisible = $state(false);
   let zoomTooltipVisible = $state(true);
@@ -1118,7 +1174,7 @@
       <button
         class="clip-main-btn"
         onclick={triggerClipSegments}
-        disabled={clipJobRunning}
+        disabled={clipJobRunning || cutJobRunning}
       >
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
           ><circle
@@ -1147,7 +1203,7 @@
           class="clip-toggle-btn red"
           class:is-on={clipDeleteOriginal}
           onclick={toggleClipDeleteOriginal}
-          disabled={clipJobRunning}
+          disabled={clipJobRunning || cutJobRunning}
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
             ><path
@@ -1163,7 +1219,7 @@
           class="clip-toggle-btn green"
           class:is-on={clipMergeSegments}
           onclick={toggleClipMergeSegments}
-          disabled={clipJobRunning}
+          disabled={clipJobRunning || cutJobRunning}
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
             ><path
@@ -1204,4 +1260,21 @@
       }
     </style>
   </div>
+{/if}
+
+{#if cutPanelVisible && cutRegion}
+  <CutPanel
+    region={cutRegion}
+    {isAudio}
+    replaceOriginal={cutReplaceOriginal}
+    running={cutJobRunning}
+    disabled={clipJobRunning}
+    jobLabel={cutJobLabel}
+    {formatTime}
+    defaultTop={cutPanelTop}
+    onToggleReplace={toggleCutReplaceOriginal}
+    onPreview={previewCut}
+    onCut={triggerCut}
+    onClose={() => (cutDismissed = true)}
+  />
 {/if}

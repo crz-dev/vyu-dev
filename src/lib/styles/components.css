@@ -150,9 +150,9 @@ main.subtitle-menu-open .fs-controls {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--blue-bg-strong);
-  border-left: 1px solid rgba(147, 197, 253, 0.9);
-  border-right: 1px solid rgba(147, 197, 253, 0.9);
+  background: color-mix(in srgb, var(--blue) 60%, transparent);
+  border-left: 1px solid var(--blue-light);
+  border-right: 1px solid var(--blue-light);
   pointer-events: none;
   z-index: 1;
   transition:
@@ -164,9 +164,9 @@ main.subtitle-menu-open .fs-controls {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--green-border);
-  border-left: 2px solid var(--green-border-solid);
-  border-right: 2px solid var(--green-border-solid);
+  background: color-mix(in srgb, var(--green) 60%, transparent);
+  border-left: 2px solid var(--green);
+  border-right: 2px solid var(--green);
   pointer-events: auto;
   cursor: context-menu;
   z-index: 1;
@@ -177,9 +177,67 @@ main.subtitle-menu-open .fs-controls {
   display: block;
 }
 .ab-range:hover {
-  background: var(--green-border-strong);
+  background: color-mix(in srgb, var(--green) 78%, transparent);
 }
 
+.cut-remove-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--red) 72%, transparent);
+  border-left: 1px solid var(--red);
+  border-right: 1px solid var(--red);
+  pointer-events: none;
+  z-index: 1;
+}
+.cut-keep-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.7);
+  border-left: 1px solid rgba(255, 255, 255, 0.95);
+  border-right: 1px solid rgba(255, 255, 255, 0.95);
+  pointer-events: none;
+  z-index: 1;
+}
+[data-theme="light"] .cut-keep-range {
+  background: rgba(0, 0, 0, 0.28);
+  border-color: rgba(0, 0, 0, 0.65);
+}
+.cut-marker {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  background: var(--red);
+  transform: translate(-50%, -50%) rotate(45deg);
+  cursor: pointer;
+  z-index: 4;
+  border: 1px solid var(--red-soft);
+  transition: transform 0.15s ease;
+  animation: clipMarkerPopIn 170ms cubic-bezier(0.22, 0.9, 0.3, 1) forwards;
+}
+.cut-marker:hover {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1.25) !important;
+}
+.cut-marker.start-marker::after,
+.cut-marker.end-marker::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 1.5px;
+  background: #fecaca;
+  top: 50%;
+  border-radius: 999px;
+}
+.cut-marker.start-marker::after {
+  left: -7px;
+  transform: translateY(-50%);
+}
+.cut-marker.end-marker::after {
+  right: -7px;
+  transform: translateY(-50%);
+}
 .clip-marker {
   position: absolute;
   top: 50%;
@@ -710,9 +768,9 @@ main.subtitle-menu-open .fs-controls {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--blue-bg-strong);
-  border-left: 1px solid rgba(147, 197, 253, 0.9);
-  border-right: 1px solid rgba(147, 197, 253, 0.9);
+  background: color-mix(in srgb, var(--blue) 60%, transparent);
+  border-left: 1px solid var(--blue-light);
+  border-right: 1px solid var(--blue-light);
   pointer-events: none;
   z-index: 1;
   transition:
@@ -724,16 +782,16 @@ main.subtitle-menu-open .fs-controls {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--green-border);
-  border-left: 2px solid var(--green-border-solid);
-  border-right: 2px solid var(--green-border-solid);
+  background: color-mix(in srgb, var(--green) 60%, transparent);
+  border-left: 2px solid var(--green);
+  border-right: 2px solid var(--green);
   pointer-events: auto;
   cursor: context-menu;
   z-index: 1;
   transition: background 0.2s ease;
 }
 .fs-ab-range:hover {
-  background: var(--green-border-strong);
+  background: color-mix(in srgb, var(--green) 78%, transparent);
 }
 .fs-clip-marker {
   position: absolute;
@@ -779,6 +837,65 @@ main.subtitle-menu-open .fs-controls {
 .fs-clip-marker.end-marker::after {
   right: -8px;
   transform: translateY(2px) rotate(45deg);
+}
+
+.fs-cut-remove-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--red) 72%, transparent);
+  border-left: 1px solid var(--red);
+  border-right: 1px solid var(--red);
+  pointer-events: none;
+  z-index: 1;
+}
+.fs-cut-keep-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.7);
+  border-left: 1px solid rgba(255, 255, 255, 0.95);
+  border-right: 1px solid rgba(255, 255, 255, 0.95);
+  pointer-events: none;
+  z-index: 1;
+}
+[data-theme="light"] .fs-cut-keep-range {
+  background: rgba(0, 0, 0, 0.28);
+  border-color: rgba(0, 0, 0, 0.65);
+}
+.fs-cut-marker {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  background: var(--red);
+  transform: translate(-50%, -50%) rotate(45deg);
+  cursor: pointer;
+  z-index: 4;
+  border: 1px solid var(--red-soft);
+  transition: transform 0.15s ease;
+  animation: fsClipMarkerPopIn 170ms cubic-bezier(0.22, 0.9, 0.3, 1) forwards;
+}
+.fs-cut-marker:hover {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1.25) !important;
+}
+.fs-cut-marker.start-marker::after,
+.fs-cut-marker.end-marker::after {
+  content: "";
+  position: absolute;
+  width: 5px;
+  height: 1.5px;
+  background: #fecaca;
+  top: 50%;
+  border-radius: 999px;
+}
+.fs-cut-marker.start-marker::after {
+  left: -7px;
+  transform: translateY(-50%);
+}
+.fs-cut-marker.end-marker::after {
+  right: -7px;
+  transform: translateY(-50%);
 }
 
 .fs-loop-marker {
@@ -1087,6 +1204,175 @@ main.subtitle-menu-open .fs-controls {
   height: 100%;
   background: linear-gradient(90deg, var(--blue-border), var(--blue-light));
   animation: clipJobAnim 1s ease-in-out infinite;
+}
+.cut-actions {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1100;
+  width: min(398px, calc(100vw - 30px));
+  background: color-mix(
+    in srgb,
+    var(--bg-secondary) var(--menu-opacity),
+    transparent
+  );
+  backdrop-filter: blur(var(--menu-blur)) saturate(130%);
+  border: 0.5px solid var(--bg-border);
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+  align-items: center;
+  transition: left 0.25s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.cut-actions .ctx-drag {
+  width: 100%;
+  border-bottom: 0.5px solid var(--bg-elevated);
+  border-radius: 4px 4px 0 0;
+  padding-bottom: 4px;
+}
+.cut-drag-title {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.cut-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+}
+.cut-controls-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 1px;
+  font-family: var(--font-family);
+  font-size: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+.cut-range-times {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.cut-range-times svg {
+  color: var(--text-hint);
+}
+.cut-controls-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: end;
+}
+.cut-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0.5px solid transparent;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background 0.13s,
+    color 0.13s,
+    border-color 0.13s;
+}
+.cut-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+}
+.cut-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cut-replace-btn {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 0.5px solid transparent;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.13s,
+    color 0.13s,
+    border-color 0.13s;
+}
+.cut-replace-btn:not(.on):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+}
+.cut-replace-btn.on {
+  background: var(--red-bg-default);
+  border-color: var(--red-border);
+  color: var(--red-soft);
+}
+.cut-replace-btn.on:hover:not(:disabled) {
+  background: var(--red-bg-hover);
+  border-color: var(--red-border);
+  color: var(--red-soft);
+}
+.cut-replace-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cut-range-duration {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+.cut-main-btn {
+  width: 100%;
+  border: 0.5px solid var(--red-border-strong);
+  background: color-mix(in srgb, var(--red) 26%, transparent);
+  color: var(--red-soft);
+  border-radius: 7px;
+  font-family: var(--font-family);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 8px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: background 0.16s;
+}
+.cut-main-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 38%, transparent);
+}
+.cut-main-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.cut-actions .clip-job-bar span {
+  background: linear-gradient(90deg, var(--red-border), var(--red));
 }
 .convert-progress {
   width: 100%;
@@ -1946,6 +2232,87 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
     0 0 0 0.5px rgba(255, 255, 255, 0.04) inset;
   /* `backwards` rather than `both` so Svelte outro transitions can run. */
   animation: tsDropMenuPopIn 380ms cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+}
+.marker-menu {
+  min-width: 216px;
+}
+.marker-menu-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 3px;
+  background: transparent;
+}
+.marker-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+.marker-menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 0.5px solid transparent;
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-family: var(--font-family);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.13s,
+    color 0.13s,
+    border-color 0.13s;
+  box-sizing: border-box;
+}
+.marker-menu-btn svg {
+  flex-shrink: 0;
+}
+.marker-menu-btn.full {
+  width: 100%;
+}
+.marker-menu-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+}
+.marker-menu-btn.green {
+  background: var(--green-bg);
+  border-color: var(--green-border);
+  color: var(--green-soft);
+}
+.marker-menu-btn.green:hover {
+  background: var(--green-bg-hover);
+}
+.marker-menu-btn.blue {
+  background: var(--blue-bg);
+  border-color: var(--blue-light-border);
+  color: var(--blue-light);
+}
+.marker-menu-btn.blue:hover {
+  background: var(--blue-bg-hover);
+}
+.marker-menu-btn.red {
+  background: var(--red-bg);
+  border-color: var(--red-border);
+  color: var(--red);
+}
+.marker-menu-btn.red:hover {
+  background: var(--red-bg-hover);
+}
+.marker-menu-btn.yellow {
+  background: var(--yellow-bg);
+  border-color: var(--yellow-border);
+  color: var(--yellow);
+}
+.marker-menu-btn.yellow:hover {
+  background: var(--yellow-bg-hover);
+}
+.ts-drop-menu.thin .marker-menu-btn {
+  min-height: 24px;
+  padding: 2px 8px;
 }
 .ts-drop-item {
   display: flex;

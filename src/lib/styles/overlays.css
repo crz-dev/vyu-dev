@@ -3343,6 +3343,10 @@ main.fullscreen .pdf-page-panel {
   color: var(--green);
   border-color: var(--green);
 }
+.ts-tooltip.red {
+  color: var(--red-soft);
+  border-color: var(--red);
+}
 .ts-tooltip.grey {
   color: rgba(180, 180, 180, 0.9);
   border-color: rgba(180, 180, 180, 0.6);

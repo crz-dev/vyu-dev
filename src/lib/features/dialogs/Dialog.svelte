@@ -4,6 +4,7 @@
   import type {
     ClipBoundary,
     ContextMenu,
+    CutMarkers,
     MediaProperties,
     VideoMarker,
   } from "$lib/shared/types";
@@ -69,6 +70,7 @@
     onPdfSaveAs,
     timestamps,
     clipBoundaries,
+    cutMarkers,
     resumePoint,
     parentFolder,
     invokeOpenDirectory,
@@ -151,6 +153,7 @@
     ) => Promise<void>;
     timestamps: VideoMarker[];
     clipBoundaries: ClipBoundary[];
+    cutMarkers: CutMarkers;
     resumePoint: number | null;
     parentFolder: () => string;
     invokeOpenDirectory: (path: string) => Promise<void>;
@@ -1831,7 +1834,7 @@
           </button>
         {/if}
         <div class="ctx-sep"></div>
-        {#if timestamps.length > 0 || clipBoundaries.length > 0 || resumePoint !== null}
+        {#if timestamps.length > 0 || clipBoundaries.length > 0 || cutMarkers.start !== null || cutMarkers.end !== null || resumePoint !== null}
           <button
             class="ctx-item red"
             class:delete-confirm={deleteMarkersConfirm}

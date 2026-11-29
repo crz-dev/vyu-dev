@@ -27,7 +27,7 @@ export interface ContextActionDeps {
   closeContextMenu: () => void;
   editing: { pushUndo: () => void };
   viewer: { rotate: () => void; flip: () => void };
-  clips: { clearBoundaries: () => void };
+  clips: { clearBoundaries: () => void; clearCutMarkers: () => void };
   clearAllTimestamps: () => void;
   removeResumePoint: () => void;
   openEditMenu: () => void;
@@ -94,6 +94,7 @@ export function createContextActionFns(deps: ContextActionDeps) {
       closeContextMenu: deps.closeContextMenu,
       clearAllTimestamps: deps.clearAllTimestamps,
       clearBoundaries: () => deps.clips.clearBoundaries(),
+      clearCutMarkers: () => deps.clips.clearCutMarkers(),
       removeResumePoint: deps.removeResumePoint,
     });
   }

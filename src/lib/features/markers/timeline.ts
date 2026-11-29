@@ -1,6 +1,51 @@
-import type { MediaChapter, VideoMarker } from "$lib/shared/types";
+import type {
+  ClipBoundary,
+  MediaChapter,
+  VideoMarker,
+} from "$lib/shared/types";
 
 const CHAPTER_EPSILON = 0.05;
+const CUT_EPSILON = 0.04;
+
+export interface CutRemapResult {
+  timestamps: VideoMarker[];
+  boundaries: ClipBoundary[];
+}
+
+/// Move timestamps and clip boundaries into a trimmed timeline. Items fully
+/// outside the keep-region are dropped; the rest shift by `-start`.
+export function remapMarkersForCut(
+  timestamps: VideoMarker[],
+  boundaries: ClipBoundary[],
+  start: number,
+  end: number,
+): CutRemapResult {
+  if (!(end > start + CUT_EPSILON)) {
+    return { timestamps, boundaries };
+  }
+  const duration = end - start;
+
+  const remappedTimestamps = timestamps
+    .filter(
+      (ts) => ts.time >= start - CUT_EPSILON && ts.time <= end + CUT_EPSILON,
+    )
+    .map((ts) => ({
+      ...ts,
+      time: Math.max(0, Math.min(ts.time - start, duration)),
+    }));
+
+  const remappedBoundaries = boundaries
+    .filter((b) => b.time >= start - CUT_EPSILON && b.time <= end + CUT_EPSILON)
+    .map((b) => ({
+      ...b,
+      time: Math.max(0, Math.min(b.time - start, duration)),
+    }));
+
+  return {
+    timestamps: remappedTimestamps,
+    boundaries: remappedBoundaries.sort((a, b) => a.time - b.time),
+  };
+}
 
 function clampTime(time: number, duration: number): number {
   if (!Number.isFinite(duration) || duration <= 0) {

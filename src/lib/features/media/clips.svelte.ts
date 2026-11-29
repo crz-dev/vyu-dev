@@ -1,7 +1,15 @@
-import type { ClipBoundary, ClipPair } from "$lib/shared/types";
+import type {
+  ClipBoundary,
+  ClipPair,
+  CutMarkers,
+  CutRegion,
+  CutResult,
+} from "$lib/shared/types";
 import {
   writeClipBoundaries,
   deleteClipBoundaries,
+  writeCutMarkers,
+  deleteCutMarkers,
 } from "$lib/services/database";
 import {
   loadClipPreferences,
@@ -9,6 +17,7 @@ import {
 } from "$lib/services/storage";
 import {
   invokeProcessVideoClips,
+  invokeCutMedia,
   invokeOpenDirectory,
 } from "$lib/features/media/api";
 import { showToast } from "$lib/components/toast.svelte";
@@ -46,6 +55,25 @@ export function createClips(deps: ClipsDeps) {
     mode: null,
   });
 
+  let cutStart = $state<number | null>(null);
+  let cutEnd = $state<number | null>(null);
+  let cutMarkerJustDragged = $state(false);
+  let cutReplaceOriginal = $state(false);
+  let cutJobRunning = $state(false);
+  let cutJobLabel = $state("");
+  let cutMenuResetKey = $state(0);
+  let _cutSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const cutMarkers = $derived<CutMarkers>({
+    start: cutStart,
+    end: cutEnd,
+  });
+  const cutRegion = $derived<CutRegion | null>(
+    cutStart !== null && cutEnd !== null && cutEnd - cutStart > 0.04
+      ? { start: cutStart, end: cutEnd }
+      : null,
+  );
+
   let _clipPairsKey = "";
   let _clipPairsCache: ClipPair[] = [];
   const clipPairs = $derived.by(() => {
@@ -68,9 +96,115 @@ export function createClips(deps: ClipsDeps) {
     }, 300);
   }
 
+  function _saveCut() {
+    clearTimeout(_cutSaveTimer);
+    _cutSaveTimer = setTimeout(() => {
+      const path = deps.getFilePath();
+      if (!path) return;
+      writeCutMarkers(path, { start: cutStart, end: cutEnd });
+    }, 300);
+  }
+
   function setBoundaries(v: ClipBoundary[]) {
     clipBoundaries = v;
     _save();
+  }
+
+  function setCutMarkers(markers: CutMarkers) {
+    clearTimeout(_cutSaveTimer);
+    const start =
+      markers.start !== null && Number.isFinite(markers.start)
+        ? Math.max(0, markers.start)
+        : null;
+    const end =
+      markers.end !== null && Number.isFinite(markers.end)
+        ? Math.max(0, markers.end)
+        : null;
+    cutStart = start;
+    cutEnd = end;
+    cutMarkerJustDragged = false;
+    cutMenuResetKey++;
+  }
+
+  function clearCutMarkers() {
+    clearTimeout(_cutSaveTimer);
+    cutStart = null;
+    cutEnd = null;
+    cutMarkerJustDragged = false;
+    cutMenuResetKey++;
+    const path = deps.getFilePath();
+    if (path) deleteCutMarkers(path);
+  }
+
+  function clearCutMarker(kind: "start" | "end") {
+    if (kind === "start") cutStart = null;
+    else cutEnd = null;
+    cutMenuResetKey++;
+    _saveCut();
+  }
+
+  function addCutBoundary(kind: "start" | "end", time: number): boolean {
+    const duration = deps.getRawDurationSecs();
+    const clamped =
+      duration > 0 ? Math.max(0, Math.min(time, duration)) : Math.max(0, time);
+
+    if (kind === "start") {
+      if (cutEnd !== null && clamped >= cutEnd - 0.04) {
+        cutEnd = null;
+      }
+      cutStart = clamped;
+    } else {
+      if (cutStart === null) {
+        showToast({
+          message: locale.t("media.markers.cutEndHint"),
+          color: "yellow",
+        });
+        return false;
+      }
+      if (clamped <= cutStart + 0.04) {
+        showToast({
+          message: locale.t("media.markers.cutEndBeforeStart"),
+          color: "yellow",
+        });
+        return false;
+      }
+      cutEnd = clamped;
+    }
+
+    cutMenuResetKey++;
+    _saveCut();
+    return true;
+  }
+
+  function setCutMarker(kind: "start" | "end", time: number) {
+    const duration = deps.getRawDurationSecs();
+    const clamped =
+      duration > 0 ? Math.max(0, Math.min(time, duration)) : Math.max(0, time);
+
+    if (kind === "start") {
+      const max =
+        cutEnd !== null && cutEnd > 0.04
+          ? cutEnd - 0.04
+          : Number.POSITIVE_INFINITY;
+      cutStart = Math.max(0, Math.min(clamped, max));
+    } else {
+      if (cutStart === null) return;
+      cutEnd = Math.max(cutStart + 0.04, clamped);
+    }
+
+    cutMenuResetKey++;
+    _saveCut();
+  }
+
+  function addCutBoundaryFromMedia(kind: "start" | "end"): boolean {
+    const mediaEl = deps.getIsVideo() ? deps.getVideoEl() : deps.getAudioEl();
+    const duration = deps.getRawDurationSecs();
+    if (!mediaEl || duration <= 0) return false;
+    const raw = mediaEl.currentTime;
+    return addCutBoundary(
+      kind,
+      Math.max(0, Math.min(Number.isFinite(raw) ? raw : 0, duration)),
+    );
   }
 
   function addClipBoundary(kind: "start" | "end", time: number) {
@@ -96,7 +230,11 @@ export function createClips(deps: ClipsDeps) {
     const mediaEl = deps.getIsVideo() ? deps.getVideoEl() : deps.getAudioEl();
     const duration = deps.getRawDurationSecs();
     if (!mediaEl || duration <= 0) return;
-    addClipBoundary(kind, Math.max(0, Math.min(mediaEl.currentTime, duration)));
+    const raw = mediaEl.currentTime;
+    addClipBoundary(
+      kind,
+      Math.max(0, Math.min(Number.isFinite(raw) ? raw : 0, duration)),
+    );
   }
 
   function removeClipBoundary(id: string) {
@@ -152,12 +290,14 @@ export function createClips(deps: ClipsDeps) {
     const prefs = loadClipPreferences();
     clipDeleteOriginal = prefs.deleteOriginal;
     clipMergeSegments = prefs.mergeSegments;
+    cutReplaceOriginal = prefs.cutReplaceOriginal;
   }
 
   function persistPrefs() {
     saveClipPreferences({
       deleteOriginal: clipDeleteOriginal,
       mergeSegments: clipMergeSegments,
+      cutReplaceOriginal,
     });
   }
 
@@ -201,8 +341,13 @@ export function createClips(deps: ClipsDeps) {
     persistPrefs();
   }
 
+  function toggleCutReplaceOriginal() {
+    cutReplaceOriginal = !cutReplaceOriginal;
+    persistPrefs();
+  }
+
   async function triggerSegments() {
-    if (!deps.getFilePath()) return;
+    if (cutJobRunning || !deps.getFilePath()) return;
     const ready = deps.ensureFfprobe ? await deps.ensureFfprobe() : true;
     if (!ready) return;
     loadPrefs();
@@ -241,6 +386,48 @@ export function createClips(deps: ClipsDeps) {
       await invokeOpenDirectory(outputDir).catch(() => {
         // revealing the output is best-effort
       });
+    }
+  }
+
+  async function triggerCut(): Promise<{
+    result: CutResult;
+    start: number;
+    end: number;
+  } | null> {
+    const path = deps.getFilePath();
+    if (cutJobRunning || clipJobRunning || !path) return null;
+    const region = cutRegion;
+    if (!region) {
+      showClipToast(locale.t("media.cut.noRegion"), "error");
+      return null;
+    }
+
+    const duration = deps.getRawDurationSecs();
+    const start = Math.max(0, region.start);
+    const end = duration > 0 ? Math.min(region.end, duration) : region.end;
+    if (end - start <= 0.04) {
+      showClipToast(locale.t("media.cut.noRegion"), "error");
+      return null;
+    }
+    if (start <= 0.04 && duration > 0 && duration - end <= 0.04) {
+      showClipToast(locale.t("media.cut.noRegion"), "error");
+      return null;
+    }
+
+    loadPrefs();
+    cutJobRunning = true;
+    cutJobLabel = locale.t("media.cut.jobLabel");
+    try {
+      const ready = deps.ensureFfprobe ? await deps.ensureFfprobe() : true;
+      if (!ready) return null;
+      const result = await invokeCutMedia(path, start, end, cutReplaceOriginal);
+      return { result, start, end };
+    } catch (err) {
+      showClipToast(extractInvokeErrorMessage(err), "error");
+      return null;
+    } finally {
+      cutJobRunning = false;
+      cutJobLabel = "";
     }
   }
 
@@ -287,6 +474,50 @@ export function createClips(deps: ClipsDeps) {
     get clipDeleteConfirm() {
       return clipDeleteConfirm;
     },
+    get cutStart() {
+      return cutStart;
+    },
+    get cutEnd() {
+      return cutEnd;
+    },
+    get cutMarkers() {
+      return cutMarkers;
+    },
+    get cutRegion() {
+      return cutRegion;
+    },
+    get cutMarkerJustDragged() {
+      return cutMarkerJustDragged;
+    },
+    set cutMarkerJustDragged(v: boolean) {
+      cutMarkerJustDragged = v;
+    },
+    get cutReplaceOriginal() {
+      return cutReplaceOriginal;
+    },
+    set cutReplaceOriginal(v: boolean) {
+      cutReplaceOriginal = v;
+    },
+    get cutJobRunning() {
+      return cutJobRunning;
+    },
+    get cutJobLabel() {
+      return cutJobLabel;
+    },
+    get cutMenuResetKey() {
+      return cutMenuResetKey;
+    },
+    bumpCutMenuResetKey() {
+      cutMenuResetKey++;
+    },
+    toggleCutReplaceOriginal,
+    triggerCut,
+    setCutMarkers,
+    clearCutMarkers,
+    clearCutMarker,
+    addCutBoundary,
+    addCutBoundaryFromMedia,
+    setCutMarker,
     setBoundaries,
     addClipBoundary,
     addClipBoundaryFromMedia,

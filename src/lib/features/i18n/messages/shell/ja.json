@@ -51,6 +51,8 @@
   "timeline.clipMarkerStart": "クリップ開始マーカー",
   "timeline.clipMarkerStartAt": "{time} のクリップ開始マーカー",
   "timeline.clipMarkerStartTitled": "{time} のクリップ開始マーカー {title}",
+  "timeline.cutEndAt": "{time} のカット終了",
+  "timeline.cutStartAt": "{time} のカット開始",
   "timeline.loopEnd": "{time} のループ終了 B",
   "timeline.loopStart": "{time} のループ開始 A",
   "timeline.resume": "{time} から再開",

@@ -237,11 +237,13 @@ export function ctxClearMarkers(opts: {
   closeContextMenu: () => void;
   clearAllTimestamps: () => void;
   clearBoundaries: () => void;
+  clearCutMarkers: () => void;
   removeResumePoint: () => void;
 }) {
   opts.closeContextMenu();
   opts.clearAllTimestamps();
   opts.clearBoundaries();
+  opts.clearCutMarkers();
   opts.removeResumePoint();
 }
 

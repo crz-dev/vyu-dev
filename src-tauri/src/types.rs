@@ -132,6 +132,12 @@ pub struct ClipProcessResult {
     pub output_dir: String,
 }
 
+#[derive(serde::Serialize)]
+pub struct CutResult {
+    pub output_path: String,
+    pub replaced: bool,
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct SavedWindowState {
     pub x: i32,
