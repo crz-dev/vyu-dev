@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { VideoMarker, ClipBoundary } from "$lib/shared/types";
+import type { VideoMarker, ClipBoundary, CutMarkers } from "$lib/shared/types";
 import type { EqSettings } from "./storage";
 
 export interface FileMetadata {
@@ -7,6 +7,7 @@ export interface FileMetadata {
   last_position: number | null;
   timestamp_data: string | null;
   clips_data: string | null;
+  cut_data: string | null;
   eq_data: string | null;
   subtitle_data: string | null;
   cd_color: number | null;
@@ -20,6 +21,7 @@ export interface FileMetadataLight {
   last_position: number | null;
   timestamp_data: string | null;
   clips_data: string | null;
+  cut_data: string | null;
   updated_at: number;
 }
 
@@ -145,6 +147,7 @@ async function saveMeta(
     last_position: number | null;
     timestamp_data: string | null;
     clips_data: string | null;
+    cut_data: string | null;
     eq_data: string | null;
     subtitle_data: string | null;
     cd_color: number | null;
@@ -162,6 +165,7 @@ async function saveMeta(
       timestampData:
         "timestamp_data" in fields ? (fields.timestamp_data ?? null) : null,
       clipsData: "clips_data" in fields ? (fields.clips_data ?? null) : null,
+      cutData: "cut_data" in fields ? (fields.cut_data ?? null) : null,
       eqData: "eq_data" in fields ? (fields.eq_data ?? null) : null,
       subtitleData:
         "subtitle_data" in fields ? (fields.subtitle_data ?? null) : null,
@@ -261,6 +265,44 @@ export async function writeClipBoundaries(
 
 export async function deleteClipBoundaries(filePath: string): Promise<void> {
   await clearField(filePath, "clips_data");
+}
+
+// Cut markers
+
+export async function readCutMarkers(filePath: string): Promise<CutMarkers> {
+  if (!filePath) return { start: null, end: null };
+  try {
+    const meta = await getMeta(filePath);
+    if (!meta?.cut_data) return { start: null, end: null };
+    const parsed = JSON.parse(meta.cut_data) as Partial<CutMarkers>;
+    const start =
+      typeof parsed?.start === "number" && isFinite(parsed.start)
+        ? parsed.start
+        : null;
+    const end =
+      typeof parsed?.end === "number" && isFinite(parsed.end)
+        ? parsed.end
+        : null;
+    return { start, end };
+  } catch {
+    return { start: null, end: null };
+  }
+}
+
+export async function writeCutMarkers(
+  filePath: string,
+  markers: CutMarkers,
+): Promise<void> {
+  if (!filePath) return;
+  if (markers.start === null && markers.end === null) {
+    await clearField(filePath, "cut_data");
+    return;
+  }
+  await saveMeta(filePath, { cut_data: JSON.stringify(markers) });
+}
+
+export async function deleteCutMarkers(filePath: string): Promise<void> {
+  await clearField(filePath, "cut_data");
 }
 
 // Resume point

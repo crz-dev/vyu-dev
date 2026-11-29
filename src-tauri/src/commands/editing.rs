@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager};
 
 use crate::util::{
-    canonicalize_path, ffmpeg_command, ffprobe_command, hash_path_xxh3,
+    canonicalize_path, ffmpeg_command, ffprobe_command, hash_path_xxh3, replace_with_temp,
     resolve_hardware_h264_encoder,
 };
 
@@ -59,21 +59,6 @@ fn in_place_temp(input: &Path) -> (PathBuf, Option<&'static str>) {
         format!("{stem}.vyu-tmp-{unique}.{ext}")
     };
     (parent.join(name), muxer)
-}
-
-// Windows can briefly hold the source open; retry before giving up.
-fn replace_with_temp(temp: &Path, target: &Path) -> Result<(), String> {
-    let mut last_error = String::new();
-    for _ in 0..10 {
-        match std::fs::rename(temp, target) {
-            Ok(()) => return Ok(()),
-            Err(e) => {
-                last_error = e.to_string();
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-        }
-    }
-    Err(format!("Failed to replace original file: {last_error}"))
 }
 
 fn backup_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type {
   MediaProperties,
   ClipJobResult,
+  CutResult,
   BatchStatItem,
   MediaTrackCatalog,
   AudioLoudnessInfo,
@@ -301,6 +302,15 @@ export async function invokeProcessVideoClips(
     mode,
     deleteOriginal,
   });
+}
+
+export async function invokeCutMedia(
+  path: string,
+  start: number,
+  end: number,
+  replaceOriginal: boolean,
+): Promise<CutResult> {
+  return invoke("cut_media", { path, start, end, replaceOriginal });
 }
 
 export async function invokeDeleteFile(path: string): Promise<void> {

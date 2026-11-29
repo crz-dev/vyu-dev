@@ -35,6 +35,7 @@ export interface SetMediaStateSetters {
   setMediaProps: (v: MediaProperties | null) => void;
   setMediaPropsLoading: (v: boolean) => void;
   setBoundaries: (v: import("$lib/shared/types").ClipBoundary[]) => void;
+  setCutMarkers: (v: import("$lib/shared/types").CutMarkers) => void;
 }
 
 export function createSetMediaState(s: SetMediaStateSetters) {
@@ -83,6 +84,7 @@ export function createSetMediaState(s: SetMediaStateSetters) {
     if (data.timestamps !== undefined) markerStore.timestamps = data.timestamps;
     if (data.chapters !== undefined) markerStore.chapters = data.chapters;
     if (data.clipBoundaries !== undefined) s.setBoundaries(data.clipBoundaries);
+    if (data.cutMarkers !== undefined) s.setCutMarkers(data.cutMarkers);
     if (data.resumePoint !== undefined)
       markerStore.resumePoint = data.resumePoint;
   };

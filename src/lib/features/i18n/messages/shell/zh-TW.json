@@ -49,6 +49,8 @@
   "timeline.clipMarkerStart": "片段開始標記",
   "timeline.clipMarkerStartAt": "於 {time} 開始片段標記",
   "timeline.clipMarkerStartTitled": "於 {time} 開始片段標記「{title}」",
+  "timeline.cutEndAt": "剪裁終點 {time}",
+  "timeline.cutStartAt": "剪裁起點 {time}",
   "timeline.loopEnd": "循環結束 B：{time}",
   "timeline.loopStart": "循環開始 A：{time}",
   "timeline.resume": "於 {time} 繼續播放",

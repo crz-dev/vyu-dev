@@ -51,6 +51,8 @@
   "timeline.clipMarkerStart": "클립 시작 마커",
   "timeline.clipMarkerStartAt": "{time} 클립 시작 마커",
   "timeline.clipMarkerStartTitled": "{time} 클립 시작 마커 {title}",
+  "timeline.cutEndAt": "{time}에서 컷 끝",
+  "timeline.cutStartAt": "{time}에서 컷 시작",
   "timeline.loopEnd": "{time} 반복 끝 B",
   "timeline.loopStart": "{time} 반복 시작 A",
   "timeline.resume": "{time}에서 이어보기",

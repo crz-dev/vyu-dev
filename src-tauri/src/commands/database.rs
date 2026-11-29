@@ -24,8 +24,9 @@ pub fn db_get_file_metadata(
             .map_err(|e| format!("Failed to lock database: {e}"))?;
     let mut stmt = conn
         .prepare_cached(
-            "SELECT path, last_position, timestamp_data, clips_data, eq_data,
-                    subtitle_data, cd_color, last_viewed, pdf_bookmarks, updated_at
+            "SELECT path, last_position, timestamp_data, clips_data, cut_data,
+                    eq_data, subtitle_data, cd_color, last_viewed, pdf_bookmarks,
+                    updated_at
              FROM file_metadata
              WHERE path = ?1",
         )
@@ -37,12 +38,13 @@ pub fn db_get_file_metadata(
             last_position: row.get(1)?,
             timestamp_data: row.get(2)?,
             clips_data: row.get(3)?,
-            eq_data: row.get(4)?,
-            subtitle_data: row.get(5)?,
-            cd_color: row.get(6)?,
-            last_viewed: row.get(7)?,
-            pdf_bookmarks: row.get(8)?,
-            updated_at: row.get(9)?,
+            cut_data: row.get(4)?,
+            eq_data: row.get(5)?,
+            subtitle_data: row.get(6)?,
+            cd_color: row.get(7)?,
+            last_viewed: row.get(8)?,
+            pdf_bookmarks: row.get(9)?,
+            updated_at: row.get(10)?,
         })
     });
 
@@ -60,6 +62,7 @@ pub fn db_save_file_metadata(
     last_position: Option<f64>,
     timestamp_data: Option<String>,
     clips_data: Option<String>,
+    cut_data: Option<String>,
     eq_data: Option<String>,
     subtitle_data: Option<String>,
     cd_color: Option<i32>,
@@ -74,19 +77,21 @@ pub fn db_save_file_metadata(
     let mut stmt = conn
         .prepare_cached(
             "INSERT INTO file_metadata
-                (path, last_position, timestamp_data, clips_data, eq_data,
-                 subtitle_data, cd_color, last_viewed, pdf_bookmarks, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                (path, last_position, timestamp_data, clips_data, cut_data,
+                 eq_data, subtitle_data, cd_color, last_viewed, pdf_bookmarks,
+                 updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(path) DO UPDATE SET
                 last_position = COALESCE(?2, file_metadata.last_position),
                 timestamp_data = COALESCE(?3, file_metadata.timestamp_data),
                 clips_data = COALESCE(?4, file_metadata.clips_data),
-                eq_data = COALESCE(?5, file_metadata.eq_data),
-                subtitle_data = COALESCE(?6, file_metadata.subtitle_data),
-                cd_color = COALESCE(?7, file_metadata.cd_color),
-                last_viewed = COALESCE(?8, file_metadata.last_viewed),
-                pdf_bookmarks = COALESCE(?9, file_metadata.pdf_bookmarks),
-                updated_at = ?10",
+                cut_data = COALESCE(?5, file_metadata.cut_data),
+                eq_data = COALESCE(?6, file_metadata.eq_data),
+                subtitle_data = COALESCE(?7, file_metadata.subtitle_data),
+                cd_color = COALESCE(?8, file_metadata.cd_color),
+                last_viewed = COALESCE(?9, file_metadata.last_viewed),
+                pdf_bookmarks = COALESCE(?10, file_metadata.pdf_bookmarks),
+                updated_at = ?11",
         )
         .map_err(|e| format!("Failed to prepare query: {e}"))?;
 
@@ -95,6 +100,7 @@ pub fn db_save_file_metadata(
         last_position,
         timestamp_data,
         clips_data,
+        cut_data,
         eq_data,
         subtitle_data,
         cd_color,
@@ -117,6 +123,7 @@ pub fn db_clear_file_metadata_field(
         "last_position" => "UPDATE file_metadata SET last_position = NULL WHERE path = ?1",
         "timestamp_data" => "UPDATE file_metadata SET timestamp_data = NULL WHERE path = ?1",
         "clips_data" => "UPDATE file_metadata SET clips_data = NULL WHERE path = ?1",
+        "cut_data" => "UPDATE file_metadata SET cut_data = NULL WHERE path = ?1",
         "eq_data" => "UPDATE file_metadata SET eq_data = NULL WHERE path = ?1",
         "subtitle_data" => "UPDATE file_metadata SET subtitle_data = NULL WHERE path = ?1",
         "cd_color" => "UPDATE file_metadata SET cd_color = NULL WHERE path = ?1",
@@ -344,7 +351,8 @@ pub fn db_get_file_metadata_light(
             .map_err(|e| format!("Failed to lock database: {e}"))?;
     let mut stmt = conn
         .prepare_cached(
-            "SELECT path, last_position, timestamp_data, clips_data, updated_at
+            "SELECT path, last_position, timestamp_data, clips_data, cut_data,
+                    updated_at
              FROM file_metadata
              WHERE path = ?1",
         )
@@ -356,7 +364,8 @@ pub fn db_get_file_metadata_light(
             last_position: row.get(1)?,
             timestamp_data: row.get(2)?,
             clips_data: row.get(3)?,
-            updated_at: row.get(4)?,
+            cut_data: row.get(4)?,
+            updated_at: row.get(5)?,
         })
     });
 
@@ -458,9 +467,13 @@ fn marker_clear_sql(mode: &str) -> Result<&'static str, String> {
             "UPDATE file_metadata SET clips_data = NULL, updated_at = ?1 \
              WHERE clips_data IS NOT NULL",
         ),
+        "cut" => Ok("UPDATE file_metadata SET cut_data = NULL, updated_at = ?1 \
+             WHERE cut_data IS NOT NULL"),
         "all" => Ok("UPDATE file_metadata
-             SET timestamp_data = NULL, clips_data = NULL, updated_at = ?1
-             WHERE timestamp_data IS NOT NULL OR clips_data IS NOT NULL"),
+             SET timestamp_data = NULL, clips_data = NULL, cut_data = NULL,
+                 updated_at = ?1
+             WHERE timestamp_data IS NOT NULL OR clips_data IS NOT NULL
+                OR cut_data IS NOT NULL"),
         _ => Err(format!("Unknown marker mode: {mode}")),
     }
 }
@@ -536,6 +549,7 @@ mod tests {
     fn marker_clear_sql_validates_mode() {
         assert!(marker_clear_sql("timestamps").is_ok());
         assert!(marker_clear_sql("clips").is_ok());
+        assert!(marker_clear_sql("cut").is_ok());
         assert!(marker_clear_sql("all").is_ok());
         assert!(marker_clear_sql("other").is_err());
     }
@@ -548,12 +562,15 @@ mod tests {
                 path TEXT PRIMARY KEY,
                 timestamp_data TEXT,
                 clips_data TEXT,
+                cut_data TEXT,
                 updated_at INTEGER NOT NULL
             );",
         )
         .unwrap();
         conn.execute(
-            "INSERT INTO file_metadata VALUES ('a', '[]', '[]', 0), ('b', NULL, NULL, 0)",
+            "INSERT INTO file_metadata VALUES
+                ('a', '[]', '[]', '{\"start\":0,\"end\":10}', 0),
+                ('b', NULL, NULL, NULL, 0)",
             [],
         )
         .unwrap();
@@ -580,14 +597,16 @@ mod tests {
             .unwrap();
         assert_eq!(changed, 1);
 
-        let (timestamps, clips): (Option<String>, Option<String>) = conn
+        let (timestamps, clips, cut): (Option<String>, Option<String>, Option<String>) = conn
             .query_row(
-                "SELECT timestamp_data, clips_data FROM file_metadata WHERE path = 'a'",
+                "SELECT timestamp_data, clips_data, cut_data
+                 FROM file_metadata WHERE path = 'a'",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .unwrap();
         assert!(timestamps.is_none());
         assert!(clips.is_none());
+        assert!(cut.is_none());
     }
 }

@@ -36,6 +36,21 @@ export interface ClipJobResult {
   output_dir: string;
 }
 
+export interface CutMarkers {
+  start: number | null;
+  end: number | null;
+}
+
+export interface CutRegion {
+  start: number;
+  end: number;
+}
+
+export interface CutResult {
+  output_path: string;
+  replaced: boolean;
+}
+
 export interface MediaProperties {
   container?: string;
   video_codec?: string;

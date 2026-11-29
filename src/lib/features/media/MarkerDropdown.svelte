@@ -8,59 +8,64 @@
   let {
     open,
     onClose,
-    hasAnyMarkers,
+    canCut = true,
     addTimestamp,
     addLoopStart,
     addLoopEnd,
     addClipStart,
     addClipEnd,
-    deleteAllMarkers,
+    addCutStart,
+    addCutEnd,
     thin = false,
   }: {
     open: boolean;
     onClose: () => void;
-    hasAnyMarkers: boolean;
+    canCut?: boolean;
     addTimestamp: () => void;
     addLoopStart: () => void;
     addLoopEnd: () => void;
     addClipStart: () => void;
     addClipEnd: () => void;
-    deleteAllMarkers: () => void;
+    addCutStart: () => void;
+    addCutEnd: () => void;
     thin?: boolean;
   } = $props();
 
-  // Two-step delete confirmation is internal to the menu — parent only
-  // sees the final deleteAllMarkers callback fire.
-  let deleteConfirm = $state(false);
-
   $effect(() => {
-    if (open) deleteConfirm = false;
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!(e.target instanceof Element)) return;
+      if (!e.target.closest(".ts-menu-anchor, .marker-menu")) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("mousedown", onDown, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown, true);
+      window.removeEventListener("keydown", onKey);
+    };
   });
 
   function animStyle(index: number): string {
     return `animation: tsDropItemPopIn 200ms cubic-bezier(0.22, 0.8, 0.3, 1) backwards; animation-delay: ${TS_DROP_ANIM_DELAYS_MS[index]}ms`;
   }
 
-  function requestDelete() {
-    deleteConfirm = true;
-  }
-
-  function confirmDelete() {
-    deleteAllMarkers();
-    deleteConfirm = false;
-  }
-
-  function handleAddTimestamp() {
-    addTimestamp();
-    deleteConfirm = false;
+  function run(action: () => void) {
+    action();
   }
 </script>
 
 {#if open}
   <div
-    class="ts-drop-menu"
+    class="ts-drop-menu marker-menu"
     class:thin
     role="menu"
+    aria-label={t("media.markers.heading")}
     out:menuOut={{ y: 8, scale: 0.9, duration: 220 }}
   >
     <div class="ts-drop-header" style={animStyle(0)}>
@@ -84,62 +89,15 @@
         />
       </svg>
     </div>
-    <div class="edit-menu-card">
-      {#if hasAnyMarkers}
-        {#if !deleteConfirm}
-          <button
-            class="ts-drop-item ts-drop-red"
-            style={animStyle(1)}
-            onclick={requestDelete}
-            role="menuitem"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-              <polyline
-                points="3 6 5 6 21 6"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-              <path
-                d="M19 6l-1 14H6L5 6"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-              <path
-                d="M10 11v6M14 11v6"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-              <path
-                d="M9 6V4h6v2"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-            </svg>
-            {t("media.markers.delete")}
-          </button>
-        {:else}
-          <button
-            class="ts-drop-item ts-drop-red-confirm"
-            style={animStyle(1)}
-            onclick={confirmDelete}
-            role="menuitem"
-          >
-            {t("media.markers.confirmDelete")}
-          </button>
-        {/if}
-      {/if}
-      <div class="ts-drop-split">
+    <div class="edit-menu-card marker-menu-card">
+      <div class="marker-menu-grid">
         <button
-          class="ts-drop-half ts-drop-green"
-          style={animStyle(2)}
-          onclick={addLoopStart}
+          class="marker-menu-btn green"
+          style={animStyle(1)}
+          onclick={() => run(addLoopStart)}
           role="menuitem"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
             <circle
               cx="12"
               cy="12"
@@ -161,12 +119,12 @@
           {t("media.markers.loopStart")}
         </button>
         <button
-          class="ts-drop-half ts-drop-green"
+          class="marker-menu-btn green"
           style={animStyle(2)}
-          onclick={addLoopEnd}
+          onclick={() => run(addLoopEnd)}
           role="menuitem"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
             <circle
               cx="12"
               cy="12"
@@ -187,15 +145,14 @@
           </svg>
           {t("media.markers.loopEnd")}
         </button>
-      </div>
-      <div class="ts-drop-split">
+
         <button
-          class="ts-drop-half ts-drop-blue"
+          class="marker-menu-btn blue"
           style={animStyle(3)}
-          onclick={addClipStart}
+          onclick={() => run(addClipStart)}
           role="menuitem"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
             <circle
               cx="7"
               cy="8"
@@ -219,12 +176,12 @@
           {t("media.markers.clipStart")}
         </button>
         <button
-          class="ts-drop-half ts-drop-blue"
+          class="marker-menu-btn blue"
           style={animStyle(3)}
-          onclick={addClipEnd}
+          onclick={() => run(addClipEnd)}
           role="menuitem"
         >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
             <circle
               cx="17"
               cy="8"
@@ -247,11 +204,49 @@
           </svg>
           {t("media.markers.clipEnd")}
         </button>
+
+        {#if canCut}
+          <button
+            class="marker-menu-btn red"
+            style={animStyle(4)}
+            onclick={() => run(addCutStart)}
+            role="menuitem"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M6 3v18M12 8l4 4-4 4"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            {t("media.markers.cutStart")}
+          </button>
+          <button
+            class="marker-menu-btn red"
+            style={animStyle(4)}
+            onclick={() => run(addCutEnd)}
+            role="menuitem"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M18 3v18M12 8l-4 4 4 4"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            {t("media.markers.cutEnd")}
+          </button>
+        {/if}
       </div>
+
       <button
-        class="ts-drop-item ts-drop-yellow"
-        style={animStyle(4)}
-        onclick={handleAddTimestamp}
+        class="marker-menu-btn yellow full"
+        style={animStyle(canCut ? 5 : 4)}
+        onclick={() => run(addTimestamp)}
         role="menuitem"
       >
         <svg

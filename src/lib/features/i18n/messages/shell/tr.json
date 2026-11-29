@@ -51,6 +51,8 @@
   "timeline.clipMarkerStart": "Klip işareti başlangıcı",
   "timeline.clipMarkerStartAt": "{time} konumunda klip işareti başlangıcı",
   "timeline.clipMarkerStartTitled": "{time} konumunda {title} klip işareti başlangıcı",
+  "timeline.cutEndAt": "Kesme sonu {time}",
+  "timeline.cutStartAt": "Kesme başlangıcı {time}",
   "timeline.loopEnd": "{time} konumunda B döngü sonu",
   "timeline.loopStart": "{time} konumunda A döngü başlangıcı",
   "timeline.resume": "{time} konumundan devam et",

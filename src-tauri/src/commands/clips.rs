@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::constants::REMUX_VIDEO_EXTS_RUST;
-use crate::types::{ClipProcessResult, ClipSegment};
+use crate::types::{ClipProcessResult, ClipSegment, CutResult};
 use crate::util::{
-    ffmpeg_command, format_clip_tag, hash_path_xxh3, sanitize_segments, unique_path,
+    ffmpeg_command, ffmpeg_extract_segment, format_clip_tag, hash_path_xxh3, replace_with_temp,
+    sanitize_cut_range, sanitize_segments, unique_path,
 };
 
 #[tauri::command]
@@ -16,8 +17,6 @@ pub async fn process_video_clips(
     mode: String,
     delete_original: bool,
 ) -> Result<ClipProcessResult, String> {
-    use crate::util::ffmpeg_extract_segment;
-
     tauri::async_runtime::spawn_blocking(move || {
         let input = PathBuf::from(&path);
         if !input.exists() {
@@ -156,6 +155,80 @@ pub async fn process_video_clips(
             outputs,
             deleted_original,
             output_dir: out_dir.to_string_lossy().to_string(),
+        })
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+/// Trim a media file to a single keep-region. Writes `{stem}_cut.{ext}` by
+/// default, or replaces the source through a same-directory temp file.
+#[tauri::command]
+pub async fn cut_media(
+    path: String,
+    start: f64,
+    end: f64,
+    replace_original: bool,
+) -> Result<CutResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let input = PathBuf::from(&path);
+        if !input.exists() {
+            return Err("Source media does not exist".into());
+        }
+        let (start, end) = sanitize_cut_range(start, end).ok_or("Invalid cut range")?;
+
+        let ext = input
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("mp4")
+            .to_string();
+        let base_name = input
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("media")
+            .to_string();
+
+        if replace_original {
+            let parent = input
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let tag = hash_path_xxh3(&format!("{}:{nanos}", input.display()));
+            // Stage inside a subdirectory so the folder watcher never sees a
+            // media-extension temp file as a new sibling.
+            let temp_dir = parent.join(format!(".vyu-cut-{tag}"));
+            fs::create_dir_all(&temp_dir)
+                .map_err(|e| format!("Failed to create cut temp folder: {e}"))?;
+            let temp = temp_dir.join(format!("output.{ext}"));
+            if let Err(e) = ffmpeg_extract_segment(&input, &temp, start, end) {
+                let _ = fs::remove_dir_all(&temp_dir);
+                return Err(e);
+            }
+            if let Err(e) = replace_with_temp(&temp, &input) {
+                let _ = fs::remove_dir_all(&temp_dir);
+                return Err(e);
+            }
+            let _ = fs::remove_dir_all(&temp_dir);
+            return Ok(CutResult {
+                output_path: input.to_string_lossy().to_string(),
+                replaced: true,
+            });
+        }
+
+        let out_ext = if REMUX_VIDEO_EXTS_RUST.contains(&ext.as_str()) {
+            "mp4".to_string()
+        } else {
+            ext
+        };
+        let output_path = unique_path(input.with_file_name(format!("{base_name}_cut.{out_ext}")));
+        ffmpeg_extract_segment(&input, &output_path, start, end)?;
+        Ok(CutResult {
+            output_path: output_path.to_string_lossy().to_string(),
+            replaced: false,
         })
     })
     .await

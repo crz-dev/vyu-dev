@@ -26,6 +26,7 @@ import {
 import type {
   VideoMarker,
   ClipBoundary,
+  CutMarkers,
   MediaChapter,
 } from "$lib/shared/types";
 import { formatMetaDate, getMetaValue } from "$lib/shared/fileMeta";
@@ -73,6 +74,7 @@ export interface MediaState {
   playing: boolean;
   timestamps: VideoMarker[];
   clipBoundaries: ClipBoundary[];
+  cutMarkers: CutMarkers;
   chapters: MediaChapter[];
   resumePoint: number | null;
 }
@@ -84,6 +86,7 @@ interface PrefetchEntry {
   meta?: {
     timestamps: VideoMarker[];
     clipBoundaries: ClipBoundary[];
+    cutMarkers: CutMarkers;
     chapters: MediaChapter[];
     resumePoint: number | null;
   };
@@ -219,6 +222,25 @@ export function createMedia(
     }
   }
 
+  function parseCutMarkers(data: string | null | undefined): CutMarkers {
+    const empty: CutMarkers = { start: null, end: null };
+    if (!data || data === "null") return empty;
+    try {
+      const raw = JSON.parse(data) as Partial<CutMarkers>;
+      const start =
+        typeof raw?.start === "number" && isFinite(raw.start)
+          ? Math.max(0, raw.start)
+          : null;
+      const end =
+        typeof raw?.end === "number" && isFinite(raw.end)
+          ? Math.max(0, raw.end)
+          : null;
+      return { start, end };
+    } catch {
+      return empty;
+    }
+  }
+
   function queuePixelPreload(path: string, src: string) {
     if (pendingPixelPreloads.some((p) => p.path === path)) return;
     pendingPixelPreloads.push({ path, src });
@@ -271,13 +293,20 @@ export function createMedia(
           resumePoint = metaResult.last_position;
         }
 
-        entry.meta = { timestamps, clipBoundaries, chapters, resumePoint };
+        entry.meta = {
+          timestamps,
+          clipBoundaries,
+          cutMarkers: parseCutMarkers(metaResult.cut_data),
+          chapters,
+          resumePoint,
+        };
       } else if (pathIsVideo(path) || pathIsAudio(path)) {
         // Cache the "no row yet" case so displaying this file doesn't repeat
         // the query. Fall back exactly like displayFile does.
         entry.meta = {
           timestamps: lsReadTimestamps(path),
-          clipBoundaries: pathIsVideo(path) ? lsReadClipBoundaries(path) : [],
+          clipBoundaries: lsReadClipBoundaries(path),
+          cutMarkers: { start: null, end: null },
           chapters: chaptersResult ?? [],
           resumePoint: lsLoadResumePoint(path),
         };
@@ -365,12 +394,14 @@ export function createMedia(
     // Batch metadata fetch — use cached or fresh
     let timestamps: VideoMarker[] = [];
     let clipBoundaries: ClipBoundary[] = [];
+    let cutMarkers: CutMarkers = { start: null, end: null };
     let chapters: MediaChapter[] = [];
     let resumePoint: number | null = null;
 
     if (cached?.meta && !refresh) {
       timestamps = cached.meta.timestamps;
       clipBoundaries = cached.meta.clipBoundaries;
+      cutMarkers = cached.meta.cutMarkers;
       chapters = cached.meta.chapters ?? [];
       resumePoint = cached.meta.resumePoint;
     } else if (isVideo || isAudio) {
@@ -381,9 +412,10 @@ export function createMedia(
           if (meta.timestamp_data) {
             timestamps = parseTimestamps(meta.timestamp_data);
           }
-          if (isVideo && meta.clips_data) {
+          if (meta.clips_data) {
             clipBoundaries = parseClipBoundaries(meta.clips_data);
           }
+          cutMarkers = parseCutMarkers(meta.cut_data);
           const lsPosition = lsLoadResumePoint(path);
           if (meta.last_position != null && isFinite(meta.last_position)) {
             resumePoint = meta.last_position;
@@ -392,12 +424,12 @@ export function createMedia(
           }
         } else {
           timestamps = lsReadTimestamps(path);
-          if (isVideo) clipBoundaries = lsReadClipBoundaries(path);
+          clipBoundaries = lsReadClipBoundaries(path);
           resumePoint = lsLoadResumePoint(path);
         }
       } catch {
         timestamps = lsReadTimestamps(path);
-        if (isVideo) clipBoundaries = lsReadClipBoundaries(path);
+        clipBoundaries = lsReadClipBoundaries(path);
         resumePoint = lsLoadResumePoint(path);
       }
     }
@@ -428,6 +460,7 @@ export function createMedia(
       playing: false,
       timestamps,
       clipBoundaries,
+      cutMarkers,
       chapters,
       resumePoint:
         playbackPrefs.resumeMode === "off" ||
@@ -545,6 +578,7 @@ export function createMedia(
       playing: false,
       timestamps: [],
       clipBoundaries: [],
+      cutMarkers: { start: null, end: null },
       chapters: [],
       resumePoint: null,
     });
@@ -649,6 +683,7 @@ export function createMedia(
       imageNaturalHeight: 0,
       timestamps: [],
       clipBoundaries: [],
+      cutMarkers: { start: null, end: null },
       chapters: [],
       resumePoint: null,
     });

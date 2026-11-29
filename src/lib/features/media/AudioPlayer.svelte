@@ -61,10 +61,8 @@
     addLoopStart,
     addLoopEnd,
     addClipBoundary,
-    clearAllTimestamps,
-    clearAllSegments,
-    removeResumePoint,
-    clearLoopMarkers,
+    addCutBoundary,
+    canCut,
     fileList,
     currentIndex = $bindable(),
     setMediaState,
@@ -120,6 +118,8 @@
     startScrubbing: (e: MouseEvent) => void;
     clips: {
       clipBoundaries: ClipBoundary[];
+      cutStart: number | null;
+      cutEnd: number | null;
     };
     timestamps: VideoMarker[];
     chapters?: import("$lib/shared/types").MediaChapter[];
@@ -135,10 +135,8 @@
     addLoopStart: () => void;
     addLoopEnd: () => void;
     addClipBoundary: (kind: "start" | "end") => void;
-    clearAllTimestamps: () => void;
-    clearAllSegments: () => void;
-    removeResumePoint: () => void;
-    clearLoopMarkers: () => void;
+    addCutBoundary: (kind: "start" | "end") => void;
+    canCut: boolean;
     fileList: string[];
     currentIndex: number;
     setMediaState: (state: {
@@ -308,10 +306,8 @@
             {addLoopStart}
             {addLoopEnd}
             {addClipBoundary}
-            {clearAllTimestamps}
-            {clearAllSegments}
-            {removeResumePoint}
-            {clearLoopMarkers}
+            {addCutBoundary}
+            {canCut}
             {volumeSegments}
             {playbackUI}
             {pickAudioFile}
@@ -364,10 +360,8 @@
             {addLoopStart}
             {addLoopEnd}
             {addClipBoundary}
-            {clearAllTimestamps}
-            {clearAllSegments}
-            {removeResumePoint}
-            {clearLoopMarkers}
+            {addCutBoundary}
+            {canCut}
             {volumeSegments}
             {playbackUI}
             {pickAudioFile}

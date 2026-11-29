@@ -51,6 +51,8 @@
   "timeline.clipMarkerStart": "Clip-Start-Markierung",
   "timeline.clipMarkerStartAt": "Clip-Start-Markierung bei {time}",
   "timeline.clipMarkerStartTitled": "Clip-Start-Markierung {title} bei {time}",
+  "timeline.cutEndAt": "Schnittende bei {time}",
+  "timeline.cutStartAt": "Schnittstart bei {time}",
   "timeline.loopEnd": "Loop-Ende B bei {time}",
   "timeline.loopStart": "Loop-Start A bei {time}",
   "timeline.resume": "Bei {time} fortsetzen",

@@ -35,7 +35,7 @@
       y: number;
       title?: string;
       timeLabel: string;
-      tone?: "yellow" | "blue" | "green" | "grey";
+      tone?: "yellow" | "blue" | "green" | "red" | "grey";
       targetId?: string;
     };
     tsEditMenuVisible: boolean;
@@ -73,6 +73,7 @@
     class="ts-tooltip"
     class:blue={tsTooltip.tone === "blue"}
     class:green={tsTooltip.tone === "green"}
+    class:red={tsTooltip.tone === "red"}
     class:grey={tsTooltip.tone === "grey"}
     style="left: {tsTooltip.x}px; top: {tsTooltip.y}px;"
   >

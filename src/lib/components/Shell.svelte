@@ -37,6 +37,8 @@
     ContextMenu,
     VideoMarker,
     ClipBoundary,
+    CutMarkers,
+    CutRegion,
     MediaProperties,
   } from "$lib/shared/types";
   import type { ClipDeleteConfirmState } from "$lib/features/media/clips.svelte";
@@ -95,6 +97,15 @@
     toggleClipDeleteOriginal,
     toggleClipMergeSegments,
     clipJobLabel,
+    cutRegion,
+    cutReplaceOriginal,
+    cutJobRunning,
+    cutJobLabel,
+    cutMenuResetKey,
+    toggleCutReplaceOriginal,
+    previewCut,
+    triggerCut,
+    formatTime,
     toggleQueueMenu,
     queueMenuVisible,
     closeQueueMenu,
@@ -203,6 +214,7 @@
     setVolume,
     timestamps,
     clipBoundaries,
+    cutMarkers,
     resumePoint,
     parentFolder,
     invokeOpenDirectory,
@@ -304,6 +316,15 @@
     toggleClipDeleteOriginal: () => void;
     toggleClipMergeSegments: () => void;
     clipJobLabel: string;
+    cutRegion: CutRegion | null;
+    cutReplaceOriginal: boolean;
+    cutJobRunning: boolean;
+    cutJobLabel: string;
+    cutMenuResetKey: number;
+    toggleCutReplaceOriginal: () => void;
+    previewCut: () => void;
+    triggerCut: () => void;
+    formatTime: (time: number) => string;
     toggleQueueMenu: () => void;
     queueMenuVisible: boolean;
     closeQueueMenu: () => void;
@@ -418,6 +439,7 @@
     setVolume: (volume: number) => void;
     timestamps: VideoMarker[];
     clipBoundaries: ClipBoundary[];
+    cutMarkers: CutMarkers;
     resumePoint: number | null;
     parentFolder: () => string;
     invokeOpenDirectory: (path: string) => Promise<void>;
@@ -940,6 +962,16 @@
     {toggleClipDeleteOriginal}
     {toggleClipMergeSegments}
     {clipJobLabel}
+    {cutRegion}
+    {cutReplaceOriginal}
+    {cutJobRunning}
+    {cutJobLabel}
+    {cutMenuResetKey}
+    {toggleCutReplaceOriginal}
+    {previewCut}
+    {triggerCut}
+    {formatTime}
+    {isRemote}
     {toggleQueueMenu}
     {queueMenuVisible}
     {closeQueueMenu}
@@ -1001,6 +1033,7 @@
     {onPdfSaveAs}
     {timestamps}
     {clipBoundaries}
+    {cutMarkers}
     {resumePoint}
     {clipDeleteConfirm}
     {deleteConfirm}

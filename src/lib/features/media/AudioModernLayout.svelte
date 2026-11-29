@@ -7,7 +7,6 @@
   import Marquee from "$lib/components/Marquee.svelte";
   import type { LoopMode } from "$lib/shared/constants";
   import type { VideoMarker, ClipBoundary } from "$lib/shared/types";
-  import { showToast } from "$lib/components/toast.svelte";
   import { eqEngine } from "$lib/features/equalizer/equalizer-engine";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { nearestSpeedStepIndex } from "$lib/features/media/playback.svelte";
@@ -58,10 +57,8 @@
     addLoopStart,
     addLoopEnd,
     addClipBoundary,
-    clearAllTimestamps,
-    clearAllSegments,
-    removeResumePoint,
-    clearLoopMarkers,
+    addCutBoundary,
+    canCut,
     volumeSegments,
     playbackUI,
     pickAudioFile,
@@ -100,6 +97,8 @@
     startScrubbing: (e: MouseEvent) => void;
     clips: {
       clipBoundaries: ClipBoundary[];
+      cutStart: number | null;
+      cutEnd: number | null;
     };
     timestamps: VideoMarker[];
     chapters?: import("$lib/shared/types").MediaChapter[];
@@ -115,10 +114,8 @@
     addLoopStart: () => void;
     addLoopEnd: () => void;
     addClipBoundary: (kind: "start" | "end") => void;
-    clearAllTimestamps: () => void;
-    clearAllSegments: () => void;
-    removeResumePoint: () => void;
-    clearLoopMarkers: () => void;
+    addCutBoundary: (kind: "start" | "end") => void;
+    canCut: boolean;
     volumeSegments: number;
     playbackUI: {
       showVolumeOverlay: () => void;
@@ -161,22 +158,6 @@
     cassetteInfoRowEl: HTMLElement | null;
     audioMarkerProps: Record<string, unknown>;
   } = $props();
-
-  const hasAnyMarkers = $derived(
-    timestamps.length > 0 ||
-      clips.clipBoundaries.length > 0 ||
-      resumePoint !== null ||
-      loopStart !== null ||
-      loopEnd !== null,
-  );
-
-  function deleteAllMarkers() {
-    clearAllTimestamps();
-    clearAllSegments();
-    removeResumePoint();
-    clearLoopMarkers();
-    showToast({ message: t("media.audio.markersCleared"), color: "yellow" });
-  }
 
   function handleVolumeRightClick(e: MouseEvent) {
     e.preventDefault();
@@ -801,13 +782,14 @@
           <MarkerDropdown
             open={tsMenuOpen}
             onClose={() => onTsMenuChange(false)}
-            {hasAnyMarkers}
+            {canCut}
             {addTimestamp}
             {addLoopStart}
             {addLoopEnd}
             addClipStart={() => addClipBoundary("start")}
             addClipEnd={() => addClipBoundary("end")}
-            {deleteAllMarkers}
+            addCutStart={() => addCutBoundary("start")}
+            addCutEnd={() => addCutBoundary("end")}
             thin={true}
           />
         </div>

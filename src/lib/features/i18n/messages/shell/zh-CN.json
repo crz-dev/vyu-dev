@@ -51,6 +51,8 @@
   "timeline.clipMarkerStart": "片段开始标记",
   "timeline.clipMarkerStartAt": "{time} 的片段开始标记",
   "timeline.clipMarkerStartTitled": "{time} 的片段开始标记 {title}",
+  "timeline.cutEndAt": "剪切终点 {time}",
+  "timeline.cutStartAt": "剪切起点 {time}",
   "timeline.loopEnd": "{time} 的循环结束 B",
   "timeline.loopStart": "{time} 的循环开始 A",
   "timeline.resume": "在 {time} 继续",

@@ -55,6 +55,8 @@
   "timeline.clipMarkerStart": "Маркер начала клипа",
   "timeline.clipMarkerStartAt": "Маркер начала клипа на {time}",
   "timeline.clipMarkerStartTitled": "Маркер начала клипа {title} на {time}",
+  "timeline.cutEndAt": "Конец обрезки в {time}",
+  "timeline.cutStartAt": "Начало обрезки в {time}",
   "timeline.loopEnd": "Конец повтора B на {time}",
   "timeline.loopStart": "Начало повтора A на {time}",
   "timeline.resume": "Продолжить с {time}",

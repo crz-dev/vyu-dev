@@ -1,6 +1,6 @@
 use rusqlite::Connection;
 
-const SCHEMA_VERSION: i32 = 5;
+const SCHEMA_VERSION: i32 = 6;
 
 pub fn run(conn: &mut Connection) -> Result<(), String> {
     // The _migrations table must exist before version check. Creation is outside the migration transaction.
@@ -131,6 +131,25 @@ pub fn run(conn: &mut Connection) -> Result<(), String> {
             .map_err(|e| format!("Migration v5 failed: {e}"))?;
         }
 
+        if current < 6 {
+            let has_column = {
+                let mut stmt = tx
+                    .prepare("PRAGMA table_info(file_metadata)")
+                    .map_err(|e| format!("Migration v6 inspection failed: {e}"))?;
+                let columns = stmt
+                    .query_map([], |row| row.get::<_, String>(1))
+                    .map_err(|e| format!("Migration v6 inspection failed: {e}"))?;
+                let found = columns
+                    .filter_map(Result::ok)
+                    .any(|column| column == "cut_data");
+                found
+            };
+            if !has_column {
+                tx.execute_batch("ALTER TABLE file_metadata ADD COLUMN cut_data TEXT;")
+                    .map_err(|e| format!("Migration v6 failed: {e}"))?;
+            }
+        }
+
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -171,11 +190,12 @@ mod tests {
         assert!(columns.iter().any(|column| column == "subtitle_data"));
         assert!(columns.iter().any(|column| column == "pdf_bookmark"));
         assert!(columns.iter().any(|column| column == "pdf_bookmarks"));
+        assert!(columns.iter().any(|column| column == "cut_data"));
 
         let version: i32 = conn
             .query_row("SELECT MAX(version) FROM _migrations", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 5);
+        assert_eq!(version, 6);
 
         let loudness_table: i64 = conn
             .query_row(

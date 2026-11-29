@@ -1,5 +1,5 @@
 // Derived prop objects for child components (extracted from +page.svelte)
-import type { ClipBoundary, VideoMarker } from "$lib/shared/types";
+import type { ClipBoundary, CutMarkers, VideoMarker } from "$lib/shared/types";
 import type { LoopMode } from "$lib/shared/constants";
 import type { TrackSelectionStore } from "$lib/features/media/tracks.svelte";
 
@@ -11,6 +11,7 @@ export interface TimelineProps {
   previewAspectRatio: number;
   clipPairs: { startId: string; endId: string }[];
   clipBoundaries: ClipBoundary[];
+  cutMarkers: CutMarkers;
   timestamps: VideoMarker[];
   chapters?: import("$lib/shared/types").MediaChapter[];
   abLoopRegion: { start: number; end: number } | null;
@@ -42,6 +43,10 @@ export interface TimelineProps {
   startLoopMarkerDrag: (e: MouseEvent, which: "start" | "end") => void;
   loopMarkerJustDragged: boolean;
   showLoopMarkerTooltip: (e: MouseEvent, which: "start" | "end") => void;
+  startCutMarkerDrag: (e: MouseEvent, which: "start" | "end") => void;
+  cutMarkerJustDragged: boolean;
+  showCutMarkerTooltip: (e: MouseEvent, which: "start" | "end") => void;
+  removeCutMarker: (which: "start" | "end") => void;
 }
 
 export function buildTimelineProps(
@@ -52,6 +57,7 @@ export function buildTimelineProps(
 
 export interface AudioMarkerProps {
   clipPairs: { startId: string; endId: string }[];
+  cutMarkers: CutMarkers;
   abLoopRegion: { start: number; end: number } | null;
   clipMarkerJustDragged: boolean;
   timestampDragJustEnded: boolean;
@@ -75,6 +81,10 @@ export interface AudioMarkerProps {
   formatTime: (time: number) => string;
   startLoopMarkerDrag: (e: MouseEvent, which: "start" | "end") => void;
   showLoopMarkerTooltip: (e: MouseEvent, which: "start" | "end") => void;
+  startCutMarkerDrag: (e: MouseEvent, which: "start" | "end") => void;
+  cutMarkerJustDragged: boolean;
+  showCutMarkerTooltip: (e: MouseEvent, which: "start" | "end") => void;
+  removeCutMarker: (which: "start" | "end") => void;
 }
 
 export function buildAudioMarkerProps(
@@ -112,12 +122,11 @@ export interface PlaybackProps {
   addTimestamp: () => void;
   addClipStart: () => void;
   addClipEnd: () => void;
+  addCutStart: () => void;
+  addCutEnd: () => void;
   addLoopStart: () => void;
   addLoopEnd: () => void;
-  hasLoopStart: boolean;
-  hasLoopEnd: boolean;
-  hasAnyMarkers: boolean;
-  deleteAllMarkers: () => void;
+  canCut: boolean;
   durationSecs: number;
   seekToTime: (seconds: number) => void;
   jumpOpen: boolean;

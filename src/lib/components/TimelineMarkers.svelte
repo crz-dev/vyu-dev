@@ -2,6 +2,7 @@
   import type {
     ClipBoundary,
     ClipPair,
+    CutMarkers,
     MediaChapter,
     VideoMarker,
   } from "$lib/shared/types";
@@ -28,6 +29,7 @@
     previewAspectRatio = 16 / 9,
     clipPairs,
     clipBoundaries,
+    cutMarkers,
     timestamps,
     chapters = [],
     abLoopRegion,
@@ -59,6 +61,10 @@
     startLoopMarkerDrag,
     loopMarkerJustDragged,
     showLoopMarkerTooltip,
+    startCutMarkerDrag,
+    cutMarkerJustDragged,
+    showCutMarkerTooltip,
+    removeCutMarker,
   }: {
     fullscreen?: boolean;
     progress: number;
@@ -67,6 +73,7 @@
     previewAspectRatio?: number;
     clipPairs: ClipPair[];
     clipBoundaries: ClipBoundary[];
+    cutMarkers: CutMarkers;
     timestamps: VideoMarker[];
     chapters?: MediaChapter[];
     abLoopRegion: { start: number; end: number } | null;
@@ -98,6 +105,10 @@
     startLoopMarkerDrag: (e: MouseEvent, which: "start" | "end") => void;
     loopMarkerJustDragged: boolean;
     showLoopMarkerTooltip: (e: MouseEvent, which: "start" | "end") => void;
+    startCutMarkerDrag: (e: MouseEvent, which: "start" | "end") => void;
+    cutMarkerJustDragged: boolean;
+    showCutMarkerTooltip: (e: MouseEvent, which: "start" | "end") => void;
+    removeCutMarker: (which: "start" | "end") => void;
   } = $props();
 
   const barClass = $derived(fullscreen ? "fs-progress" : "progress-bar");
@@ -113,6 +124,13 @@
   const loopMarkerClass = $derived(
     fullscreen ? "fs-loop-marker" : "loop-marker",
   );
+  const cutRemoveRangeClass = $derived(
+    fullscreen ? "fs-cut-remove-range" : "cut-remove-range",
+  );
+  const cutKeepRangeClass = $derived(
+    fullscreen ? "fs-cut-keep-range" : "cut-keep-range",
+  );
+  const cutMarkerClass = $derived(fullscreen ? "fs-cut-marker" : "cut-marker");
   const clipPairPrefix = $derived(fullscreen ? "fspair" : "pair");
   const clipBarName = $derived(fullscreen ? "fullscreen" : "normal");
   const clampedProgress = $derived(Math.max(0, Math.min(100, progress)));
@@ -769,6 +787,33 @@
       ) - getTimestampPct(pair.start)}%;"
     ></div>
   {/each}
+  {#if cutMarkers.start !== null}
+    <div
+      class={cutRemoveRangeClass}
+      style="left: 0; width: {Math.max(0, getTimestampPct(cutMarkers.start))}%"
+      aria-hidden="true"
+    ></div>
+  {/if}
+  {#if cutMarkers.end !== null}
+    <div
+      class={cutRemoveRangeClass}
+      style="left: {Math.min(
+        100,
+        getTimestampPct(cutMarkers.end),
+      )}%; width: {Math.max(0, 100 - getTimestampPct(cutMarkers.end))}%"
+      aria-hidden="true"
+    ></div>
+  {/if}
+  {#if cutMarkers.start !== null && cutMarkers.end !== null && cutMarkers.end > cutMarkers.start}
+    <div
+      class={cutKeepRangeClass}
+      style="left: {getTimestampPct(
+        cutMarkers.start,
+      )}%; width: {getTimestampPct(cutMarkers.end) -
+        getTimestampPct(cutMarkers.start)}%"
+      aria-hidden="true"
+    ></div>
+  {/if}
   {#if abLoopRegion}
     <div
       role="region"
@@ -935,6 +980,68 @@
             })}
     ></div>
   {/each}
+  {#if cutMarkers.start !== null}
+    <div
+      class="{cutMarkerClass} start-marker"
+      style="left: {getTimestampPct(cutMarkers.start)}%"
+      role="button"
+      tabindex="0"
+      onmousedown={(e) => startCutMarkerDrag(e, "start")}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        removeCutMarker("start");
+      }}
+      onmouseenter={(e) => showCutMarkerTooltip(e, "start")}
+      onmouseleave={hideTsTooltip}
+      onclick={(e) => {
+        e.stopPropagation();
+        if (cutMarkerJustDragged) return;
+        seekToTimestamp(cutMarkers.start!);
+      }}
+      onkeydown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          seekToTimestamp(cutMarkers.start!);
+        }
+      }}
+      aria-label={t("shell.timeline.cutStartAt", {
+        time: formatTime(cutMarkers.start!),
+      })}
+    ></div>
+  {/if}
+  {#if cutMarkers.end !== null}
+    <div
+      class="{cutMarkerClass} end-marker"
+      style="left: {getTimestampPct(cutMarkers.end)}%"
+      role="button"
+      tabindex="0"
+      onmousedown={(e) => startCutMarkerDrag(e, "end")}
+      oncontextmenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        removeCutMarker("end");
+      }}
+      onmouseenter={(e) => showCutMarkerTooltip(e, "end")}
+      onmouseleave={hideTsTooltip}
+      onclick={(e) => {
+        e.stopPropagation();
+        if (cutMarkerJustDragged) return;
+        seekToTimestamp(cutMarkers.end!);
+      }}
+      onkeydown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          seekToTimestamp(cutMarkers.end!);
+        }
+      }}
+      aria-label={t("shell.timeline.cutEndAt", {
+        time: formatTime(cutMarkers.end!),
+      })}
+    ></div>
+  {/if}
   {#each timestamps as ts (ts.id)}
     <div
       class="ts-marker"

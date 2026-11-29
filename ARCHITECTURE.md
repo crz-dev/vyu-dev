@@ -36,7 +36,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - **Editing, markup, export:** `features/editing/*`, `features/markup/*`, `commands/{editing,annotations}.rs`.
 - **Share, convert, save-as:** `features/dialogs/Dialog.svelte`, `features/media/conversionPrefs.svelte.ts`, `commands/{conversion,external_apps}.rs`.
 - **Repair and integrity:** `features/media/corruption.svelte.ts`, `commands/integrity.rs`.
-- **Clips, markers, timeline, chapters:** `features/media/clips.svelte.ts`, `features/markers/*`, `components/TimelineMarkers.svelte`, `features/media/timelinePreview.ts`, `commands/clips.rs`; embedded chapters come from `commands/tracks.rs` and are read-only.
+- **Clips, cut, markers, timeline, chapters:** `features/media/clips.svelte.ts`, `features/media/CutPanel.svelte`, `features/markers/*`, `components/TimelineMarkers.svelte`, `features/media/timelinePreview.ts`, `commands/clips.rs`; embedded chapters come from `commands/tracks.rs` and are read-only. Cut keeps one region and reuses the clip FFmpeg segment helper.
 - **Audio effects, EQ, visualizers, CD color:** `features/{effects,equalizer,visualizer}/*`, `features/media/cdColor.ts`.
 - **Settings UI:** `features/dialogs/SettingsDialog.svelte`, `features/settings/*`, plus the store owned by the setting.
 - **Menus, context actions, window controls:** `components/Shell.svelte`, `features/menus/*`, `features/actions/*`.
@@ -68,7 +68,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 **SQLite — primary per-file store.** `src-tauri/src/database/` + `services/database.ts`.
 
 - Database lives under the app data directory. WAL mode, a single connection, and versioned migrations in the database module.
-- Stores per-file metadata: resume positions, timestamps, clips, EQ, CD color, subtitle position, and last viewed. Measured loudness is cached per file in `audio_loudness` and invalidated by size and modification time.
+- Stores per-file metadata: resume positions, timestamps, clips, cut markers, EQ, CD color, subtitle position, and last viewed. Measured loudness is cached per file in `audio_loudness` and invalidated by size and modification time.
 - Migrations are additive; never edit an applied migration in place.
 
 **localStorage — app settings and fallback.** `services/storage.ts`.
@@ -110,7 +110,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - Remote `http(s)` media plays in-stream and is not persisted: no recents, resume, markers, clips, or track inspection.
 - The up-next queue stores absolute paths and is restored from `vyu-queue` on launch; every mutation rewrites the stored list.
 - `.m3u`/`.m3u8`/`.pls` files open into the queue: relative entries resolve against the playlist folder, unsupported and remote entries are ignored, and opening replaces Up Next. Saved playlists contain absolute paths and reuse `write_file_atomic`.
-- Global marker clears update the database and the in-memory timestamp/clip stores.
+- Global marker clears update the database and the in-memory timestamp/clip/cut stores.
 - Chapter navigation reads the per-file `get_media_chapters` result; chapter position is not persisted. Frame copy reuses one canvas snapshot; its toast can write that PNG through `write_file_atomic` or open a temp copy in the viewer.
 - Subtitle appearance and saved custom text colors are global `vyu-subtitle-style`/`vyu-subtitle-custom-colors` settings; the dragged subtitle offset is per-file metadata, not localStorage.
 - SMTC is the single path for Windows media keys and the Windows 11 taskbar/quick-settings media flyout. Do not also register media keys with `RegisterHotKey` or the global-shortcut plugin. The session runs on a dedicated MTA thread, ignores stale generation updates, and follows background audio when the library is open.

@@ -98,9 +98,6 @@
     addTimestamp,
     addLoopStart,
     addLoopEnd,
-    clearAllTimestamps,
-    clearLoopMarkers,
-    removeResumePoint,
     handlePrevClick,
     handleNextClick,
     onRemoteError,
@@ -199,9 +196,6 @@
     addTimestamp: () => void;
     addLoopStart: () => void;
     addLoopEnd: () => void;
-    clearAllTimestamps: () => void;
-    clearLoopMarkers: () => void;
-    removeResumePoint: () => void;
     handlePrevClick: () => void;
     handleNextClick: () => void;
     onRemoteError: () => void;
@@ -837,10 +831,8 @@
         {addLoopStart}
         {addLoopEnd}
         addClipBoundary={clips.addClipBoundaryFromMedia}
-        {clearAllTimestamps}
-        clearAllSegments={clips.clearBoundaries}
-        {removeResumePoint}
-        {clearLoopMarkers}
+        addCutBoundary={clips.addCutBoundaryFromMedia}
+        canCut={!isRemote}
         {fileList}
         bind:currentIndex
         {setMediaState}

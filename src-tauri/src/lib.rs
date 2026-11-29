@@ -94,6 +94,7 @@ pub fn run() {
             prepare_external_subtitle,
             release_bitmap_subtitle,
             process_video_clips,
+            cut_media,
             rename_file,
             copy_file,
             copy_file_unique,

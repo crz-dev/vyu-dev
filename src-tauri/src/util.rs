@@ -101,6 +101,35 @@ pub fn sanitize_segments(
         .collect()
 }
 
+/// Validate a single cut keep-region. Returns the clamped `(start, end)` pair
+/// when the range is finite, ordered, and longer than the FFmpeg minimum.
+pub fn sanitize_cut_range(start: f64, end: f64) -> Option<(f64, f64)> {
+    if !start.is_finite() || !end.is_finite() {
+        return None;
+    }
+    let start = start.max(0.0);
+    let end = end.max(0.0);
+    if end <= start + 0.04 {
+        return None;
+    }
+    Some((start, end))
+}
+
+/// Windows can briefly hold the source open; retry before giving up.
+pub fn replace_with_temp(temp: &Path, target: &Path) -> Result<(), String> {
+    let mut last_error = String::new();
+    for _ in 0..10 {
+        match fs::rename(temp, target) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last_error = e.to_string();
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    }
+    Err(format!("Failed to replace original file: {last_error}"))
+}
+
 pub fn unique_path(path: PathBuf) -> PathBuf {
     if !path.exists() {
         return path;
@@ -552,5 +581,20 @@ mod tests {
         let result = sanitize_segments(input);
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].start, 0.0);
+    }
+
+    #[test]
+    fn test_sanitize_cut_range_valid() {
+        assert_eq!(sanitize_cut_range(5.0, 10.0), Some((5.0, 10.0)));
+        assert_eq!(sanitize_cut_range(-2.0, 10.0), Some((0.0, 10.0)));
+    }
+
+    #[test]
+    fn test_sanitize_cut_range_rejects_invalid() {
+        assert_eq!(sanitize_cut_range(10.0, 5.0), None);
+        assert_eq!(sanitize_cut_range(5.0, 5.02), None);
+        assert_eq!(sanitize_cut_range(f64::NAN, 10.0), None);
+        assert_eq!(sanitize_cut_range(0.0, f64::INFINITY), None);
+        assert_eq!(sanitize_cut_range(-10.0, -5.0), None);
     }
 }

@@ -53,12 +53,11 @@
     addTimestamp,
     addClipStart,
     addClipEnd,
+    addCutStart,
+    addCutEnd,
     addLoopStart,
     addLoopEnd,
-    hasLoopStart,
-    hasLoopEnd,
-    hasAnyMarkers,
-    deleteAllMarkers,
+    canCut,
     durationSecs,
     seekToTime,
     jumpOpen,
@@ -120,12 +119,11 @@
     addTimestamp: () => void;
     addClipStart: () => void;
     addClipEnd: () => void;
+    addCutStart: () => void;
+    addCutEnd: () => void;
     addLoopStart: () => void;
     addLoopEnd: () => void;
-    hasLoopStart: boolean;
-    hasLoopEnd: boolean;
-    hasAnyMarkers: boolean;
-    deleteAllMarkers: () => void;
+    canCut: boolean;
     durationSecs: number;
     seekToTime: (seconds: number) => void;
     jumpOpen: boolean;
@@ -1248,13 +1246,14 @@
         <MarkerDropdown
           open={tsMenuOpen}
           onClose={closeTsDropdown}
-          {hasAnyMarkers}
+          {canCut}
           {addTimestamp}
           {addLoopStart}
           {addLoopEnd}
           {addClipStart}
           {addClipEnd}
-          {deleteAllMarkers}
+          {addCutStart}
+          {addCutEnd}
         />
       </div>
       {#if jumpInputActive}
@@ -1959,13 +1958,14 @@
       <MarkerDropdown
         open={tsMenuOpen}
         onClose={closeTsDropdown}
-        {hasAnyMarkers}
+        {canCut}
         {addTimestamp}
         {addLoopStart}
         {addLoopEnd}
         {addClipStart}
         {addClipEnd}
-        {deleteAllMarkers}
+        {addCutStart}
+        {addCutEnd}
       />
     </div>
     {#if jumpInputActive}

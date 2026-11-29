@@ -6,6 +6,7 @@ pub struct FileMetadata {
     pub last_position: Option<f64>,
     pub timestamp_data: Option<String>,
     pub clips_data: Option<String>,
+    pub cut_data: Option<String>,
     pub eq_data: Option<String>,
     pub subtitle_data: Option<String>,
     pub cd_color: Option<i32>,
@@ -21,6 +22,7 @@ pub struct FileMetadataLight {
     pub last_position: Option<f64>,
     pub timestamp_data: Option<String>,
     pub clips_data: Option<String>,
+    pub cut_data: Option<String>,
     pub updated_at: i64,
 }
 
