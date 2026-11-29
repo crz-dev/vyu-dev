@@ -108,6 +108,7 @@
   "markers.clip": "Clip",
   "markers.cut": "Cut",
   "markers.timestamp": "Timestamp",
+  "markers.pairHint": "Add {label} markers",
   "markers.delete": "Delete Markers",
   "markers.loopEndBeforeStart": "Move the playhead after Loop start",
   "markers.loopEndHint": "Set Loop start first",

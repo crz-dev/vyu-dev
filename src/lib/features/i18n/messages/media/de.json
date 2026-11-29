@@ -108,6 +108,7 @@
   "markers.clip": "Clip",
   "markers.cut": "Schnitt",
   "markers.timestamp": "Zeitstempel",
+  "markers.pairHint": "{label}-Markierungen hinzufügen",
   "markers.delete": "Markierungen löschen",
   "markers.loopEndBeforeStart": "Wiedergabeposition nach dem Loop-Start platzieren",
   "markers.loopEndHint": "Zuerst Loop-Start setzen",

@@ -105,6 +105,7 @@
   "markers.clip": "クリップ",
   "markers.cut": "カット",
   "markers.timestamp": "タイムスタンプ",
+  "markers.pairHint": "{label}マーカーを追加",
   "markers.delete": "マーカーを削除",
   "markers.loopEndBeforeStart": "再生位置をループ開始より後ろに移動してください",
   "markers.loopEndHint": "先にループ開始を設定してください",

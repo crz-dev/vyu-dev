@@ -116,6 +116,7 @@
   "markers.clip": "Фрагмент",
   "markers.cut": "Обрезка",
   "markers.timestamp": "Метка",
+  "markers.pairHint": "Добавить маркеры {label}",
   "markers.delete": "Удалить маркеры",
   "markers.loopEndBeforeStart": "Переместите курсор после начала повтора",
   "markers.loopEndHint": "Сначала задайте начало повтора",

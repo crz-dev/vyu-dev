@@ -10,6 +10,7 @@
     onClose,
     canCut = true,
     addTimestamp,
+    addTimestampAndEdit,
     addLoopStart,
     addLoopEnd,
     addClipStart,
@@ -22,6 +23,7 @@
     onClose: () => void;
     canCut?: boolean;
     addTimestamp: (offsetSeconds?: number) => void;
+    addTimestampAndEdit: () => void;
     addLoopStart: (offsetSeconds?: number) => void;
     addLoopEnd: (offsetSeconds?: number) => void;
     addClipStart: (offsetSeconds?: number) => void;
@@ -94,9 +96,9 @@
       <div class="marker-row green" style={animStyle(1)}>
         <span class="marker-buttons">
           <button
-            class="marker-slot start"
+            class="marker-slot start tooltip-ctrl"
             onclick={() => run(addLoopStart)}
-            title={t("media.markers.loopStart")}
+            data-tooltip={t("media.markers.loopStart")}
             aria-label={t("media.markers.loopStart")}
             role="menuitem"
           >
@@ -105,9 +107,9 @@
             </span>
           </button>
           <button
-            class="marker-slot end"
+            class="marker-slot end tooltip-ctrl"
             onclick={() => run(addLoopEnd)}
-            title={t("media.markers.loopEnd")}
+            data-tooltip={t("media.markers.loopEnd")}
             aria-label={t("media.markers.loopEnd")}
             role="menuitem"
           >
@@ -123,9 +125,9 @@
       <div class="marker-row blue" style={animStyle(2)}>
         <span class="marker-buttons">
           <button
-            class="marker-slot start"
+            class="marker-slot start tooltip-ctrl"
             onclick={() => run(addClipStart)}
-            title={t("media.markers.clipStart")}
+            data-tooltip={t("media.markers.clipStart")}
             aria-label={t("media.markers.clipStart")}
             role="menuitem"
           >
@@ -134,9 +136,9 @@
             </span>
           </button>
           <button
-            class="marker-slot end"
+            class="marker-slot end tooltip-ctrl"
             onclick={() => run(addClipEnd)}
-            title={t("media.markers.clipEnd")}
+            data-tooltip={t("media.markers.clipEnd")}
             aria-label={t("media.markers.clipEnd")}
             role="menuitem"
           >
@@ -153,9 +155,9 @@
         <div class="marker-row red" style={animStyle(3)}>
           <span class="marker-buttons">
             <button
-              class="marker-slot start"
+              class="marker-slot start tooltip-ctrl"
               onclick={() => run(addCutStart)}
-              title={t("media.markers.cutStart")}
+              data-tooltip={t("media.markers.cutStart")}
               aria-label={t("media.markers.cutStart")}
               role="menuitem"
             >
@@ -164,9 +166,9 @@
               </span>
             </button>
             <button
-              class="marker-slot end"
+              class="marker-slot end tooltip-ctrl"
               onclick={() => run(addCutEnd)}
-              title={t("media.markers.cutEnd")}
+              data-tooltip={t("media.markers.cutEnd")}
               aria-label={t("media.markers.cutEnd")}
               role="menuitem"
             >
@@ -183,9 +185,9 @@
       <div class="marker-row yellow" style={animStyle(canCut ? 4 : 3)}>
         <span class="marker-buttons single">
           <button
-            class="marker-slot wide"
+            class="marker-slot wide tooltip-ctrl"
             onclick={() => run(addTimestamp)}
-            title={t("media.markers.addTimestamp")}
+            data-tooltip={t("media.markers.addTimestamp")}
             aria-label={t("media.markers.addTimestamp")}
             role="menuitem"
           >

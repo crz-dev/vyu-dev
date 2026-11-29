@@ -58,6 +58,7 @@
     onTsMenuChange,
     onLoopMenuChange,
     addTimestamp,
+    addTimestampAndEdit,
     addLoopStart,
     addLoopEnd,
     addClipBoundary,
@@ -132,6 +133,7 @@
     onTsMenuChange: (v: boolean) => void;
     onLoopMenuChange: (v: boolean) => void;
     addTimestamp: (offsetSeconds?: number) => void;
+    addTimestampAndEdit: () => void;
     addLoopStart: (offsetSeconds?: number) => void;
     addLoopEnd: (offsetSeconds?: number) => void;
     addClipBoundary: (kind: "start" | "end", offsetSeconds?: number) => void;
@@ -303,6 +305,7 @@
             {onTsMenuChange}
             {onLoopMenuChange}
             {addTimestamp}
+            {addTimestampAndEdit}
             {addLoopStart}
             {addLoopEnd}
             {addClipBoundary}
@@ -357,6 +360,7 @@
             {onTsMenuChange}
             {onLoopMenuChange}
             {addTimestamp}
+            {addTimestampAndEdit}
             {addLoopStart}
             {addLoopEnd}
             {addClipBoundary}

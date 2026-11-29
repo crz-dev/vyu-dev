@@ -625,6 +625,7 @@
   });
   const {
     addTimestamp,
+    addTimestampAndEdit,
     removeTimestamp,
     clearAllTimestamps,
     getTimestampPct,
@@ -780,6 +781,7 @@
       handleSpeedDiamondHover: playbackUI.handleSpeedDiamondHover,
       startSpeedDrag: playbackUI.startSpeedDrag,
       addTimestamp,
+      addTimestampAndEdit,
       addClipStart: (offset = 0) =>
         clips.addClipBoundaryFromMedia("start", offset),
       addClipEnd: (offset = 0) => clips.addClipBoundaryFromMedia("end", offset),
@@ -2573,6 +2575,7 @@
       {toggleMute}
       {togglePlay}
       {addTimestamp}
+      {addTimestampAndEdit}
       {addLoopStart}
       {addLoopEnd}
       {handlePrevClick}

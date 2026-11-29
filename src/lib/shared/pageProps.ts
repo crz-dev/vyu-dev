@@ -120,6 +120,7 @@ export interface PlaybackProps {
   handleSpeedDiamondHover: (e: MouseEvent) => void;
   startSpeedDrag: (e: MouseEvent) => void;
   addTimestamp: (offsetSeconds?: number) => void;
+  addTimestampAndEdit: () => void;
   addClipStart: (offsetSeconds?: number) => void;
   addClipEnd: (offsetSeconds?: number) => void;
   addCutStart: (offsetSeconds?: number) => void;

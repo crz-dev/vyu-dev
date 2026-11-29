@@ -282,18 +282,15 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     };
   }
 
-  function openTimestampEditor(e: MouseEvent, id: string) {
-    e.stopPropagation();
+  function openTimestampEditorForId(id: string) {
     const ts = getTimestampById(id);
     if (!ts) return;
-    const markerEl = e.currentTarget as HTMLElement;
-    const bar = markerEl.closest(
-      ".progress-bar, .fs-progress, .audio-waveform-bar",
-    ) as HTMLElement | null;
+    const bar = getProgressBar();
     if (!bar) return;
     const barRect = bar.getBoundingClientRect();
     const pct =
       deps.getRawDurationSecs() > 0 ? ts.time / deps.getRawDurationSecs() : 0;
+    markerStore.tsTooltip = { ...markerStore.tsTooltip, visible: false };
     markerStore.tsEditMenu = {
       visible: true,
       x: barRect.left + pct * barRect.width,
@@ -301,6 +298,26 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
       targetId: id,
       targetType: "timestamp",
     };
+  }
+
+  function openTimestampEditor(e: MouseEvent, id: string) {
+    e.stopPropagation();
+    openTimestampEditorForId(id);
+  }
+
+  function addTimestampAndEdit(offsetSeconds = 0) {
+    const duration = deps.getRawDurationSecs();
+    const raw = deps.getMediaEl()?.currentTime ?? 0;
+    const current = (Number.isFinite(raw) ? raw : 0) + offsetSeconds;
+    const time =
+      duration > 0 ? Math.max(0, Math.min(current, duration)) : current;
+    const ts = timeline.addTimestamp(
+      time,
+      markerStore.timestamps,
+      (v) => (markerStore.timestamps = v),
+    );
+    saveTimestamps();
+    if (ts) openTimestampEditorForId(ts.id);
   }
 
   function openSegmentEditor(e: MouseEvent, id: string) {
@@ -879,6 +896,7 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
 
   return {
     addTimestamp,
+    addTimestampAndEdit,
     removeTimestamp,
     clearAllTimestamps,
     updateTimestampTitle,
