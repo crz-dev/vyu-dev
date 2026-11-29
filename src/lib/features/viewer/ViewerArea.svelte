@@ -193,9 +193,9 @@
     setVolume: (v: number) => void;
     toggleMute: () => void;
     togglePlay: () => void;
-    addTimestamp: () => void;
-    addLoopStart: () => void;
-    addLoopEnd: () => void;
+    addTimestamp: (offsetSeconds?: number) => void;
+    addLoopStart: (offsetSeconds?: number) => void;
+    addLoopEnd: (offsetSeconds?: number) => void;
     handlePrevClick: () => void;
     handleNextClick: () => void;
     onRemoteError: () => void;

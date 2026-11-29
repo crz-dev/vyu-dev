@@ -205,10 +205,10 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     return timeline.getTimestampPct(time, deps.getRawDurationSecs());
   }
 
-  function addTimestamp() {
+  function addTimestamp(offsetSeconds = 0) {
     const duration = deps.getRawDurationSecs();
     const raw = deps.getMediaEl()?.currentTime ?? 0;
-    const current = Number.isFinite(raw) ? raw : 0;
+    const current = (Number.isFinite(raw) ? raw : 0) + offsetSeconds;
     const time =
       duration > 0 ? Math.max(0, Math.min(current, duration)) : current;
     timeline.addTimestamp(
@@ -565,14 +565,14 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     if (mediaEl) mediaEl.loop = deps.getLoopMode() === "loop";
   }
 
-  function addLoopStart() {
+  function addLoopStart(offsetSeconds = 0) {
     const mediaEl = deps.getMediaEl();
     const duration = deps.getRawDurationSecs();
     if (!mediaEl || duration <= 0) return;
     const raw = mediaEl.currentTime;
     const time = Math.max(
       0,
-      Math.min(Number.isFinite(raw) ? raw : 0, duration),
+      Math.min((Number.isFinite(raw) ? raw : 0) + offsetSeconds, duration),
     );
     markerStore.loopStart = time;
     if (markerStore.loopEnd !== null && markerStore.loopEnd <= time + 0.04) {
@@ -584,7 +584,7 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     }
   }
 
-  function addLoopEnd() {
+  function addLoopEnd(offsetSeconds = 0) {
     const mediaEl = deps.getMediaEl();
     const duration = deps.getRawDurationSecs();
     if (!mediaEl || duration <= 0) return;
@@ -598,7 +598,7 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     const raw = mediaEl.currentTime;
     const time = Math.max(
       0,
-      Math.min(Number.isFinite(raw) ? raw : 0, duration),
+      Math.min((Number.isFinite(raw) ? raw : 0) + offsetSeconds, duration),
     );
     if (time <= markerStore.loopStart + 0.04) {
       showToast({

@@ -131,11 +131,11 @@
     loopMenuOpen: boolean;
     onTsMenuChange: (v: boolean) => void;
     onLoopMenuChange: (v: boolean) => void;
-    addTimestamp: () => void;
-    addLoopStart: () => void;
-    addLoopEnd: () => void;
-    addClipBoundary: (kind: "start" | "end") => void;
-    addCutBoundary: (kind: "start" | "end") => void;
+    addTimestamp: (offsetSeconds?: number) => void;
+    addLoopStart: (offsetSeconds?: number) => void;
+    addLoopEnd: (offsetSeconds?: number) => void;
+    addClipBoundary: (kind: "start" | "end", offsetSeconds?: number) => void;
+    addCutBoundary: (kind: "start" | "end", offsetSeconds?: number) => void;
     canCut: boolean;
     fileList: string[];
     currentIndex: number;
