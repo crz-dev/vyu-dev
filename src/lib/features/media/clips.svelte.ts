@@ -196,14 +196,20 @@ export function createClips(deps: ClipsDeps) {
     _saveCut();
   }
 
-  function addCutBoundaryFromMedia(kind: "start" | "end"): boolean {
+  function addCutBoundaryFromMedia(
+    kind: "start" | "end",
+    offsetSeconds = 0,
+  ): boolean {
     const mediaEl = deps.getIsVideo() ? deps.getVideoEl() : deps.getAudioEl();
     const duration = deps.getRawDurationSecs();
     if (!mediaEl || duration <= 0) return false;
     const raw = mediaEl.currentTime;
     return addCutBoundary(
       kind,
-      Math.max(0, Math.min(Number.isFinite(raw) ? raw : 0, duration)),
+      Math.max(
+        0,
+        Math.min((Number.isFinite(raw) ? raw : 0) + offsetSeconds, duration),
+      ),
     );
   }
 
@@ -226,14 +232,17 @@ export function createClips(deps: ClipsDeps) {
     _save();
   }
 
-  function addClipBoundaryFromMedia(kind: "start" | "end") {
+  function addClipBoundaryFromMedia(kind: "start" | "end", offsetSeconds = 0) {
     const mediaEl = deps.getIsVideo() ? deps.getVideoEl() : deps.getAudioEl();
     const duration = deps.getRawDurationSecs();
     if (!mediaEl || duration <= 0) return;
     const raw = mediaEl.currentTime;
     addClipBoundary(
       kind,
-      Math.max(0, Math.min(Number.isFinite(raw) ? raw : 0, duration)),
+      Math.max(
+        0,
+        Math.min((Number.isFinite(raw) ? raw : 0) + offsetSeconds, duration),
+      ),
     );
   }
 

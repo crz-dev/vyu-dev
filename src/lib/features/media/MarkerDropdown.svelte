@@ -21,13 +21,13 @@
     open: boolean;
     onClose: () => void;
     canCut?: boolean;
-    addTimestamp: () => void;
-    addLoopStart: () => void;
-    addLoopEnd: () => void;
-    addClipStart: () => void;
-    addClipEnd: () => void;
-    addCutStart: () => void;
-    addCutEnd: () => void;
+    addTimestamp: (offsetSeconds?: number) => void;
+    addLoopStart: (offsetSeconds?: number) => void;
+    addLoopEnd: (offsetSeconds?: number) => void;
+    addClipStart: (offsetSeconds?: number) => void;
+    addClipEnd: (offsetSeconds?: number) => void;
+    addCutStart: (offsetSeconds?: number) => void;
+    addCutEnd: (offsetSeconds?: number) => void;
     thin?: boolean;
   } = $props();
 
@@ -89,180 +89,114 @@
         />
       </svg>
     </div>
-    <div class="edit-menu-card marker-menu-card">
-      <div class="marker-menu-grid">
-        <button
-          class="marker-menu-btn green"
-          style={animStyle(1)}
-          onclick={() => run(addLoopStart)}
-          role="menuitem"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-            <circle
-              cx="12"
-              cy="12"
-              r="9"
-              stroke="currentColor"
-              stroke-width="2"
-            />
-            <text
-              x="12"
-              y="12"
-              text-anchor="middle"
-              dominant-baseline="central"
-              font-size="13"
-              font-weight="700"
-              fill="currentColor"
-              font-family="var(--font-family)">A</text
-            >
-          </svg>
-          {t("media.markers.loopStart")}
-        </button>
-        <button
-          class="marker-menu-btn green"
-          style={animStyle(2)}
-          onclick={() => run(addLoopEnd)}
-          role="menuitem"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-            <circle
-              cx="12"
-              cy="12"
-              r="9"
-              stroke="currentColor"
-              stroke-width="2"
-            />
-            <text
-              x="12"
-              y="12"
-              text-anchor="middle"
-              dominant-baseline="central"
-              font-size="13"
-              font-weight="700"
-              fill="currentColor"
-              font-family="var(--font-family)">B</text
-            >
-          </svg>
-          {t("media.markers.loopEnd")}
-        </button>
 
-        <button
-          class="marker-menu-btn blue"
-          style={animStyle(3)}
-          onclick={() => run(addClipStart)}
-          role="menuitem"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-            <circle
-              cx="7"
-              cy="8"
-              r="2.2"
-              stroke="currentColor"
-              stroke-width="1.8"
-            />
-            <circle
-              cx="7"
-              cy="15.8"
-              r="2.2"
-              stroke="currentColor"
-              stroke-width="1.8"
-            />
-            <path
-              d="M9.5 9.6L19 5.2M9.5 14.2L19 19"
-              stroke="currentColor"
-              stroke-width="1.8"
-            />
-          </svg>
-          {t("media.markers.clipStart")}
-        </button>
-        <button
-          class="marker-menu-btn blue"
-          style={animStyle(3)}
-          onclick={() => run(addClipEnd)}
-          role="menuitem"
-        >
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-            <circle
-              cx="17"
-              cy="8"
-              r="2.2"
-              stroke="currentColor"
-              stroke-width="1.8"
-            />
-            <circle
-              cx="17"
-              cy="15.8"
-              r="2.2"
-              stroke="currentColor"
-              stroke-width="1.8"
-            />
-            <path
-              d="M14.5 9.6L5 5.2M14.5 14.2L5 19"
-              stroke="currentColor"
-              stroke-width="1.8"
-            />
-          </svg>
-          {t("media.markers.clipEnd")}
-        </button>
-
-        {#if canCut}
+    <div class="edit-menu-card marker-list-card">
+      <div class="marker-row green" style={animStyle(1)}>
+        <span class="marker-buttons">
           <button
-            class="marker-menu-btn red"
-            style={animStyle(4)}
-            onclick={() => run(addCutStart)}
+            class="marker-slot start"
+            onclick={() => run(addLoopStart)}
+            title={t("media.markers.loopStart")}
+            aria-label={t("media.markers.loopStart")}
             role="menuitem"
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M6 3v18M12 8l4 4-4 4"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            {t("media.markers.cutStart")}
+            <span class="marker-preview">
+              <span class="loop-marker start-marker"></span>
+            </span>
           </button>
           <button
-            class="marker-menu-btn red"
-            style={animStyle(4)}
-            onclick={() => run(addCutEnd)}
+            class="marker-slot end"
+            onclick={() => run(addLoopEnd)}
+            title={t("media.markers.loopEnd")}
+            aria-label={t("media.markers.loopEnd")}
             role="menuitem"
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M18 3v18M12 8l-4 4 4 4"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            {t("media.markers.cutEnd")}
+            <span class="marker-preview">
+              <span class="loop-marker end-marker"></span>
+            </span>
           </button>
-        {/if}
+        </span>
+        <span class="marker-row-divider" aria-hidden="true"></span>
+        <span class="marker-row-label">{t("media.markers.loop")}</span>
       </div>
 
-      <button
-        class="marker-menu-btn yellow full"
-        style={animStyle(canCut ? 5 : 4)}
-        onclick={() => run(addTimestamp)}
-        role="menuitem"
-      >
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
-        </svg>
-        {t("media.markers.addTimestamp")}
-      </button>
+      <div class="marker-row blue" style={animStyle(2)}>
+        <span class="marker-buttons">
+          <button
+            class="marker-slot start"
+            onclick={() => run(addClipStart)}
+            title={t("media.markers.clipStart")}
+            aria-label={t("media.markers.clipStart")}
+            role="menuitem"
+          >
+            <span class="marker-preview">
+              <span class="clip-marker start-marker"></span>
+            </span>
+          </button>
+          <button
+            class="marker-slot end"
+            onclick={() => run(addClipEnd)}
+            title={t("media.markers.clipEnd")}
+            aria-label={t("media.markers.clipEnd")}
+            role="menuitem"
+          >
+            <span class="marker-preview">
+              <span class="clip-marker end-marker"></span>
+            </span>
+          </button>
+        </span>
+        <span class="marker-row-divider" aria-hidden="true"></span>
+        <span class="marker-row-label">{t("media.markers.clip")}</span>
+      </div>
+
+      {#if canCut}
+        <div class="marker-row red" style={animStyle(3)}>
+          <span class="marker-buttons">
+            <button
+              class="marker-slot start"
+              onclick={() => run(addCutStart)}
+              title={t("media.markers.cutStart")}
+              aria-label={t("media.markers.cutStart")}
+              role="menuitem"
+            >
+              <span class="marker-preview">
+                <span class="cut-marker start-marker"></span>
+              </span>
+            </button>
+            <button
+              class="marker-slot end"
+              onclick={() => run(addCutEnd)}
+              title={t("media.markers.cutEnd")}
+              aria-label={t("media.markers.cutEnd")}
+              role="menuitem"
+            >
+              <span class="marker-preview">
+                <span class="cut-marker end-marker"></span>
+              </span>
+            </button>
+          </span>
+          <span class="marker-row-divider" aria-hidden="true"></span>
+          <span class="marker-row-label">{t("media.markers.cut")}</span>
+        </div>
+      {/if}
+
+      <div class="marker-row yellow" style={animStyle(canCut ? 4 : 3)}>
+        <span class="marker-buttons single">
+          <button
+            class="marker-slot wide"
+            onclick={() => run(addTimestamp)}
+            title={t("media.markers.addTimestamp")}
+            aria-label={t("media.markers.addTimestamp")}
+            role="menuitem"
+          >
+            <span class="marker-preview">
+              <span class="ts-marker"></span>
+            </span>
+          </button>
+        </span>
+        <span class="marker-row-divider" aria-hidden="true"></span>
+        <span class="marker-row-label">{t("media.markers.timestamp")}</span>
+      </div>
     </div>
   </div>
 {/if}

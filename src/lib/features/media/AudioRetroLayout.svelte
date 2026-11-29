@@ -116,11 +116,11 @@
     loopMenuOpen: boolean;
     onTsMenuChange: (v: boolean) => void;
     onLoopMenuChange: (v: boolean) => void;
-    addTimestamp: () => void;
-    addLoopStart: () => void;
-    addLoopEnd: () => void;
-    addClipBoundary: (kind: "start" | "end") => void;
-    addCutBoundary: (kind: "start" | "end") => void;
+    addTimestamp: (offsetSeconds?: number) => void;
+    addLoopStart: (offsetSeconds?: number) => void;
+    addLoopEnd: (offsetSeconds?: number) => void;
+    addClipBoundary: (kind: "start" | "end", offsetSeconds?: number) => void;
+    addCutBoundary: (kind: "start" | "end", offsetSeconds?: number) => void;
     canCut: boolean;
     volumeSegments: number;
     playbackUI: {
@@ -854,10 +854,10 @@
                 {addTimestamp}
                 {addLoopStart}
                 {addLoopEnd}
-                addClipStart={() => addClipBoundary("start")}
-                addClipEnd={() => addClipBoundary("end")}
-                addCutStart={() => addCutBoundary("start")}
-                addCutEnd={() => addCutBoundary("end")}
+                addClipStart={(offset = 0) => addClipBoundary("start", offset)}
+                addClipEnd={(offset = 0) => addClipBoundary("end", offset)}
+                addCutStart={(offset = 0) => addCutBoundary("start", offset)}
+                addCutEnd={(offset = 0) => addCutBoundary("end", offset)}
                 thin={true}
               />
             </div>

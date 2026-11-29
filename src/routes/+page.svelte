@@ -780,10 +780,12 @@
       handleSpeedDiamondHover: playbackUI.handleSpeedDiamondHover,
       startSpeedDrag: playbackUI.startSpeedDrag,
       addTimestamp,
-      addClipStart: () => clips.addClipBoundaryFromMedia("start"),
-      addClipEnd: () => clips.addClipBoundaryFromMedia("end"),
-      addCutStart: () => clips.addCutBoundaryFromMedia("start"),
-      addCutEnd: () => clips.addCutBoundaryFromMedia("end"),
+      addClipStart: (offset = 0) =>
+        clips.addClipBoundaryFromMedia("start", offset),
+      addClipEnd: (offset = 0) => clips.addClipBoundaryFromMedia("end", offset),
+      addCutStart: (offset = 0) =>
+        clips.addCutBoundaryFromMedia("start", offset),
+      addCutEnd: (offset = 0) => clips.addCutBoundaryFromMedia("end", offset),
       addLoopStart,
       addLoopEnd,
       canCut: !isRemote,
