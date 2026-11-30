@@ -2314,6 +2314,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   display: flex;
   gap: 3px;
   flex-shrink: 0;
+  order: 2;
 }
 .marker-buttons.single {
   justify-content: center;
@@ -2407,20 +2408,29 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   flex-shrink: 0;
   margin: 0 7px;
   background: color-mix(in srgb, var(--marker-accent) 45%, transparent);
+  order: 1;
 }
 .marker-row-label {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 5px;
   color: var(--marker-text);
   font-family: var(--font-family);
   font-size: 11.5px;
   font-weight: 400;
   letter-spacing: 0.2px;
-  text-align: center;
+  text-align: left;
   white-space: nowrap;
+}
+.marker-row-icon {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  color: var(--marker-accent);
+  opacity: 0.9;
 }
 .ts-drop-menu.thin .marker-slot {
   width: 24px;

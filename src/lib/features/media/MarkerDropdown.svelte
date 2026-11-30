@@ -2,8 +2,14 @@
   import { TS_DROP_ANIM_DELAYS_MS } from "$lib/features/menus/dropAnimations";
   import { menuOut } from "$lib/features/menus/menuTransition";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
 
   const t = locale.t;
+
+  function shortcutSuffix(id: string): string {
+    const label = keybindStore.label(id);
+    return label ? ` (${label})` : "";
+  }
 
   type PullKind =
     | "timestamp"
@@ -258,7 +264,7 @@
             class:marker-slot-empty={pulledKind === "loop-start"}
             onmousedown={(e) => beginPull(e, "loop-start", addLoopStart)}
             onclick={() => run(addLoopStart)}
-            data-tooltip={t("media.markers.loopStart")}
+            data-tooltip={`${t("media.markers.loopStart")}${shortcutSuffix("loop-start")}`}
             aria-label={t("media.markers.loopStart")}
             role="menuitem"
           >
@@ -271,7 +277,7 @@
             class:marker-slot-empty={pulledKind === "loop-end"}
             onmousedown={(e) => beginPull(e, "loop-end", addLoopEnd)}
             onclick={() => run(addLoopEnd)}
-            data-tooltip={t("media.markers.loopEnd")}
+            data-tooltip={`${t("media.markers.loopEnd")}${shortcutSuffix("loop-end")}`}
             aria-label={t("media.markers.loopEnd")}
             role="menuitem"
           >
@@ -281,7 +287,26 @@
           </button>
         </span>
         <span class="marker-row-divider" aria-hidden="true"></span>
-        <span class="marker-row-label">{t("media.markers.loop")}</span>
+        <span class="marker-row-label">
+          <svg
+            class="marker-row-icon"
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M17 2l4 4-4 4" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <path d="M7 22l-4-4 4-4" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+          {t("media.markers.loop")}
+        </span>
       </div>
 
       <div class="marker-row blue" style={animStyle(2)}>
@@ -291,7 +316,7 @@
             class:marker-slot-empty={pulledKind === "clip-start"}
             onmousedown={(e) => beginPull(e, "clip-start", addClipStart)}
             onclick={() => run(addClipStart)}
-            data-tooltip={t("media.markers.clipStart")}
+            data-tooltip={`${t("media.markers.clipStart")}${shortcutSuffix("clip-start")}`}
             aria-label={t("media.markers.clipStart")}
             role="menuitem"
           >
@@ -304,7 +329,7 @@
             class:marker-slot-empty={pulledKind === "clip-end"}
             onmousedown={(e) => beginPull(e, "clip-end", addClipEnd)}
             onclick={() => run(addClipEnd)}
-            data-tooltip={t("media.markers.clipEnd")}
+            data-tooltip={`${t("media.markers.clipEnd")}${shortcutSuffix("clip-end")}`}
             aria-label={t("media.markers.clipEnd")}
             role="menuitem"
           >
@@ -314,7 +339,27 @@
           </button>
         </span>
         <span class="marker-row-divider" aria-hidden="true"></span>
-        <span class="marker-row-label">{t("media.markers.clip")}</span>
+        <span class="marker-row-label">
+          <svg
+            class="marker-row-icon"
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="5" width="18" height="15" rx="2" />
+            <path d="M3 10h18" />
+            <path d="M7 5l2.5 5" />
+            <path d="M12 5l2.5 5" />
+            <path d="M17 5l2.5 5" />
+          </svg>
+          {t("media.markers.clip")}
+        </span>
       </div>
 
       {#if canCut}
@@ -325,7 +370,7 @@
               class:marker-slot-empty={pulledKind === "cut-start"}
               onmousedown={(e) => beginPull(e, "cut-start", addCutStart)}
               onclick={() => run(addCutStart)}
-              data-tooltip={t("media.markers.cutStart")}
+              data-tooltip={`${t("media.markers.cutStart")}${shortcutSuffix("cut-start")}`}
               aria-label={t("media.markers.cutStart")}
               role="menuitem"
             >
@@ -338,7 +383,7 @@
               class:marker-slot-empty={pulledKind === "cut-end"}
               onmousedown={(e) => beginPull(e, "cut-end", addCutEnd)}
               onclick={() => run(addCutEnd)}
-              data-tooltip={t("media.markers.cutEnd")}
+              data-tooltip={`${t("media.markers.cutEnd")}${shortcutSuffix("cut-end")}`}
               aria-label={t("media.markers.cutEnd")}
               role="menuitem"
             >
@@ -348,7 +393,26 @@
             </button>
           </span>
           <span class="marker-row-divider" aria-hidden="true"></span>
-          <span class="marker-row-label">{t("media.markers.cut")}</span>
+          <span class="marker-row-label">
+            <svg
+              class="marker-row-icon"
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="6" cy="6" r="2.5" />
+              <circle cx="6" cy="18" r="2.5" />
+              <path d="M8.2 7.6 20 18" />
+              <path d="M8.2 16.4 20 6" />
+            </svg>
+            {t("media.markers.cut")}
+          </span>
         </div>
       {/if}
 
@@ -359,7 +423,7 @@
             class:marker-slot-empty={pulledKind === "timestamp"}
             onmousedown={(e) => beginPull(e, "timestamp", addTimestamp)}
             onclick={() => run(addTimestamp)}
-            data-tooltip={t("media.markers.addTimestamp")}
+            data-tooltip={`${t("media.markers.addTimestamp")}${shortcutSuffix("add-marker")}`}
             aria-label={t("media.markers.addTimestamp")}
             role="menuitem"
           >
@@ -369,7 +433,24 @@
           </button>
         </span>
         <span class="marker-row-divider" aria-hidden="true"></span>
-        <span class="marker-row-label">{t("media.markers.timestamp")}</span>
+        <span class="marker-row-label">
+          <svg
+            class="marker-row-icon"
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          {t("media.markers.timestamp")}
+        </span>
       </div>
     </div>
   </div>
