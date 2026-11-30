@@ -5,6 +5,27 @@
 
   const t = locale.t;
 
+  type PullKind =
+    | "timestamp"
+    | "loop-start"
+    | "loop-end"
+    | "clip-start"
+    | "clip-end"
+    | "cut-start"
+    | "cut-end";
+
+  const PULL_KIND_CLASS: Record<PullKind, string> = {
+    timestamp: "ts-marker",
+    "loop-start": "loop-marker start-marker",
+    "loop-end": "loop-marker end-marker",
+    "clip-start": "clip-marker start-marker",
+    "clip-end": "clip-marker end-marker",
+    "cut-start": "cut-marker start-marker",
+    "cut-end": "cut-marker end-marker",
+  };
+
+  const PULL_THRESHOLD_PX = 4;
+
   let {
     open,
     onClose,
@@ -17,6 +38,7 @@
     addClipEnd,
     addCutStart,
     addCutEnd,
+    getDropOffset,
     thin = false,
   }: {
     open: boolean;
@@ -30,8 +52,125 @@
     addClipEnd: (offsetSeconds?: number) => void;
     addCutStart: (offsetSeconds?: number) => void;
     addCutEnd: (offsetSeconds?: number) => void;
+    getDropOffset: (clientX: number, clientY: number) => number | null;
     thin?: boolean;
   } = $props();
+
+  let pull = $state<{ kind: PullKind; x: number; y: number } | null>(null);
+  let pullCleanup: (() => void) | null = null;
+  let clickSwallow: ((ev: MouseEvent) => void) | null = null;
+  let clickSwallowTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function portalNode(node: HTMLElement) {
+    document.body.appendChild(node);
+    return {
+      destroy: () => node.remove(),
+    };
+  }
+
+  function releaseClickSwallow() {
+    if (clickSwallow) {
+      window.removeEventListener("click", clickSwallow, true);
+      clickSwallow = null;
+    }
+    if (clickSwallowTimer) {
+      clearTimeout(clickSwallowTimer);
+      clickSwallowTimer = null;
+    }
+  }
+
+  function suppressNextClick() {
+    releaseClickSwallow();
+    const swallow = (ev: MouseEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    clickSwallow = swallow;
+    window.addEventListener("click", swallow, true);
+    clickSwallowTimer = setTimeout(() => {
+      if (clickSwallow === swallow) {
+        window.removeEventListener("click", swallow, true);
+        clickSwallow = null;
+      }
+      clickSwallowTimer = null;
+    }, 50);
+  }
+
+  function cancelPull() {
+    pullCleanup?.();
+    releaseClickSwallow();
+  }
+
+  function beginPull(
+    e: MouseEvent,
+    kind: PullKind,
+    action: (offsetSeconds?: number) => void,
+  ) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    cancelPull();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let started = false;
+
+    function finish() {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", onBlur);
+      document.body.classList.remove("marker-pulling");
+      pull = null;
+      pullCleanup = null;
+    }
+
+    function onMove(ev: MouseEvent) {
+      if (!started) {
+        if (
+          Math.hypot(ev.clientX - startX, ev.clientY - startY) <
+          PULL_THRESHOLD_PX
+        ) {
+          return;
+        }
+        started = true;
+        document.body.classList.add("marker-pulling");
+      }
+      pull = { kind, x: ev.clientX, y: ev.clientY };
+    }
+
+    function onUp(ev: MouseEvent) {
+      const offset = started ? getDropOffset(ev.clientX, ev.clientY) : null;
+      finish();
+      if (!started) return;
+      suppressNextClick();
+      if (offset !== null) action(offset);
+    }
+
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key !== "Escape") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      finish();
+    }
+
+    function onBlur() {
+      finish();
+    }
+
+    pullCleanup = finish;
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("blur", onBlur);
+  }
+
+  $effect(() => {
+    if (!open) cancelPull();
+  });
+
+  $effect(() => {
+    return () => cancelPull();
+  });
 
   $effect(() => {
     if (!open) return;
@@ -66,6 +205,7 @@
   <div
     class="ts-drop-menu marker-menu"
     class:thin
+    class:marker-pulling={pull !== null}
     role="menu"
     aria-label={t("media.markers.heading")}
     out:menuOut={{ y: 8, scale: 0.9, duration: 220 }}
@@ -97,6 +237,7 @@
         <span class="marker-buttons">
           <button
             class="marker-slot start tooltip-ctrl"
+            onmousedown={(e) => beginPull(e, "loop-start", addLoopStart)}
             onclick={() => run(addLoopStart)}
             data-tooltip={t("media.markers.loopStart")}
             aria-label={t("media.markers.loopStart")}
@@ -108,6 +249,7 @@
           </button>
           <button
             class="marker-slot end tooltip-ctrl"
+            onmousedown={(e) => beginPull(e, "loop-end", addLoopEnd)}
             onclick={() => run(addLoopEnd)}
             data-tooltip={t("media.markers.loopEnd")}
             aria-label={t("media.markers.loopEnd")}
@@ -126,6 +268,7 @@
         <span class="marker-buttons">
           <button
             class="marker-slot start tooltip-ctrl"
+            onmousedown={(e) => beginPull(e, "clip-start", addClipStart)}
             onclick={() => run(addClipStart)}
             data-tooltip={t("media.markers.clipStart")}
             aria-label={t("media.markers.clipStart")}
@@ -137,6 +280,7 @@
           </button>
           <button
             class="marker-slot end tooltip-ctrl"
+            onmousedown={(e) => beginPull(e, "clip-end", addClipEnd)}
             onclick={() => run(addClipEnd)}
             data-tooltip={t("media.markers.clipEnd")}
             aria-label={t("media.markers.clipEnd")}
@@ -156,6 +300,7 @@
           <span class="marker-buttons">
             <button
               class="marker-slot start tooltip-ctrl"
+              onmousedown={(e) => beginPull(e, "cut-start", addCutStart)}
               onclick={() => run(addCutStart)}
               data-tooltip={t("media.markers.cutStart")}
               aria-label={t("media.markers.cutStart")}
@@ -167,6 +312,7 @@
             </button>
             <button
               class="marker-slot end tooltip-ctrl"
+              onmousedown={(e) => beginPull(e, "cut-end", addCutEnd)}
               onclick={() => run(addCutEnd)}
               data-tooltip={t("media.markers.cutEnd")}
               aria-label={t("media.markers.cutEnd")}
@@ -186,6 +332,7 @@
         <span class="marker-buttons single">
           <button
             class="marker-slot wide tooltip-ctrl"
+            onmousedown={(e) => beginPull(e, "timestamp", addTimestamp)}
             onclick={() => run(addTimestamp)}
             data-tooltip={t("media.markers.addTimestamp")}
             aria-label={t("media.markers.addTimestamp")}
@@ -200,5 +347,18 @@
         <span class="marker-row-label">{t("media.markers.timestamp")}</span>
       </div>
     </div>
+  </div>
+{/if}
+
+{#if pull}
+  <div
+    class="marker-drag-ghost"
+    style="left: {pull.x}px; top: {pull.y}px"
+    use:portalNode
+    aria-hidden="true"
+  >
+    <span class="marker-preview">
+      <span class={PULL_KIND_CLASS[pull.kind]}></span>
+    </span>
   </div>
 {/if}

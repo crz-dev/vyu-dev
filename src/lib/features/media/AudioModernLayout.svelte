@@ -57,6 +57,7 @@
     addTimestampAndEdit,
     addLoopStart,
     addLoopEnd,
+    getDropOffset,
     addClipBoundary,
     addCutBoundary,
     canCut,
@@ -115,6 +116,7 @@
     addTimestampAndEdit: () => void;
     addLoopStart: (offsetSeconds?: number) => void;
     addLoopEnd: (offsetSeconds?: number) => void;
+    getDropOffset: (clientX: number, clientY: number) => number | null;
     addClipBoundary: (kind: "start" | "end", offsetSeconds?: number) => void;
     addCutBoundary: (kind: "start" | "end", offsetSeconds?: number) => void;
     canCut: boolean;
@@ -789,6 +791,7 @@
             {addTimestampAndEdit}
             {addLoopStart}
             {addLoopEnd}
+            {getDropOffset}
             addClipStart={(offset = 0) => addClipBoundary("start", offset)}
             addClipEnd={(offset = 0) => addClipBoundary("end", offset)}
             addCutStart={(offset = 0) => addCutBoundary("start", offset)}

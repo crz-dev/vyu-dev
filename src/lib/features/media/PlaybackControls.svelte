@@ -58,6 +58,7 @@
     addCutEnd,
     addLoopStart,
     addLoopEnd,
+    getDropOffset,
     canCut,
     durationSecs,
     seekToTime,
@@ -125,6 +126,7 @@
     addCutEnd: (offsetSeconds?: number) => void;
     addLoopStart: (offsetSeconds?: number) => void;
     addLoopEnd: (offsetSeconds?: number) => void;
+    getDropOffset: (clientX: number, clientY: number) => number | null;
     canCut: boolean;
     durationSecs: number;
     seekToTime: (seconds: number) => void;
@@ -502,6 +504,10 @@
                     : t("media.loop.mode.shuffle")}
           onclick={() => {
             loopMenuOpen = !loopMenuOpen;
+            if (loopMenuOpen) {
+              tsMenuOpen = false;
+              closeTrackMenus();
+            }
           }}
           aria-label={t("media.loop.menuAria")}
         >
@@ -1211,6 +1217,10 @@
           class:menu-active={tsMenuOpen}
           onclick={() => {
             tsMenuOpen = !tsMenuOpen;
+            if (tsMenuOpen) {
+              loopMenuOpen = false;
+              closeTrackMenus();
+            }
           }}
           aria-label={t("media.playback.markerMenuAria")}
         >
@@ -1253,6 +1263,7 @@
           {addTimestampAndEdit}
           {addLoopStart}
           {addLoopEnd}
+          {getDropOffset}
           {addClipStart}
           {addClipEnd}
           {addCutStart}
@@ -1388,6 +1399,10 @@
                   : t("media.loop.mode.shuffle")}
         onclick={() => {
           loopMenuOpen = !loopMenuOpen;
+          if (loopMenuOpen) {
+            tsMenuOpen = false;
+            closeTrackMenus();
+          }
         }}
         aria-label={t("media.loop.menuAria")}
       >
@@ -1924,6 +1939,10 @@
         class:menu-active={tsMenuOpen}
         onclick={() => {
           tsMenuOpen = !tsMenuOpen;
+          if (tsMenuOpen) {
+            loopMenuOpen = false;
+            closeTrackMenus();
+          }
         }}
         aria-label={t("media.playback.markerMenuAria")}
       >
@@ -1966,6 +1985,7 @@
         {addTimestampAndEdit}
         {addLoopStart}
         {addLoopEnd}
+        {getDropOffset}
         {addClipStart}
         {addClipEnd}
         {addCutStart}

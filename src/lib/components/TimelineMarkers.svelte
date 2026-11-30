@@ -227,6 +227,27 @@
     );
   }
 
+  // The marker is only 10px wide and the first click of a double click seeks
+  // the playhead onto it, so resolve the double click against the bar: open
+  // the title editor of the nearest timestamp instead of relying on the
+  // marker itself being the event target twice.
+  function handleBarDblClick(e: MouseEvent) {
+    if (durationSecs <= 0) return;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (rect.width <= 0) return;
+    let bestId: string | null = null;
+    let bestDistance = 12;
+    for (const ts of timestamps) {
+      const x = rect.left + (getTimestampPct(ts.time) / 100) * rect.width;
+      const distance = Math.abs(x - e.clientX);
+      if (distance <= bestDistance) {
+        bestId = ts.id;
+        bestDistance = distance;
+      }
+    }
+    if (bestId) openTimestampEditor(e, bestId);
+  }
+
   function clearPreviewTimer() {
     if (previewRequestTimer) {
       clearTimeout(previewRequestTimer);
@@ -597,6 +618,7 @@
   onmousedown={handleBarMouseDown}
   onmouseenter={handleBarHover}
   onmousemove={handleBarHover}
+  ondblclick={handleBarDblClick}
   oncontextmenu={(e) => e.preventDefault()}
   role="slider"
   aria-label={t("shell.timeline.scrubber")}

@@ -115,7 +115,12 @@ main.subtitle-menu-open .fs-controls {
   border: none;
   padding: 0;
   overflow: visible;
-  transition: background-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    height 0.12s ease;
+}
+body.marker-pulling .progress-bar {
+  height: 10px;
 }
 .progress-bar:focus-visible {
   box-shadow: 0 0 0 1px var(--text-muted);
@@ -743,7 +748,12 @@ main.subtitle-menu-open .fs-controls {
   cursor: pointer;
   position: relative;
   overflow: visible;
-  transition: background-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    height 0.12s ease;
+}
+body.marker-pulling .fs-progress {
+  height: 8px;
 }
 .fs-progress:focus-visible {
   box-shadow: 0 0 0 1px var(--text-muted);
@@ -2241,6 +2251,19 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 .marker-menu {
   width: 178px;
   min-width: 0;
+  transition: opacity 0.1s ease;
+}
+.marker-menu.marker-pulling {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.marker-drag-ghost {
+  position: fixed;
+  z-index: 10000;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
 }
 .marker-menu .marker-list-card {
   display: flex;
@@ -4820,6 +4843,10 @@ main.subtitle-menu-open .subtitle-overlay {
   border: 0.5px solid var(--bg-border);
   border-radius: 8px;
   padding: 4px;
+}
+body.marker-pulling .audio-waveform-bar {
+  box-shadow: 0 0 0 1.5px
+    color-mix(in srgb, var(--text-primary) 45%, transparent);
 }
 .audio-progress-playhead {
   position: absolute;

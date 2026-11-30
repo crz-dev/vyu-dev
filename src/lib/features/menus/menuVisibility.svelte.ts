@@ -153,24 +153,44 @@ function createMenuVisibilityStore() {
     },
     set tsMenuOpen(v: boolean) {
       tsMenuOpen = v;
+      if (v) {
+        loopMenuOpen = false;
+        audioTrackMenuOpen = false;
+        subtitleMenuOpen = false;
+      }
     },
     get loopMenuOpen() {
       return loopMenuOpen;
     },
     set loopMenuOpen(v: boolean) {
       loopMenuOpen = v;
+      if (v) {
+        tsMenuOpen = false;
+        audioTrackMenuOpen = false;
+        subtitleMenuOpen = false;
+      }
     },
     get audioTrackMenuOpen() {
       return audioTrackMenuOpen;
     },
     set audioTrackMenuOpen(v: boolean) {
       audioTrackMenuOpen = v;
+      if (v) {
+        tsMenuOpen = false;
+        loopMenuOpen = false;
+        subtitleMenuOpen = false;
+      }
     },
     get subtitleMenuOpen() {
       return subtitleMenuOpen;
     },
     set subtitleMenuOpen(v: boolean) {
       subtitleMenuOpen = v;
+      if (v) {
+        tsMenuOpen = false;
+        loopMenuOpen = false;
+        audioTrackMenuOpen = false;
+      }
     },
     get isAnyOpen() {
       return !!(

@@ -127,6 +127,7 @@ export interface PlaybackProps {
   addCutEnd: (offsetSeconds?: number) => void;
   addLoopStart: (offsetSeconds?: number) => void;
   addLoopEnd: (offsetSeconds?: number) => void;
+  getDropOffset: (clientX: number, clientY: number) => number | null;
   canCut: boolean;
   durationSecs: number;
   seekToTime: (seconds: number) => void;

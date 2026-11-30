@@ -662,6 +662,7 @@
     onEditorDeleteSegment,
     getTitleEditorWidthCh,
     removeClipBoundary,
+    getDropOffset,
   } = markerActions;
 
   const previewAspectRatio = $derived.by(() => {
@@ -790,6 +791,7 @@
       addCutEnd: (offset = 0) => clips.addCutBoundaryFromMedia("end", offset),
       addLoopStart,
       addLoopEnd,
+      getDropOffset,
       canCut: !isRemote,
       durationSecs: rawDurationSecs,
       seekToTime: seekToTimestamp,
@@ -1341,17 +1343,6 @@
     );
   }
 
-  function seekDistance(el: HTMLMediaElement): number {
-    if (
-      playbackPrefs.relativeSeek &&
-      Number.isFinite(el.duration) &&
-      el.duration > 0
-    ) {
-      return (el.duration * playbackPrefs.relativeSeekStep) / 100;
-    }
-    return playbackPrefs.seekStep;
-  }
-
   function compareAvailable(): boolean {
     return (
       !editing.cropMode &&
@@ -1446,7 +1437,7 @@
             ? el.duration
             : Number.POSITIVE_INFINITY;
           el.currentTime = Math.min(
-            el.currentTime + seekDistance(el),
+            el.currentTime + playbackPrefs.seekDistance(el.duration),
             duration,
           );
           playAudioCue("seek");
@@ -1458,7 +1449,10 @@
       "seek-backward": () => {
         const el = getMediaEl();
         if (el && shouldSeekMedia()) {
-          el.currentTime = Math.max(el.currentTime - seekDistance(el), 0);
+          el.currentTime = Math.max(
+            el.currentTime - playbackPrefs.seekDistance(el.duration),
+            0,
+          );
           playAudioCue("seek");
         } else {
           void navigate(-1);
@@ -2578,6 +2572,7 @@
       {addTimestampAndEdit}
       {addLoopStart}
       {addLoopEnd}
+      {getDropOffset}
       {handlePrevClick}
       {handleNextClick}
       onRemoteError={handleRemoteError}

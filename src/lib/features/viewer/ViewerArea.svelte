@@ -99,6 +99,7 @@
     addTimestampAndEdit,
     addLoopStart,
     addLoopEnd,
+    getDropOffset,
     handlePrevClick,
     handleNextClick,
     onRemoteError,
@@ -198,6 +199,7 @@
     addTimestampAndEdit: () => void;
     addLoopStart: (offsetSeconds?: number) => void;
     addLoopEnd: (offsetSeconds?: number) => void;
+    getDropOffset: (clientX: number, clientY: number) => number | null;
     handlePrevClick: () => void;
     handleNextClick: () => void;
     onRemoteError: () => void;
@@ -833,6 +835,7 @@
         {addTimestampAndEdit}
         {addLoopStart}
         {addLoopEnd}
+        {getDropOffset}
         addClipBoundary={clips.addClipBoundaryFromMedia}
         addCutBoundary={clips.addCutBoundaryFromMedia}
         canCut={!isRemote}
