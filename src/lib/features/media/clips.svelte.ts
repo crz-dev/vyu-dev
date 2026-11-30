@@ -23,6 +23,17 @@ import {
 import { showToast } from "$lib/components/toast.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
 
+const MARKER_COLLISION_EPSILON = 0.25;
+const MARKER_COLLISION_OFFSET_SECS = 5;
+
+function collisionEndTime(start: number, duration: number): number | null {
+  const shifted =
+    duration > 0
+      ? Math.min(start + MARKER_COLLISION_OFFSET_SECS, duration)
+      : start + MARKER_COLLISION_OFFSET_SECS;
+  return shifted > start + 0.04 ? shifted : null;
+}
+
 export interface ClipDeleteConfirmState {
   visible: boolean;
   mode: "separate" | "merge" | null;
@@ -149,17 +160,37 @@ export function createClips(deps: ClipsDeps) {
       duration > 0 ? Math.max(0, Math.min(time, duration)) : Math.max(0, time);
 
     if (kind === "start") {
-      if (cutEnd !== null && clamped >= cutEnd - 0.04) {
-        cutEnd = null;
+      if (cutEnd !== null) {
+        if (Math.abs(cutEnd - clamped) <= MARKER_COLLISION_EPSILON) {
+          cutEnd = collisionEndTime(clamped, duration);
+        } else if (clamped >= cutEnd - 0.04) {
+          cutEnd = null;
+        }
       }
       cutStart = clamped;
     } else {
-      if (cutStart !== null && clamped <= cutStart + 0.04) {
-        showToast({
-          message: locale.t("media.markers.cutEndBeforeStart"),
-          color: "yellow",
-        });
-        return false;
+      if (cutStart !== null) {
+        if (Math.abs(clamped - cutStart) <= MARKER_COLLISION_EPSILON) {
+          const shifted = collisionEndTime(cutStart, duration);
+          if (shifted === null) {
+            showToast({
+              message: locale.t("media.markers.cutEndBeforeStart"),
+              color: "yellow",
+            });
+            return false;
+          }
+          cutEnd = shifted;
+          cutMenuResetKey++;
+          _saveCut();
+          return true;
+        }
+        if (clamped <= cutStart + 0.04) {
+          showToast({
+            message: locale.t("media.markers.cutEndBeforeStart"),
+            color: "yellow",
+          });
+          return false;
+        }
       }
       cutEnd = clamped;
     }
@@ -206,23 +237,76 @@ export function createClips(deps: ClipsDeps) {
     );
   }
 
-  function addClipBoundary(kind: "start" | "end", time: number) {
-    const exists = clipBoundaries.some(
-      (m) => m.kind === kind && Math.abs(m.time - time) < 0.25,
-    );
-    if (exists) return;
+  function findBoundaryNear(
+    markers: ClipBoundary[],
+    kind: "start" | "end",
+    time: number,
+  ): ClipBoundary | undefined {
+    let best: ClipBoundary | undefined;
+    let bestDistance = MARKER_COLLISION_EPSILON + 1;
+    for (const marker of markers) {
+      if (marker.kind !== kind) continue;
+      const distance = Math.abs(marker.time - time);
+      if (distance <= MARKER_COLLISION_EPSILON && distance < bestDistance) {
+        best = marker;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
 
-    clipBoundaries = [
-      ...clipBoundaries,
-      {
-        id: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        time,
-        kind,
-        title: "",
-      },
-    ].sort((a, b) => a.time - b.time);
+  function addClipBoundary(
+    kind: "start" | "end",
+    time: number,
+  ): ClipBoundary | undefined {
+    const duration = deps.getRawDurationSecs();
+    let next = clipBoundaries;
+    let target = time;
+
+    if (kind === "start") {
+      if (
+        next.some((m) => m.kind === "start" && Math.abs(m.time - time) < 0.25)
+      ) {
+        return undefined;
+      }
+      const collisionEnd = findBoundaryNear(next, "end", time);
+      if (collisionEnd) {
+        const shifted = collisionEndTime(time, duration);
+        if (shifted === null) {
+          next = next.filter((m) => m.id !== collisionEnd.id);
+        } else {
+          next = next
+            .map((m) =>
+              m.id === collisionEnd.id ? { ...m, time: shifted } : m,
+            )
+            .sort((a, b) => a.time - b.time);
+        }
+      }
+    } else {
+      const collisionStart = findBoundaryNear(next, "start", time);
+      if (collisionStart) {
+        const shifted = collisionEndTime(collisionStart.time, duration);
+        if (shifted === null) return undefined;
+        target = shifted;
+      }
+    }
+
+    const exists = next.some(
+      (m) => m.kind === kind && Math.abs(m.time - target) < 0.25,
+    );
+    if (exists) return undefined;
+
+    const marker: ClipBoundary = {
+      id: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      time: target,
+      kind,
+      title: "",
+    };
+
+    clipBoundaries = [...next, marker].sort((a, b) => a.time - b.time);
 
     _save();
+    return marker;
   }
 
   function addClipBoundaryFromMedia(kind: "start" | "end", offsetSeconds = 0) {

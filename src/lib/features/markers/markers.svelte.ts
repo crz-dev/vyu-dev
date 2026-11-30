@@ -19,6 +19,9 @@ import { showToast } from "$lib/components/toast.svelte";
 
 const timeline = createTimeline();
 
+const MARKER_COLLISION_EPSILON = 0.25;
+const MARKER_COLLISION_OFFSET_SECS = 5;
+
 export type MarkerTooltipTone = "yellow" | "blue" | "green" | "red" | "grey";
 
 export interface MarkerTooltip {
@@ -143,7 +146,10 @@ export const markerStore = createMarkerStore();
 export interface ClipsBridge {
   getBoundaryById: (id: string) => ClipBoundary | undefined;
   removeClipBoundary: (id: string) => void;
-  addClipBoundary: (kind: "start" | "end", time: number) => void;
+  addClipBoundary: (
+    kind: "start" | "end",
+    time: number,
+  ) => ClipBoundary | undefined;
   updateBoundaryTitle: (id: string, title: string) => void;
   setBoundaryKind: (id: string, kind: "start" | "end") => void;
   setBoundaryTime: (id: string, time: number) => void;
@@ -205,12 +211,30 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     return timeline.getTimestampPct(time, deps.getRawDurationSecs());
   }
 
+  function findTimestampNear(time: number): VideoMarker | undefined {
+    let best: VideoMarker | undefined;
+    let bestDistance = MARKER_COLLISION_EPSILON + 1;
+    for (const ts of markerStore.timestamps) {
+      const distance = Math.abs(ts.time - time);
+      if (distance <= MARKER_COLLISION_EPSILON && distance < bestDistance) {
+        best = ts;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
   function addTimestamp(offsetSeconds = 0) {
     const duration = deps.getRawDurationSecs();
     const raw = deps.getMediaEl()?.currentTime ?? 0;
     const current = (Number.isFinite(raw) ? raw : 0) + offsetSeconds;
     const time =
       duration > 0 ? Math.max(0, Math.min(current, duration)) : current;
+    const existing = findTimestampNear(time);
+    if (existing) {
+      openTimestampEditorForId(existing.id);
+      return;
+    }
     timeline.addTimestamp(
       time,
       markerStore.timestamps,
@@ -311,6 +335,11 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     const current = (Number.isFinite(raw) ? raw : 0) + offsetSeconds;
     const time =
       duration > 0 ? Math.max(0, Math.min(current, duration)) : current;
+    const existing = findTimestampNear(time);
+    if (existing) {
+      openTimestampEditorForId(existing.id);
+      return;
+    }
     const ts = timeline.addTimestamp(
       time,
       markerStore.timestamps,
@@ -387,11 +416,13 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     } else {
       const ts = getActiveEditorTimestamp();
       if (ts) {
-        deps.clips.addClipBoundary(kind, ts.time);
+        let newBoundary = deps.clips.addClipBoundary(kind, ts.time);
+        if (!newBoundary) {
+          newBoundary = deps.clips.clipBoundaries.find(
+            (b) => b.kind === kind && Math.abs(b.time - ts.time) < 0.25,
+          );
+        }
         removeTimestamp(ts.id);
-        const newBoundary = deps.clips.clipBoundaries.find(
-          (b) => b.time === ts.time && b.kind === kind,
-        );
         if (newBoundary) {
           markerStore.tsEditMenu = {
             ...markerStore.tsEditMenu,
@@ -601,6 +632,11 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     if (mediaEl) mediaEl.loop = deps.getLoopMode() === "loop";
   }
 
+  function collisionEndTime(start: number, duration: number): number | null {
+    const shifted = Math.min(start + MARKER_COLLISION_OFFSET_SECS, duration);
+    return shifted > start + 0.04 ? shifted : null;
+  }
+
   function addLoopStart(offsetSeconds = 0) {
     const mediaEl = deps.getMediaEl();
     const duration = deps.getRawDurationSecs();
@@ -610,9 +646,14 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
       0,
       Math.min((Number.isFinite(raw) ? raw : 0) + offsetSeconds, duration),
     );
+    const existingEnd = markerStore.loopEnd;
     markerStore.loopStart = time;
-    if (markerStore.loopEnd !== null && markerStore.loopEnd <= time + 0.04) {
-      markerStore.loopEnd = null;
+    if (existingEnd !== null) {
+      if (Math.abs(existingEnd - time) <= MARKER_COLLISION_EPSILON) {
+        markerStore.loopEnd = collisionEndTime(time, duration);
+      } else if (existingEnd <= time + 0.04) {
+        markerStore.loopEnd = null;
+      }
     }
     const mEl = deps.getMediaEl();
     if (mEl) {
@@ -636,11 +677,25 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
       0,
       Math.min((Number.isFinite(raw) ? raw : 0) + offsetSeconds, duration),
     );
-    if (time <= markerStore.loopStart + 0.04) {
+    const start = markerStore.loopStart;
+    if (time < start - MARKER_COLLISION_EPSILON) {
       showToast({
         message: locale.t("media.markers.loopEndBeforeStart"),
         color: "yellow",
       });
+      return;
+    }
+    if (Math.abs(time - start) <= MARKER_COLLISION_EPSILON) {
+      const shifted = collisionEndTime(start, duration);
+      if (shifted === null) {
+        showToast({
+          message: locale.t("media.markers.loopEndBeforeStart"),
+          color: "yellow",
+        });
+        return;
+      }
+      markerStore.loopEnd = shifted;
+      mediaEl.loop = true;
       return;
     }
     markerStore.loopEnd = time;

@@ -183,6 +183,7 @@
   let pointerClientX = 0;
   let pointerClientY = 0;
   let pointerKnown = false;
+  let pointerOverMenu = false;
 
   const PREVIEW_REQUEST_INTERVAL_MS = 100;
   const PREVIEW_MIN_ASPECT = 0.5;
@@ -523,6 +524,26 @@
     );
   }
 
+  const MENU_HOVER_SELECTOR = [
+    "[role='menu']",
+    ".queue-menu",
+    ".sort-menu",
+    ".sleep-timer-menu",
+    ".app-dropdown-menu",
+    ".select-menu",
+    ".overlay-diamonds",
+    ".overlay-slider",
+    ".overlay-vertical",
+    ".zoom-menu",
+    ".context-menu",
+    ".clip-actions",
+    ".cut-actions",
+  ].join(", ");
+
+  function isOverMenuTarget(target: EventTarget | null): boolean {
+    return target instanceof Element && !!target.closest(MENU_HOVER_SELECTOR);
+  }
+
   function selectPreviewChapter(index: number) {
     const chapter = chapters[index];
     if (!chapter || !(durationSecs > 0)) return;
@@ -581,6 +602,11 @@
       pointerClientX = e.clientX;
       pointerClientY = e.clientY;
       pointerKnown = true;
+      pointerOverMenu = isOverMenuTarget(e.target);
+      if (pointerOverMenu) {
+        if (showPreview || previewLoading || chapterListOpen) hidePreview();
+        return;
+      }
       const rect = barEl?.getBoundingClientRect();
       if (!rect || rect.width <= 0) return;
       const overBar = isWithinBarRect(rect, e.clientX, e.clientY);
@@ -611,6 +637,7 @@
     void path;
     void progressValue;
     if (!pointerKnown || !(duration > 0) || !Number.isFinite(duration)) return;
+    if (pointerOverMenu) return;
     if (!path || showPreview) return;
     const rect = barEl?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
