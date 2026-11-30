@@ -2251,12 +2251,17 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 .marker-menu {
   width: 178px;
   min-width: 0;
-  transition: opacity 0.1s ease;
+  transition:
+    opacity 0.3s ease,
+    visibility 0s linear 0s;
 }
 .marker-menu.marker-pulling {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transition:
+    opacity 0.3s ease 0.08s,
+    visibility 0s linear 0.38s;
 }
 .marker-drag-ghost {
   position: fixed;
@@ -2377,6 +2382,24 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .marker-slot:active {
   transform: translateY(0) scale(0.94);
+}
+.marker-slot.marker-slot-empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--marker-accent) 45%, transparent);
+  box-shadow: none;
+  transform: none;
+}
+.marker-slot.marker-slot-empty .marker-preview > .clip-marker,
+.marker-slot.marker-slot-empty .marker-preview > .cut-marker,
+.marker-slot.marker-slot-empty .marker-preview > .loop-marker,
+.marker-slot.marker-slot-empty .marker-preview > .ts-marker {
+  background: transparent;
+  border: 1px solid currentColor;
+  box-shadow: none;
+  filter: grayscale(1);
+  opacity: 0.45;
+  animation: none;
 }
 .marker-row-divider {
   width: 1px;

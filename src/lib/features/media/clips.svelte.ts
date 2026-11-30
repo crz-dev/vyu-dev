@@ -154,14 +154,7 @@ export function createClips(deps: ClipsDeps) {
       }
       cutStart = clamped;
     } else {
-      if (cutStart === null) {
-        showToast({
-          message: locale.t("media.markers.cutEndHint"),
-          color: "yellow",
-        });
-        return false;
-      }
-      if (clamped <= cutStart + 0.04) {
+      if (cutStart !== null && clamped <= cutStart + 0.04) {
         showToast({
           message: locale.t("media.markers.cutEndBeforeStart"),
           color: "yellow",
@@ -188,8 +181,8 @@ export function createClips(deps: ClipsDeps) {
           : Number.POSITIVE_INFINITY;
       cutStart = Math.max(0, Math.min(clamped, max));
     } else {
-      if (cutStart === null) return;
-      cutEnd = Math.max(cutStart + 0.04, clamped);
+      const min = cutStart !== null ? cutStart + 0.04 : 0;
+      cutEnd = Math.max(min, clamped);
     }
 
     cutMenuResetKey++;
