@@ -1176,25 +1176,22 @@
         onclick={triggerClipSegments}
         disabled={clipJobRunning || cutJobRunning}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-          ><circle
-            cx="6.5"
-            cy="8"
-            r="2.5"
-            stroke="currentColor"
-            stroke-width="2"
-          /><circle
-            cx="6.5"
-            cy="16"
-            r="2.5"
-            stroke="currentColor"
-            stroke-width="2"
-          /><path
-            d="M9 9.5L20 4M9 14.5L20 20"
-            stroke="currentColor"
-            stroke-width="2"
-          /></svg
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
         >
+          <rect x="3" y="5" width="18" height="15" rx="2" />
+          <path d="M3 10h18" />
+          <path d="M7 5l2.5 5" />
+          <path d="M12 5l2.5 5" />
+          <path d="M17 5l2.5 5" />
+        </svg>
         <span>{t("media.bar.clipSegments")}</span>
       </button>
       <div class="edit-menu-separator"></div>

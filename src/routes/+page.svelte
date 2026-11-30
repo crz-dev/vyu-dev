@@ -1489,6 +1489,22 @@
       "loop-end": () => {
         if (isTimedMedia()) addLoopEnd();
       },
+      "clip-start": () => {
+        if (isTimedMedia()) clips.addClipBoundaryFromMedia("start");
+      },
+      "clip-end": () => {
+        if (isTimedMedia()) clips.addClipBoundaryFromMedia("end");
+      },
+      "cut-start": () => {
+        if (isTimedMedia() && !isRemote) {
+          clips.addCutBoundaryFromMedia("start");
+        }
+      },
+      "cut-end": () => {
+        if (isTimedMedia() && !isRemote) {
+          clips.addCutBoundaryFromMedia("end");
+        }
+      },
       "delete-file": () => void performDelete(),
       "copy-path": () => void propsCopyPath(),
       "export-edits": () => void handleExportEdits(),
