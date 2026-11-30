@@ -426,6 +426,49 @@
     if (bestId) openTimestampEditor?.(e, bestId);
   }
 
+  const TIMESTAMP_CLICK_SEEK_DELAY_MS = 150;
+  let timestampSeekTimer: ReturnType<typeof setTimeout> | null = null;
+  let timestampSeekId: string | null = null;
+
+  function clearTimestampSeek() {
+    if (timestampSeekTimer) {
+      clearTimeout(timestampSeekTimer);
+      timestampSeekTimer = null;
+    }
+    timestampSeekId = null;
+  }
+
+  // Wait out the double-click window so a double click opens the editor
+  // without the first click seeking the playhead onto the marker.
+  function handleTimestampClick(e: MouseEvent, ts: VideoMarker) {
+    e.stopPropagation();
+    if (timestampDragJustEnded) return;
+    if (e.detail === 0) {
+      seekToTimestamp?.(ts.time);
+      return;
+    }
+    if (e.detail > 1) {
+      clearTimestampSeek();
+      return;
+    }
+    if (timestampSeekTimer && timestampSeekId === ts.id) {
+      clearTimestampSeek();
+      return;
+    }
+    clearTimestampSeek();
+    timestampSeekId = ts.id;
+    timestampSeekTimer = setTimeout(() => {
+      timestampSeekTimer = null;
+      timestampSeekId = null;
+      seekToTimestamp?.(ts.time);
+    }, TIMESTAMP_CLICK_SEEK_DELAY_MS);
+  }
+
+  function handleTimestampDblClick(e: MouseEvent, id: string) {
+    clearTimestampSeek();
+    openTimestampEditor?.(e, id);
+  }
+
   function handleScrubStart(e: MouseEvent) {
     if (e.button !== 0) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -455,9 +498,15 @@
 
   $effect(() => {
     return () => {
+      clearTimestampSeek();
       stopProgressAnimation();
       removeScrubListeners();
     };
+  });
+
+  $effect(() => {
+    void filePath;
+    clearTimestampSeek();
   });
 </script>
 
@@ -559,14 +608,11 @@
       tabindex="0"
       onmousedown={(e) => {
         e.stopPropagation();
+        clearTimestampSeek();
         startTimestampDrag?.(e, ts.id);
       }}
-      onclick={(e) => {
-        e.stopPropagation();
-        if (timestampDragJustEnded) return;
-        seekToTimestamp?.(ts.time);
-      }}
-      ondblclick={(e) => openTimestampEditor?.(e, ts.id)}
+      onclick={(e) => handleTimestampClick(e, ts)}
+      ondblclick={(e) => handleTimestampDblClick(e, ts.id)}
       oncontextmenu={(e) => {
         e.preventDefault();
         e.stopPropagation();

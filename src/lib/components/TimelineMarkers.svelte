@@ -248,6 +248,49 @@
     if (bestId) openTimestampEditor(e, bestId);
   }
 
+  const TIMESTAMP_CLICK_SEEK_DELAY_MS = 150;
+  let timestampSeekTimer: ReturnType<typeof setTimeout> | null = null;
+  let timestampSeekId: string | null = null;
+
+  function clearTimestampSeek() {
+    if (timestampSeekTimer) {
+      clearTimeout(timestampSeekTimer);
+      timestampSeekTimer = null;
+    }
+    timestampSeekId = null;
+  }
+
+  // Wait out the double-click window so a double click opens the editor
+  // without the first click seeking the playhead onto the marker.
+  function handleTimestampClick(e: MouseEvent, ts: VideoMarker) {
+    e.stopPropagation();
+    if (timestampDragJustEnded) return;
+    if (e.detail === 0) {
+      seekToTimestamp(ts.time);
+      return;
+    }
+    if (e.detail > 1) {
+      clearTimestampSeek();
+      return;
+    }
+    if (timestampSeekTimer && timestampSeekId === ts.id) {
+      clearTimestampSeek();
+      return;
+    }
+    clearTimestampSeek();
+    timestampSeekId = ts.id;
+    timestampSeekTimer = setTimeout(() => {
+      timestampSeekTimer = null;
+      timestampSeekId = null;
+      seekToTimestamp(ts.time);
+    }, TIMESTAMP_CLICK_SEEK_DELAY_MS);
+  }
+
+  function handleTimestampDblClick(e: MouseEvent, id: string) {
+    clearTimestampSeek();
+    openTimestampEditor(e, id);
+  }
+
   function clearPreviewTimer() {
     if (previewRequestTimer) {
       clearTimeout(previewRequestTimer);
@@ -581,6 +624,7 @@
     // Spread props can re-run effects without the path actually changing.
     if (path === lastPreviewPath) return;
     lastPreviewPath = path;
+    clearTimestampSeek();
     clearPreviewTimer();
     cancelPendingTimelinePreviews();
     previewBucket = -1;
@@ -603,6 +647,7 @@
       stopProgressAnimation();
       clearPreviewTimer();
       clearPreviewHideTimer();
+      clearTimestampSeek();
       cancelPendingTimelinePreviews();
     };
   });
@@ -1070,13 +1115,12 @@
       style="left: {getTimestampPct(ts.time)}%"
       role="button"
       tabindex="0"
-      onmousedown={(e) => startTimestampDrag(e, ts.id)}
-      onclick={(e) => {
-        e.stopPropagation();
-        if (timestampDragJustEnded) return;
-        seekToTimestamp(ts.time);
+      onmousedown={(e) => {
+        clearTimestampSeek();
+        startTimestampDrag(e, ts.id);
       }}
-      ondblclick={(e) => openTimestampEditor(e, ts.id)}
+      onclick={(e) => handleTimestampClick(e, ts)}
+      ondblclick={(e) => handleTimestampDblClick(e, ts.id)}
       onkeydown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();

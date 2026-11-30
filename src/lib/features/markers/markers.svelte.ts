@@ -15,7 +15,6 @@ import type {
   VideoMarker,
 } from "$lib/shared/types";
 import { locale } from "$lib/features/i18n/locale.svelte";
-import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
 import { showToast } from "$lib/components/toast.svelte";
 
 const timeline = createTimeline();
@@ -637,22 +636,11 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
       0,
       Math.min((Number.isFinite(raw) ? raw : 0) + offsetSeconds, duration),
     );
-    const step = playbackPrefs.seekDistance(duration);
-    // Anything landing visually on top of the start marker counts as "same
-    // place": a fraction of the seek step, capped so long seek steps still
-    // allow short loops.
-    const snapGap = Math.min(2, Math.max(0.25, step * 0.4));
-    if (time <= markerStore.loopStart + snapGap) {
-      const nudged = Math.min(markerStore.loopStart + step, duration);
-      if (nudged <= markerStore.loopStart + 0.04) {
-        showToast({
-          message: locale.t("media.markers.loopEndBeforeStart"),
-          color: "yellow",
-        });
-        return;
-      }
-      markerStore.loopEnd = nudged;
-      mediaEl.loop = true;
+    if (time <= markerStore.loopStart + 0.04) {
+      showToast({
+        message: locale.t("media.markers.loopEndBeforeStart"),
+        color: "yellow",
+      });
       return;
     }
     markerStore.loopEnd = time;

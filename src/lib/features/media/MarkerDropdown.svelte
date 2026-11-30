@@ -60,6 +60,20 @@
   let pullCleanup: (() => void) | null = null;
   let clickSwallow: ((ev: MouseEvent) => void) | null = null;
   let clickSwallowTimer: ReturnType<typeof setTimeout> | null = null;
+  let menuEl = $state<HTMLElement | null>(null);
+  let pullOverMenu = $state(false);
+  const pulledKind = $derived(pull?.kind ?? null);
+
+  function isOverMenu(clientX: number, clientY: number): boolean {
+    const rect = menuEl?.getBoundingClientRect();
+    if (!rect) return false;
+    return (
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom
+    );
+  }
 
   function portalNode(node: HTMLElement) {
     document.body.appendChild(node);
@@ -121,6 +135,7 @@
       window.removeEventListener("blur", onBlur);
       document.body.classList.remove("marker-pulling");
       pull = null;
+      pullOverMenu = false;
       pullCleanup = null;
     }
 
@@ -136,6 +151,7 @@
         document.body.classList.add("marker-pulling");
       }
       pull = { kind, x: ev.clientX, y: ev.clientY };
+      pullOverMenu = isOverMenu(ev.clientX, ev.clientY);
     }
 
     function onUp(ev: MouseEvent) {
@@ -175,6 +191,7 @@
   $effect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
       if (!(e.target instanceof Element)) return;
       if (!e.target.closest(".ts-menu-anchor, .marker-menu")) onClose();
     };
@@ -205,7 +222,8 @@
   <div
     class="ts-drop-menu marker-menu"
     class:thin
-    class:marker-pulling={pull !== null}
+    class:marker-pulling={pull !== null && !pullOverMenu}
+    bind:this={menuEl}
     role="menu"
     aria-label={t("media.markers.heading")}
     out:menuOut={{ y: 8, scale: 0.9, duration: 220 }}
@@ -237,6 +255,7 @@
         <span class="marker-buttons">
           <button
             class="marker-slot start tooltip-ctrl"
+            class:marker-slot-empty={pulledKind === "loop-start"}
             onmousedown={(e) => beginPull(e, "loop-start", addLoopStart)}
             onclick={() => run(addLoopStart)}
             data-tooltip={t("media.markers.loopStart")}
@@ -249,6 +268,7 @@
           </button>
           <button
             class="marker-slot end tooltip-ctrl"
+            class:marker-slot-empty={pulledKind === "loop-end"}
             onmousedown={(e) => beginPull(e, "loop-end", addLoopEnd)}
             onclick={() => run(addLoopEnd)}
             data-tooltip={t("media.markers.loopEnd")}
@@ -268,6 +288,7 @@
         <span class="marker-buttons">
           <button
             class="marker-slot start tooltip-ctrl"
+            class:marker-slot-empty={pulledKind === "clip-start"}
             onmousedown={(e) => beginPull(e, "clip-start", addClipStart)}
             onclick={() => run(addClipStart)}
             data-tooltip={t("media.markers.clipStart")}
@@ -280,6 +301,7 @@
           </button>
           <button
             class="marker-slot end tooltip-ctrl"
+            class:marker-slot-empty={pulledKind === "clip-end"}
             onmousedown={(e) => beginPull(e, "clip-end", addClipEnd)}
             onclick={() => run(addClipEnd)}
             data-tooltip={t("media.markers.clipEnd")}
@@ -300,6 +322,7 @@
           <span class="marker-buttons">
             <button
               class="marker-slot start tooltip-ctrl"
+              class:marker-slot-empty={pulledKind === "cut-start"}
               onmousedown={(e) => beginPull(e, "cut-start", addCutStart)}
               onclick={() => run(addCutStart)}
               data-tooltip={t("media.markers.cutStart")}
@@ -312,6 +335,7 @@
             </button>
             <button
               class="marker-slot end tooltip-ctrl"
+              class:marker-slot-empty={pulledKind === "cut-end"}
               onmousedown={(e) => beginPull(e, "cut-end", addCutEnd)}
               onclick={() => run(addCutEnd)}
               data-tooltip={t("media.markers.cutEnd")}
@@ -332,6 +356,7 @@
         <span class="marker-buttons single">
           <button
             class="marker-slot wide tooltip-ctrl"
+            class:marker-slot-empty={pulledKind === "timestamp"}
             onmousedown={(e) => beginPull(e, "timestamp", addTimestamp)}
             onclick={() => run(addTimestamp)}
             data-tooltip={t("media.markers.addTimestamp")}
