@@ -15,6 +15,7 @@ import type {
   VideoMarker,
 } from "$lib/shared/types";
 import { locale } from "$lib/features/i18n/locale.svelte";
+import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
 import { showToast } from "$lib/components/toast.svelte";
 
 const timeline = createTimeline();
@@ -497,6 +498,25 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     };
   }
 
+  function getDropOffset(clientX: number, clientY: number): number | null {
+    const bar = getProgressBar();
+    const duration = deps.getRawDurationSecs();
+    const mediaEl = deps.getMediaEl();
+    if (!bar || !mediaEl || !(duration > 0) || !Number.isFinite(duration)) {
+      return null;
+    }
+    const rect = bar.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    const withinX = clientX >= rect.left - 8 && clientX <= rect.right + 8;
+    const withinY = clientY >= rect.top - 24 && clientY <= rect.bottom + 24;
+    if (!withinX || !withinY) return null;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const current = Number.isFinite(mediaEl.currentTime)
+      ? mediaEl.currentTime
+      : 0;
+    return ratio * duration - current;
+  }
+
   function startTimestampDrag(e: MouseEvent, id: string) {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -617,11 +637,22 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
       0,
       Math.min((Number.isFinite(raw) ? raw : 0) + offsetSeconds, duration),
     );
-    if (time <= markerStore.loopStart + 0.04) {
-      showToast({
-        message: locale.t("media.markers.loopEndBeforeStart"),
-        color: "yellow",
-      });
+    const step = playbackPrefs.seekDistance(duration);
+    // Anything landing visually on top of the start marker counts as "same
+    // place": a fraction of the seek step, capped so long seek steps still
+    // allow short loops.
+    const snapGap = Math.min(2, Math.max(0.25, step * 0.4));
+    if (time <= markerStore.loopStart + snapGap) {
+      const nudged = Math.min(markerStore.loopStart + step, duration);
+      if (nudged <= markerStore.loopStart + 0.04) {
+        showToast({
+          message: locale.t("media.markers.loopEndBeforeStart"),
+          color: "yellow",
+        });
+        return;
+      }
+      markerStore.loopEnd = nudged;
+      mediaEl.loop = true;
       return;
     }
     markerStore.loopEnd = time;
@@ -926,6 +957,7 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
     startCutMarkerDrag,
     hideTsTooltip,
     updateTooltipDuringDrag,
+    getDropOffset,
     openTimestampEditor,
     openSegmentEditor,
     closeTimestampEditor,

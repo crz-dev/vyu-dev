@@ -128,6 +128,13 @@ function createPlaybackPrefs() {
     saveReplayGainMode(mode);
   }
 
+  function seekDistance(duration: number): number {
+    if (relativeSeek && Number.isFinite(duration) && duration > 0) {
+      return (duration * relativeSeekStep) / 100;
+    }
+    return seekStep;
+  }
+
   function setAudioDelayMs(ms: number) {
     audioDelayMs = Math.min(2000, Math.max(0, Math.round(ms / 5) * 5));
     saveAudioDelayMs(audioDelayMs);
@@ -190,6 +197,7 @@ function createPlaybackPrefs() {
     setKeepAudio,
     setReplayGainMode,
     setAudioDelayMs,
+    seekDistance,
   };
 }
 

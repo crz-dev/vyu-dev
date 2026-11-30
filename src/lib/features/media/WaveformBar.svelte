@@ -407,6 +407,25 @@
     progressAnimRaf = requestAnimationFrame(step);
   }
 
+  // Resolve a double click on the bar against nearby timestamps so opening the
+  // title editor does not depend on hitting the 10px marker twice.
+  function handleBarDblClick(e: MouseEvent) {
+    if (durationSecs <= 0) return;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (rect.width <= 0) return;
+    let bestId: string | null = null;
+    let bestDistance = 12;
+    for (const ts of timestamps) {
+      const x = rect.left + (pct(ts.time) / 100) * rect.width;
+      const distance = Math.abs(x - e.clientX);
+      if (distance <= bestDistance) {
+        bestId = ts.id;
+        bestDistance = distance;
+      }
+    }
+    if (bestId) openTimestampEditor?.(e, bestId);
+  }
+
   function handleScrubStart(e: MouseEvent) {
     if (e.button !== 0) return;
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -446,6 +465,7 @@
   class="audio-waveform-bar"
   class:editor-open={editorOpen}
   onmousedown={handleScrubStart}
+  ondblclick={handleBarDblClick}
   onmousemove={(e) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const p = ((e.clientX - rect.left) / rect.width) * 100;
