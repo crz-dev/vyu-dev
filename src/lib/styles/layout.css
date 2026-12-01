@@ -169,7 +169,7 @@ main {
   transform: translateY(-1px);
 }
 .folder-btn:hover svg {
-  transform: scale(1.05);
+  transform: scale(1.1);
 }
 .folder-btn:active {
   transform: scale(0.96);
@@ -217,7 +217,7 @@ main {
   transform: translateY(-1px);
 }
 .wc-btn:hover svg {
-  transform: scale(1.06);
+  transform: scale(1.1);
 }
 .wc-btn svg {
   transition: transform 0.2s ease;
@@ -258,7 +258,7 @@ main {
   height: 36px;
   border-radius: 50%;
   background: var(--bg-elevated);
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   color: var(--text-muted);
   cursor: pointer;
   display: flex;
@@ -291,11 +291,11 @@ main {
   transition: transform 0.2s ease;
 }
 .nav-btn:hover svg {
-  transform: scale(1.08);
+  transform: scale(1.1);
 }
 .nav-btn:hover {
   color: var(--text-secondary);
-  border-color: var(--text-dim);
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   transform: translateY(-1px);
 }
 .nav-btn:active {
@@ -780,14 +780,13 @@ main:not(.fullscreen).thumbnail-bar-open {
   transform: translateY(-1px);
 }
 .zoom-menu-btn:hover svg {
-  transform: scale(1.08);
+  transform: scale(1.1);
 }
 .zoom-menu-btn:active {
   transform: scale(0.96);
 }
 .zoom-menu-btn.active {
   background: var(--blue-bg-hover);
-  border-color: var(--blue-light-border);
   color: var(--blue-light);
 }
 .zoom-menu-btn:focus-visible {
@@ -822,7 +821,7 @@ main:not(.fullscreen).thumbnail-bar-open {
   transform: translateY(-1px);
 }
 .fs-btn:hover svg {
-  transform: scale(1.06);
+  transform: scale(1.1);
 }
 .fs-btn.active {
   color: var(--blue-light);
@@ -947,7 +946,7 @@ main.fullscreen.thumbnail-bar-open .fs-file-count-pill {
   transform: translateY(-1px);
 }
 .fs-wc-btn:hover svg {
-  transform: scale(1.06);
+  transform: scale(1.1);
 }
 .fs-wc-btn.close:hover {
   background: rgba(255, 0, 0, 0.2);
@@ -984,7 +983,7 @@ main.fullscreen.thumbnail-bar-open .fs-file-count-pill {
   height: 40px;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.5);
-  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  border: 0.5px solid transparent;
   color: var(--text-muted);
   cursor: pointer;
   display: flex;
@@ -1003,11 +1002,10 @@ main.fullscreen.thumbnail-bar-open .fs-file-count-pill {
 .fs-nav-btn:hover {
   color: var(--text-secondary);
   background: rgba(0, 0, 0, 0.7);
-  border-color: rgba(255, 255, 255, 0.18);
   transform: translateY(-1px);
 }
 .fs-nav-btn:hover svg {
-  transform: scale(1.08);
+  transform: scale(1.1);
 }
 .fs-nav-btn:active {
   transform: scale(0.96);

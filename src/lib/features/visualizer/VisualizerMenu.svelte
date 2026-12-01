@@ -494,7 +494,7 @@
     min-height: 27px;
     padding: 3px 2px;
     overflow: visible;
-    border: 0.5px solid var(--bg-elevated);
+    border: 0.5px solid transparent;
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.035);
     color: var(--text-muted);

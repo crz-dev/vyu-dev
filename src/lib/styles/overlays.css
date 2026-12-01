@@ -137,8 +137,25 @@
   font-size: 12px;
   font-family: var(--font-family);
   text-align: left;
-  transition: filter 0.12s;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 120ms ease;
   animation: ctxItemPopIn 200ms cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+}
+.ctx-item svg {
+  transition: transform 150ms ease;
+}
+.ctx-item:hover svg {
+  transform: scale(1.1);
+}
+.ctx-item:active {
+  transform: scale(0.985);
+  transition-duration: 80ms;
+}
+.ctx-item:focus-visible {
+  outline: 1.5px solid var(--text-primary);
+  outline-offset: -1.5px;
 }
 .ctx-item.green {
   background: var(--green-bg);
@@ -173,15 +190,16 @@
   color: var(--red-soft);
 }
 .ctx-sep {
-  height: 0.5px;
+  height: 1px;
+  flex-shrink: 0;
   background: linear-gradient(
     90deg,
     transparent,
-    var(--bg-border) 16%,
-    var(--bg-border) 84%,
+    color-mix(in srgb, var(--text-dim) 65%, transparent) 14%,
+    color-mix(in srgb, var(--text-dim) 65%, transparent) 86%,
     transparent
   );
-  margin: 4px 4px;
+  margin: 3px 4px;
 }
 
 /* Remote sources hide file-only actions, which can leave adjacent separators. */
@@ -313,7 +331,7 @@
 }
 .toast-action-default {
   background: rgba(255, 255, 255, 0.12);
-  border: 0.5px solid rgba(255, 255, 255, 0.2);
+  border: 0.5px solid transparent;
   color: inherit;
 }
 .toast-action-default:hover {
@@ -321,27 +339,27 @@
 }
 .toast-action-accent {
   background: rgba(255, 255, 255, 0.18);
-  border: 0.5px solid rgba(255, 255, 255, 0.28);
+  border: 0.5px solid transparent;
   color: inherit;
 }
 .toast-action-accent:hover {
   background: rgba(255, 255, 255, 0.26);
 }
 .toast-action-red {
-  background: rgba(239, 68, 68, 0.1);
-  border: 0.5px solid rgba(239, 68, 68, 0.18);
-  color: #fca5a5;
+  background: var(--red-bg);
+  border: 0.5px solid transparent;
+  color: var(--red);
 }
 .toast-action-red:hover {
-  background: rgba(239, 68, 68, 0.18);
+  background: var(--red-bg-hover);
 }
 .toast-action-green {
-  background: rgba(74, 222, 128, 0.1);
-  border: 0.5px solid rgba(74, 222, 128, 0.18);
-  color: #86efac;
+  background: var(--green-bg);
+  border: 0.5px solid transparent;
+  color: var(--green);
 }
 .toast-action-green:hover {
-  background: rgba(74, 222, 128, 0.18);
+  background: var(--green-bg-hover);
 }
 .toast-progress {
   height: 3px;
@@ -541,7 +559,7 @@
 .delete-cancel {
   padding: 7px 16px;
   border-radius: 7px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: var(--bg-elevated);
   color: var(--text-muted);
   font-size: 12px;
@@ -555,9 +573,8 @@
     box-shadow 0.16s ease;
 }
 .delete-cancel:hover {
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--text-secondary);
-  border-color: var(--text-dim);
   transform: translateY(-1px);
 }
 .delete-cancel:active {
@@ -569,8 +586,8 @@
 .delete-confirm-btn {
   padding: 7px 16px;
   border-radius: 7px;
-  border: 0.5px solid var(--red-border);
-  background: var(--red-bg-default);
+  border: 0.5px solid transparent;
+  background: var(--red-bg);
   color: var(--red);
   font-size: 12px;
   font-family: var(--font-family);
@@ -582,8 +599,7 @@
     box-shadow 0.16s ease;
 }
 .delete-confirm-btn:hover {
-  background: var(--red-bg-active);
-  border-color: var(--red-border-strong);
+  background: var(--red-bg-hover);
   transform: translateY(-1px);
 }
 .delete-confirm-btn:active:not(:disabled) {
@@ -685,8 +701,8 @@
   border: none;
   border-radius: 999px;
   padding: 0;
-  background: var(--blue-bg-default);
-  color: var(--blue-lighter);
+  background: var(--blue-bg);
+  color: var(--blue-light);
   cursor: pointer;
   transition:
     background 0.15s,
@@ -694,18 +710,18 @@
 }
 
 .pdf-selection-copy:hover {
-  background: var(--blue-bg-active);
-  color: var(--blue-lighter);
+  background: var(--blue-bg-hover);
+  color: var(--blue-light);
 }
 
 .pdf-selection-copy.copied {
-  background: var(--green-bg-default);
-  color: var(--green-soft);
+  background: var(--green-bg);
+  color: var(--green);
 }
 
 .pdf-selection-copy.copied:hover {
-  background: var(--green-bg-active);
-  color: var(--green-soft);
+  background: var(--green-bg-hover);
+  color: var(--green);
 }
 
 .pdf-text-layer {
@@ -784,7 +800,7 @@
   translate: 0 -50%;
   margin-right: 8px;
   background: var(--bg-secondary);
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   color: var(--text-muted);
   font-size: 10px;
   font-family: var(--font-family);
@@ -977,11 +993,9 @@ main.fullscreen .pdf-page-panel {
 }
 .pdf-page-panel-item:hover {
   background: var(--bg-elevated);
-  border-color: var(--bg-border);
 }
 .pdf-page-panel-item.active {
-  background: var(--bg-elevated);
-  border-color: var(--text-secondary);
+  background: var(--blue-bg);
 }
 .pdf-page-panel-item.active .pdf-page-panel-num {
   color: var(--text-primary);
@@ -1240,7 +1254,7 @@ main.fullscreen .pdf-page-panel {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-secondary);
@@ -1255,9 +1269,8 @@ main.fullscreen .pdf-page-panel {
   background: var(--bg-elevated);
 }
 .pdf-autoscroll-play.playing {
-  color: var(--text-primary);
-  background: var(--blue-bg-hover);
-  border-color: var(--blue-light-border);
+  color: var(--blue-light);
+  background: var(--blue-bg);
 }
 .pdf-autoscroll-slider-row {
   display: flex;
@@ -1742,7 +1755,7 @@ main.fullscreen .pdf-page-panel {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 7px;
   background: color-mix(
     in srgb,
@@ -1912,7 +1925,7 @@ main.fullscreen .pdf-page-panel {
   justify-content: center;
   gap: 5px;
   padding: 7px 14px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-muted);
@@ -1939,22 +1952,18 @@ main.fullscreen .pdf-page-panel {
 .pdf-password-btn.primary {
   color: var(--blue-light);
   background: var(--blue-bg);
-  border-color: var(--blue-border);
 }
 .pdf-password-btn.primary:hover {
   color: var(--blue-light);
   background: var(--blue-bg-hover);
-  border-color: var(--blue-border-strong);
 }
 .pdf-password-btn.danger {
   color: var(--red);
   background: var(--red-bg);
-  border-color: var(--red-border);
 }
 .pdf-password-btn.danger:hover {
   color: var(--red);
   background: var(--red-bg-hover);
-  border-color: var(--red-border-strong);
 }
 .pdf-signature-canvas {
   display: block;
@@ -1989,7 +1998,6 @@ main.fullscreen .pdf-page-panel {
 }
 .pdf-signature-card .props-btn:not(.props-btn-secondary) {
   background: var(--blue-bg-faint);
-  border-color: var(--blue-border);
   color: var(--blue-light);
 }
 .pdf-signature-card .props-btn:not(.props-btn-secondary):hover {
@@ -2033,7 +2041,7 @@ main.fullscreen .pdf-page-panel {
   justify-content: center;
   gap: 6px;
   padding: 6px 10px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-muted);
@@ -2069,8 +2077,7 @@ main.fullscreen .pdf-page-panel {
   cursor: default;
 }
 .pdf-sig-tool.open {
-  background: var(--blue-bg-faint);
-  border-color: var(--blue-border);
+  background: var(--blue-bg);
   color: var(--blue-light);
 }
 .pdf-sig-chevron {
@@ -2326,7 +2333,7 @@ main.fullscreen .pdf-page-panel {
   justify-content: center;
   gap: 5px;
   padding: 6px 9px;
-  border: 0.5px solid var(--border-subtle);
+  border: 0.5px solid transparent;
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
@@ -2368,13 +2375,12 @@ main.fullscreen .pdf-page-panel {
   transform: none;
 }
 .pdf-redact-btn.danger {
-  color: var(--red-soft);
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
+  color: var(--red);
+  background: var(--red-bg);
 }
 .pdf-redact-btn.danger:hover {
-  color: var(--red-soft);
-  background: var(--red-bg-active);
+  color: var(--red);
+  background: var(--red-bg-hover);
 }
 [data-theme="light"] .pdf-redact-btn:not(.danger) {
   background: rgba(0, 0, 0, 0.04);
@@ -2421,9 +2427,9 @@ main.fullscreen .pdf-page-panel {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border: 0.5px solid var(--yellow-border);
+  border: 0.5px solid transparent;
   border-radius: 6px;
-  background: var(--yellow-bg-faint);
+  background: var(--yellow-bg);
   color: var(--yellow-soft);
   font-size: 11px;
   font-family: var(--font-family);
@@ -2445,7 +2451,6 @@ main.fullscreen .pdf-page-panel {
 }
 .pdf-redact-folder-btn:hover {
   background: var(--yellow-bg-hover);
-  border-color: var(--yellow-border-strong);
   transform: translateY(-1px);
 }
 .pdf-redact-folder-clear {
@@ -2573,7 +2578,7 @@ main.fullscreen .pdf-page-panel {
   gap: 5px;
   padding: 6px 10px;
   border-radius: 7px;
-  border: 0.5px solid var(--yellow-border);
+  border: 0.5px solid transparent;
   background: var(--yellow-bg-faint);
   color: var(--yellow-soft);
   font-size: 11px;
@@ -2586,7 +2591,6 @@ main.fullscreen .pdf-page-panel {
 }
 .props-btn.props-btn-secondary {
   background: rgba(255, 255, 255, 0.04);
-  border-color: var(--bg-border);
   color: var(--text-muted);
 }
 .props-btn.props-btn-secondary:hover {
@@ -2714,7 +2718,7 @@ main.fullscreen .pdf-page-panel {
   height: 68px;
   padding: 0 4px;
   border-radius: 10px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: rgba(255, 255, 255, 0.04);
   color: var(--blue-light);
   font-size: 11px;
@@ -2729,9 +2733,8 @@ main.fullscreen .pdf-page-panel {
     box-shadow 0.16s ease;
 }
 .share-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--blue-bg);
   color: var(--blue-light);
-  border-color: color-mix(in srgb, currentColor 45%, var(--bg-border));
   transform: translateY(-1px);
 }
 .share-btn:disabled {
@@ -2749,7 +2752,7 @@ main.fullscreen .pdf-page-panel {
   height: 68px;
   padding: 0 4px;
   border-radius: 50%;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: rgba(255, 255, 255, 0.04);
   color: var(--green);
   font-size: 11px;
@@ -2764,9 +2767,8 @@ main.fullscreen .pdf-page-panel {
     box-shadow 0.16s ease;
 }
 .share-btn-circle:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--green-bg);
   color: var(--green);
-  border-color: color-mix(in srgb, currentColor 45%, var(--bg-border));
   transform: translateY(-1px);
 }
 .share-btn-circle:disabled {
@@ -2784,7 +2786,7 @@ main.fullscreen .pdf-page-panel {
   min-height: 28px;
   padding: 6px 10px;
   border-radius: 7px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: rgba(255, 255, 255, 0.04);
   color: var(--yellow-soft);
   font-size: 12px;
@@ -2798,9 +2800,8 @@ main.fullscreen .pdf-page-panel {
     box-shadow 0.16s ease;
 }
 .share-btn-wide:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--yellow-bg);
   color: var(--yellow-soft);
-  border-color: color-mix(in srgb, currentColor 45%, var(--bg-border));
   transform: translateY(-1px);
 }
 .share-btn-wide:disabled {
@@ -2826,7 +2827,7 @@ main.fullscreen .pdf-page-panel {
 .share-btn:hover:not(:disabled) svg,
 .share-btn-circle:hover:not(:disabled) svg,
 .share-btn-wide:hover:not(:disabled) svg {
-  transform: scale(1.08);
+  transform: scale(1.1);
 }
 /* Progress-bar fill on converting share button */
 .share-btn-wide.converting {
@@ -2869,7 +2870,7 @@ main.fullscreen .pdf-page-panel {
   min-height: 30px;
   max-width: 240px;
   background: var(--bg-primary);
-  border: 0.5px solid var(--bg-elevated);
+  border: 0.5px solid transparent;
   border-radius: 7px;
   padding: 5px 10px;
   cursor: pointer;
@@ -2880,7 +2881,7 @@ main.fullscreen .pdf-page-panel {
 }
 .share-dest-btn:hover {
   color: var(--text-secondary);
-  border-color: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
 }
 .share-dest-btn svg {
   flex-shrink: 0;
@@ -2931,8 +2932,7 @@ main.fullscreen .pdf-page-panel {
 }
 .share-dest-clear:hover {
   color: var(--yellow);
-  background: var(--yellow-bg-faint);
-  border-color: var(--yellow-border);
+  background: var(--yellow-bg);
 }
 .share-dest-name {
   overflow: hidden;
@@ -2951,19 +2951,17 @@ main.fullscreen .pdf-page-panel {
 }
 .share-dest-btn.is-set {
   color: var(--yellow-soft);
-  background: var(--yellow-bg-faint);
-  border-color: var(--yellow-border);
+  background: var(--yellow-bg);
 }
 .share-dest-btn.is-set:hover {
   background: var(--yellow-bg-hover);
-  border-color: var(--yellow-border-strong);
   color: var(--yellow-soft);
 }
 .share-delete-toggle {
   position: relative;
   flex: 0 0 30px;
   background: var(--bg-primary);
-  border: 0.5px solid var(--bg-elevated);
+  border: 0.5px solid transparent;
   border-radius: 7px;
   width: 30px;
   height: 30px;
@@ -2984,7 +2982,6 @@ main.fullscreen .pdf-page-panel {
 .share-delete-toggle:hover {
   color: var(--red-soft);
   background: var(--red-bg-faint);
-  border-color: var(--red-border);
   transform: translateY(-1px);
 }
 .share-delete-toggle:active {
@@ -2994,9 +2991,8 @@ main.fullscreen .pdf-page-panel {
   box-shadow: 0 0 0 1px var(--text-muted);
 }
 .share-delete-toggle.is-on {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  background: var(--red-bg);
+  color: var(--red);
 }
 .share-delete-toggle.is-on:hover {
   background: var(--red-bg-hover);
@@ -3190,7 +3186,7 @@ main.fullscreen .pdf-page-panel {
   width: 100%;
 }
 .edit-confirm-actions .delete-cancel {
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: var(--bg-elevated);
   color: var(--text-muted);
 }
@@ -3199,36 +3195,36 @@ main.fullscreen .pdf-page-panel {
 }
 .edit-confirm-btn-primary {
   border: none;
-  background: var(--green-bg-default);
+  background: var(--green-bg);
   color: var(--green);
 }
 .edit-confirm-btn-primary:hover {
-  background: var(--green-border);
+  background: var(--green-bg-hover);
 }
 .edit-confirm-btn-blue {
   border: none;
-  background: var(--blue-bg-default);
-  color: var(--blue);
+  background: var(--blue-bg);
+  color: var(--blue-light);
 }
 .edit-confirm-btn-blue:hover {
-  background: var(--blue-border);
+  background: var(--blue-bg-hover);
 }
 .edit-confirm-btn-export {
   border: none;
-  background: var(--yellow-bg-default);
-  color: var(--yellow);
+  background: var(--yellow-bg);
+  color: var(--yellow-soft);
 }
 .edit-confirm-btn-export:hover {
-  background: var(--yellow-border);
+  background: var(--yellow-bg-hover);
 }
 .edit-confirm-btn-keep {
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: var(--bg-elevated);
   color: var(--text-muted);
 }
 .edit-confirm-btn-keep:hover {
   color: var(--text-secondary);
-  background: var(--bg-primary);
+  background: rgba(255, 255, 255, 0.09);
 }
 .edit-confirm-header-close {
   display: flex;
@@ -3432,7 +3428,7 @@ main.fullscreen .pdf-page-panel {
 .ts-scissor-split {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 0.5px solid var(--bg-elevated);
+  border: 0.5px solid transparent;
   border-radius: 6px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.04);
@@ -3477,7 +3473,7 @@ main.fullscreen .pdf-page-panel {
 }
 
 .ts-delete-btn {
-  border: 0.5px solid var(--red-border);
+  border: 0.5px solid transparent;
   background: var(--red-bg);
   color: var(--red);
   border-radius: 6px;
@@ -3498,8 +3494,7 @@ main.fullscreen .pdf-page-panel {
   height: 12px;
 }
 .ts-delete-btn:hover {
-  background: var(--red-bg-active);
-  border-color: var(--red-border-solid);
+  background: var(--red-bg-hover);
   color: var(--red-soft);
 }
 
@@ -4355,8 +4350,8 @@ main.fullscreen .pdf-page-panel {
 }
 
 .pill-btn.active {
-  background: var(--blue-bg-default);
-  color: var(--blue-lighter);
+  background: var(--blue-bg);
+  color: var(--blue-light);
 }
 
 .pill-btn:disabled {
@@ -4371,7 +4366,7 @@ main.fullscreen .pdf-page-panel {
 .settings-action-btn {
   padding: 5px 10px;
   border-radius: 6px;
-  border: 0.5px solid rgba(255, 255, 255, 0.15);
+  border: 0.5px solid transparent;
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-mid);
   font-size: 11px;
@@ -4395,49 +4390,41 @@ main.fullscreen .pdf-page-panel {
 
 .settings-action-btn.is-empty {
   background: transparent;
-  border-color: var(--bg-border);
   color: var(--text-muted);
 }
 
 .settings-action-btn.is-empty:hover {
   background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.15);
   color: var(--text-mid);
 }
 
 .settings-action-btn.red {
-  border-color: var(--red-border-subtle);
   background: var(--red-bg-faint);
   color: var(--red);
 }
 
 .settings-action-btn.red:hover {
   background: var(--red-bg-hover);
-  border-color: var(--red-border);
   color: var(--red-soft);
 }
 
 .settings-action-btn.blue {
-  border-color: var(--blue-light-border);
   background: var(--blue-bg-faint);
   color: var(--blue-lighter);
 }
 
 .settings-action-btn.blue:hover {
   background: var(--blue-bg-hover);
-  border-color: var(--blue-light-border);
   color: var(--blue-lighter);
 }
 
 .settings-action-btn.yellow {
-  border-color: var(--yellow-border);
   background: var(--yellow-bg-faint);
   color: var(--yellow-soft);
 }
 
 .settings-action-btn.yellow:hover {
   background: var(--yellow-bg-hover);
-  border-color: var(--yellow-border-strong);
   color: var(--yellow-soft);
 }
 
@@ -4605,7 +4592,7 @@ main.fullscreen .pdf-page-panel {
 .settings-dialog .delete-actions .settings-action-btn {
   padding: 7px 16px;
   border-radius: 7px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: var(--bg-elevated);
   color: var(--text-muted);
   font-size: 12px;
@@ -4613,7 +4600,7 @@ main.fullscreen .pdf-page-panel {
   min-width: 0;
 }
 .settings-dialog .delete-actions .settings-action-btn:hover {
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--text-secondary);
 }
 
@@ -4636,7 +4623,7 @@ main.fullscreen .pdf-page-panel {
 .accessibility-dialog .delete-actions .delete-cancel {
   padding: 7px 16px;
   border-radius: 7px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: var(--bg-elevated);
   color: var(--text-muted);
   font-size: 12px;
@@ -4648,7 +4635,7 @@ main.fullscreen .pdf-page-panel {
 }
 
 .accessibility-dialog .delete-actions .delete-cancel:hover {
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--text-secondary);
 }
 
@@ -4810,7 +4797,7 @@ main.fullscreen .pdf-page-panel {
 .accessibility-dialog .delete-actions .settings-action-btn {
   padding: 7px 16px;
   border-radius: 7px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   background: var(--bg-elevated);
   color: var(--text-muted);
   font-size: 12px;
@@ -4823,7 +4810,7 @@ main.fullscreen .pdf-page-panel {
   min-width: 0;
 }
 .accessibility-dialog .delete-actions .settings-action-btn:hover {
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--text-secondary);
 }
 
@@ -5155,7 +5142,6 @@ main.fullscreen .pdf-page-panel {
   font-size: 10.5px;
   font-weight: 500;
   line-height: 1.4;
-  border-color: var(--bg-border);
   background: var(--bg-primary);
   color: var(--text-muted);
 }
@@ -6015,7 +6001,7 @@ main.fullscreen .pdf-page-panel {
 .about-link-btn {
   padding: 5px 10px;
   border-radius: 7px;
-  border: 0.5px solid var(--bg-shimmer);
+  border: 0.5px solid transparent;
   background: var(--bg-secondary);
   color: var(--text-muted);
   font-size: 11px;
@@ -6033,7 +6019,6 @@ main.fullscreen .pdf-page-panel {
 .about-link-btn:hover {
   background: var(--bg-elevated);
   color: var(--text-mid);
-  border-color: var(--border-subtle);
 }
 
 /* Credits */
@@ -6343,7 +6328,7 @@ main.fullscreen .pdf-page-panel {
 .profile-editor-save {
   height: 26px;
   padding: 0 10px;
-  border: 0.5px solid rgba(255, 255, 255, 0.22);
+  border: 0.5px solid transparent;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-primary);
@@ -6431,7 +6416,6 @@ main.fullscreen .pdf-page-panel {
 
 .profile-icon-btn.active {
   background: var(--profile-highlight, rgba(168, 85, 247, 0.14));
-  border-color: var(--profile-color, #a855f7);
   color: var(--profile-color, #c084fc);
 }
 
@@ -6447,7 +6431,7 @@ main.fullscreen .pdf-page-panel {
   flex: 1;
   min-width: 0;
   padding: 5px 7px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 6px;
   background: var(--bg-secondary);
   color: var(--text-muted);
@@ -6462,8 +6446,8 @@ main.fullscreen .pdf-page-panel {
 }
 
 .profile-editor-btn:hover {
-  border-color: var(--bg-shimmer);
   color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .profile-editor-btn:disabled {
@@ -6477,7 +6461,6 @@ main.fullscreen .pdf-page-panel {
 }
 
 .profile-editor-btn.danger:hover {
-  border-color: rgba(239, 68, 68, 0.4);
   background: var(--red-bg-faint);
 }
 
@@ -7099,7 +7082,7 @@ main.fullscreen .pdf-page-panel {
   align-items: center;
   justify-content: center;
   border-radius: 5px;
-  border: 0.5px solid var(--bg-shimmer);
+  border: 0.5px solid transparent;
   background: var(--bg-secondary);
   color: var(--text-muted);
   cursor: pointer;
@@ -7114,7 +7097,6 @@ main.fullscreen .pdf-page-panel {
 .feedback-bucket:hover {
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  border-color: var(--border-subtle);
 }
 
 .feedback-bucket:active {
@@ -7123,22 +7105,16 @@ main.fullscreen .pdf-page-panel {
 
 .feedback-bucket.green.active {
   background: var(--green-bg-strong);
-  border-color: var(--green-border-solid);
-  box-shadow: 0 0 0 1px var(--green-border-subtle);
   color: var(--text-primary);
 }
 
 .feedback-bucket.red.active {
   background: var(--red-bg-strong);
-  border-color: var(--red-border-solid);
-  box-shadow: 0 0 0 1px var(--red-border-subtle);
   color: var(--text-primary);
 }
 
 .feedback-bucket.neutral.active {
   background: var(--yellow-bg-strong);
-  border-color: var(--yellow-border-solid);
-  box-shadow: 0 0 0 1px var(--yellow-border-subtle);
   color: var(--text-primary);
 }
 
@@ -7347,7 +7323,7 @@ main.fullscreen .pdf-page-panel {
   padding: 4px 10px;
   min-width: 135px;
   border-radius: 5px;
-  border: 0.5px solid var(--bg-shimmer);
+  border: 0.5px solid transparent;
   background: var(--bg-secondary);
   color: var(--text-muted);
   font-size: 10px;
@@ -7723,7 +7699,6 @@ main.fullscreen .pdf-page-panel {
 }
 
 [data-theme="light"] :where(.settings-action-btn) {
-  border-color: rgba(0, 0, 0, 0.14);
   background: rgba(0, 0, 0, 0.04);
 }
 
@@ -7737,23 +7712,14 @@ main.fullscreen .pdf-page-panel {
 [data-theme="light"] .share-dest-btn,
 [data-theme="light"] .share-delete-toggle {
   background: rgba(0, 0, 0, 0.035);
-  border-color: rgba(0, 0, 0, 0.14);
 }
 
 [data-theme="light"] .share-dest-btn.is-set {
-  background: var(--yellow-bg-faint);
-  border-color: var(--yellow-border);
-}
-
-[data-theme="light"] .share-btn:hover:not(:disabled),
-[data-theme="light"] .share-btn-circle:hover:not(:disabled),
-[data-theme="light"] .share-btn-wide:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.075);
+  background: var(--yellow-bg);
 }
 
 [data-theme="light"] .share-delete-toggle.is-on {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
+  background: var(--red-bg);
 }
 
 [data-theme="light"] .ts-edit-menu {
@@ -7778,8 +7744,22 @@ main.fullscreen .pdf-page-panel {
   background: rgba(0, 0, 0, 0.015);
 }
 
+[data-theme="light"] .delete-cancel:hover,
+[data-theme="light"] .edit-confirm-btn-keep:hover,
+[data-theme="light"]
+  .settings-dialog
+  .delete-actions
+  .settings-action-btn:hover,
+[data-theme="light"] .accessibility-dialog .delete-actions .delete-cancel:hover,
+[data-theme="light"]
+  .accessibility-dialog
+  .delete-actions
+  .settings-action-btn:hover,
+[data-theme="light"] .profile-editor-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
 [data-theme="light"] .profile-editor-save {
-  border-color: rgba(0, 0, 0, 0.18);
   background: rgba(0, 0, 0, 0.06);
 }
 
@@ -7859,7 +7839,6 @@ main.fullscreen .pdf-page-panel {
 [data-theme="light"] .toast-grey .toast-action-default,
 [data-theme="light"] .toast-grey .toast-action-accent {
   background: rgba(0, 0, 0, 0.06);
-  border-color: rgba(0, 0, 0, 0.14);
 }
 
 [data-theme="light"] .toast-grey .toast-progress {
