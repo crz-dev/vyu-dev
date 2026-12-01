@@ -669,9 +669,9 @@
     justify-content: center;
     margin-top: 1px;
     padding: 5px 8px;
-    border: 0.5px solid var(--yellow-border);
+    border: 0.5px solid transparent;
     border-radius: 6px;
-    background: var(--yellow-bg-default);
+    background: var(--yellow-bg);
     color: var(--yellow-soft);
     font-family: var(--font-family);
     font-size: 10px;
@@ -679,6 +679,6 @@
   }
 
   .collect-folder-btn:hover {
-    background: var(--yellow-bg-active);
+    background: var(--yellow-bg-hover);
   }
 </style>

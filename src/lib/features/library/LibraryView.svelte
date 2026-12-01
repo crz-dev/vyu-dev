@@ -6144,7 +6144,7 @@
   .library-search-empty-clear {
     pointer-events: auto;
     padding: 4px 10px;
-    border: 0.5px solid var(--bg-border, #2a2a2a);
+    border: 0.5px solid transparent;
     border-radius: 7px;
     background: var(--bg-secondary, #111);
     color: var(--text-secondary, #ccc);
@@ -6152,12 +6152,12 @@
     font-size: 12px;
     cursor: pointer;
     transition:
-      border-color 0.15s ease,
+      background 0.15s ease,
       color 0.15s ease;
   }
 
   .library-search-empty-clear:hover {
-    border-color: var(--text-muted, #888);
+    background: var(--bg-elevated, #1a1a1a);
     color: var(--text-primary, #fff);
   }
 
@@ -7343,7 +7343,7 @@
     align-items: center;
     gap: 6px;
     padding: 8px 10px;
-    border: 0.5px solid var(--bg-border, #2a2a2a);
+    border: 0.5px solid transparent;
     border-radius: 7px;
     background: var(--bg-primary, #0a0a0a);
     color: var(--text-muted, #888);
@@ -7360,8 +7360,7 @@
   }
 
   .library-dialog-thumb-btn:hover {
-    background: var(--bg-secondary, #111);
-    border-color: var(--text-muted, #888);
+    background: var(--bg-elevated, #1a1a1a);
     color: var(--text-secondary, #ccc);
   }
 
@@ -7445,7 +7444,7 @@
   .library-dialog-btn-secondary {
     background: var(--bg-secondary, #111);
     color: var(--text-secondary, #ccc);
-    border: 0.5px solid var(--bg-border, #2a2a2a);
+    border: 0.5px solid transparent;
   }
 
   .library-dialog-btn-secondary:hover {

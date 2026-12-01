@@ -88,7 +88,7 @@ main.subtitle-menu-open .fs-controls {
   border-radius: 999px;
   color: var(--text-primary);
   background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid transparent;
   pointer-events: auto;
 }
 .gif-center-btn:hover,
@@ -101,7 +101,7 @@ main.subtitle-menu-open .fs-controls {
   height: 56px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid transparent;
   color: var(--text-primary);
 }
 
@@ -725,7 +725,7 @@ body.marker-pulling .progress-bar {
   border-radius: 999px;
   color: var(--text-primary);
   background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid transparent;
   pointer-events: auto;
 }
 .fs-gif-center-btn:hover,
@@ -737,7 +737,7 @@ body.marker-pulling .progress-bar {
   height: 66px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid transparent;
   color: var(--text-primary);
 }
 .fs-progress {
@@ -1121,9 +1121,9 @@ body.marker-pulling .fs-progress {
 }
 .clip-main-btn {
   width: 100%;
-  border: 0.5px solid var(--blue-light-border);
-  background: var(--blue-bg-hover);
-  color: var(--blue-lighter);
+  border: 0.5px solid transparent;
+  background: var(--blue-bg);
+  color: var(--blue-light);
   border-radius: 7px;
   font-family: var(--font-family);
   font-size: 11px;
@@ -1137,7 +1137,7 @@ body.marker-pulling .fs-progress {
   transition: background 0.16s;
 }
 .clip-main-btn:hover {
-  background: var(--blue-border);
+  background: var(--blue-bg-hover);
 }
 .clip-main-btn:disabled,
 .clip-toggle-btn:disabled {
@@ -1153,7 +1153,7 @@ body.marker-pulling .fs-progress {
 .clip-toggle-btn {
   min-width: 0;
   border-radius: 7px;
-  border: 0.5px solid var(--border-subtle);
+  border: 0.5px solid transparent;
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
   font-family: var(--font-family);
@@ -1178,19 +1178,16 @@ body.marker-pulling .fs-progress {
   opacity: 1;
 }
 .clip-toggle-btn.red.is-on {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  background: var(--red-bg);
+  color: var(--red);
 }
 .clip-toggle-btn.yellow.is-on {
-  background: var(--yellow-bg-default);
-  border-color: var(--yellow-border);
+  background: var(--yellow-bg);
   color: var(--yellow-soft);
 }
 .clip-toggle-btn.green.is-on {
-  background: var(--green-bg-default);
-  border-color: var(--green-border);
-  color: var(--green-soft);
+  background: var(--green-bg);
+  color: var(--green);
 }
 .clip-toggle-btn:not(.is-on):hover {
   opacity: 0.74;
@@ -1340,14 +1337,12 @@ body.marker-pulling .fs-progress {
   color: var(--text-primary);
 }
 .cut-replace-btn.on {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  background: var(--red-bg);
+  color: var(--red);
 }
 .cut-replace-btn.on:hover:not(:disabled) {
   background: var(--red-bg-hover);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  color: var(--red);
 }
 .cut-replace-btn:disabled {
   opacity: 0.45;
@@ -1363,9 +1358,9 @@ body.marker-pulling .fs-progress {
 }
 .cut-main-btn {
   width: 100%;
-  border: 0.5px solid var(--red-border-strong);
-  background: color-mix(in srgb, var(--red) 26%, transparent);
-  color: var(--red-soft);
+  border: 0.5px solid transparent;
+  background: var(--red-bg);
+  color: var(--red);
   border-radius: 7px;
   font-family: var(--font-family);
   font-size: 11.5px;
@@ -1376,11 +1371,10 @@ body.marker-pulling .fs-progress {
   justify-content: center;
   gap: 7px;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   transition: background 0.16s;
 }
 .cut-main-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 38%, transparent);
+  background: var(--red-bg-hover);
 }
 .cut-main-btn:disabled {
   opacity: 0.55;
@@ -1436,7 +1430,7 @@ body.marker-pulling .fs-progress {
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  border: 0.5px solid;
+  border: 0.5px solid transparent;
   transition:
     background 0.15s,
     opacity 0.15s;
@@ -1444,7 +1438,6 @@ body.marker-pulling .fs-progress {
 }
 .convert-success-btn.yellow {
   background: var(--yellow-bg-faint);
-  border-color: var(--yellow-border);
   color: var(--yellow-soft);
 }
 .convert-success-btn.yellow:hover {
@@ -1452,7 +1445,6 @@ body.marker-pulling .fs-progress {
 }
 .convert-success-btn.green {
   background: var(--green-bg-faint);
-  border-color: var(--green-border-subtle);
   color: var(--green-soft);
 }
 .convert-success-btn.green:hover {
@@ -1503,7 +1495,7 @@ body.marker-pulling .fs-progress {
 .slideshow-action-btn {
   min-width: 0;
   border-radius: 6px;
-  border: 0.5px solid;
+  border: 0.5px solid transparent;
   font-family: var(--font-family);
   font-size: 11px;
   padding: 6px 4px;
@@ -1521,31 +1513,28 @@ body.marker-pulling .fs-progress {
 
 .slideshow-action-btn.start,
 .slideshow-action-btn.play {
-  background: var(--green-bg-default);
-  border-color: var(--green-border);
-  color: var(--green-soft);
+  background: var(--green-bg);
+  color: var(--green);
 }
 .slideshow-action-btn.start:hover,
 .slideshow-action-btn.play:hover {
-  background: var(--green-bg-active);
+  background: var(--green-bg-hover);
 }
 
 .slideshow-action-btn.pause {
-  background: var(--yellow-bg-default);
-  border-color: var(--yellow-border);
+  background: var(--yellow-bg);
   color: var(--yellow-soft);
 }
 .slideshow-action-btn.pause:hover {
-  background: var(--yellow-bg-active);
+  background: var(--yellow-bg-hover);
 }
 
 .slideshow-action-btn.stop {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  background: var(--red-bg);
+  color: var(--red);
 }
 .slideshow-action-btn.stop:hover {
-  background: var(--red-bg-active);
+  background: var(--red-bg-hover);
 }
 
 .transition-fade {
@@ -1632,7 +1621,7 @@ body.marker-pulling .fs-progress {
 .slideshow-toggle-btn {
   min-width: 0;
   border-radius: 6px;
-  border: 0.5px solid var(--border-subtle);
+  border: 0.5px solid transparent;
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
   font-family: var(--font-family);
@@ -1655,9 +1644,8 @@ body.marker-pulling .fs-progress {
 }
 .slideshow-toggle-btn.active {
   opacity: 1;
-  background: var(--blue-bg-default);
-  border-color: var(--blue-light-border);
-  color: var(--blue-lighter);
+  background: var(--blue-bg);
+  color: var(--blue-light);
 }
 
 .slideshow-scrubber-tooltip {
@@ -2327,7 +2315,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   place-items: center;
   padding: 0;
   border-radius: 6px;
-  border: 0.5px solid color-mix(in srgb, var(--marker-accent) 40%, transparent);
+  border: 0.5px solid transparent;
   background: color-mix(in srgb, var(--marker-accent) 14%, transparent);
   color: var(--marker-text);
   cursor: pointer;
@@ -2376,7 +2364,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .marker-slot:hover {
   background: color-mix(in srgb, var(--marker-accent) 24%, transparent);
-  border-color: color-mix(in srgb, var(--marker-accent) 62%, transparent);
   box-shadow: 0 3px 10px
     color-mix(in srgb, var(--marker-accent) 16%, transparent);
   transform: translateY(-1px);
@@ -2504,7 +2491,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .ts-drop-yellow {
   background: var(--yellow-bg);
-  border-color: var(--yellow-border);
   color: var(--yellow);
 }
 .ts-drop-yellow:hover {
@@ -2512,7 +2498,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .ts-drop-blue {
   background: var(--blue-bg);
-  border-color: var(--blue-light-border);
   color: var(--blue-light);
 }
 .ts-drop-blue:hover {
@@ -2520,7 +2505,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .ts-drop-red {
   background: var(--red-bg);
-  border-color: var(--red-border-subtle);
   color: var(--red);
 }
 .ts-drop-red:hover:not(:disabled) {
@@ -2528,7 +2512,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .ts-drop-red-confirm {
   background: var(--red-bg-active);
-  border-color: var(--red-border-strong);
   color: var(--red-soft);
   font-weight: 600;
   width: 100%;
@@ -2549,7 +2532,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .ts-drop-green {
   background: var(--green-bg);
-  border-color: var(--green-border);
   color: var(--green-soft);
 }
 .ts-drop-green:hover {
@@ -2723,7 +2705,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .loop-drop-btn.active {
   background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.15);
   color: var(--text-primary);
 }
 .loop-drop-btn-full {
@@ -2894,7 +2875,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 .track-menu-option.selected {
   color: var(--blue-light);
   background: var(--blue-bg);
-  border-color: var(--blue-light-border);
 }
 .track-menu-option.selected:hover:not(:disabled) {
   background: var(--blue-bg-hover);
@@ -2904,7 +2884,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .track-menu-option-static:hover:not(:disabled) {
   background: var(--blue-bg);
-  border-color: var(--blue-light-border);
 }
 .track-menu-option:disabled {
   opacity: 0.45;
@@ -3041,7 +3020,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 .track-menu-icon-btn.active {
   color: var(--text-primary);
   background: var(--blue-bg);
-  border-color: var(--blue-light-border);
 }
 .track-menu-icon-btn.accent {
   color: var(--blue-light);
@@ -3433,7 +3411,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   width: 26px;
   height: 26px;
   padding: 0;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-secondary);
@@ -3506,7 +3484,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   width: 100%;
   min-height: 28px;
   padding: 3px 8px;
-  border: 0.5px solid var(--yellow-border);
+  border: 0.5px solid transparent;
   border-radius: 6px;
   background: var(--yellow-bg);
   color: var(--yellow);
@@ -3521,7 +3499,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .subtitle-nearby-add:hover:not(:disabled) {
   background: var(--yellow-bg-hover);
-  border-color: var(--yellow-border-strong);
 }
 .subtitle-nearby-add:disabled {
   opacity: 0.45;
@@ -3847,7 +3824,7 @@ main.subtitle-menu-open .subtitle-overlay {
   flex: 1;
   min-width: 0;
   border-radius: 7px;
-  border: 0.5px solid var(--border-subtle);
+  border: 0.5px solid transparent;
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
   font-family: var(--font-family);
@@ -3881,63 +3858,55 @@ main.subtitle-menu-open .subtitle-overlay {
   box-shadow: 0 0 0 1px var(--text-muted);
 }
 .edit-menu-btn.red {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  background: var(--red-bg);
+  color: var(--red);
   opacity: 1;
 }
 .edit-menu-btn.red:hover {
-  background: var(--red-bg-active);
+  background: var(--red-bg-hover);
 }
 .edit-menu-btn.red.active {
   background: var(--red-bg-strong);
-  border-color: var(--red-border-strong);
+  color: var(--red-soft);
 }
 .edit-menu-btn.blue {
-  background: var(--blue-bg-default);
-  border-color: var(--blue-light-border);
-  color: var(--blue-lighter);
+  background: var(--blue-bg);
+  color: var(--blue-light);
   opacity: 1;
 }
 .edit-menu-btn.blue:hover {
-  background: var(--blue-bg-active);
+  background: var(--blue-bg-hover);
 }
 .edit-menu-btn.blue.active {
   background: var(--blue-bg-strong);
-  border-color: var(--blue-light-border-strong);
   color: var(--blue-lighter);
 }
 .edit-menu-btn.yellow {
-  background: var(--yellow-bg-default);
-  border-color: var(--yellow-border);
+  background: var(--yellow-bg);
   color: var(--yellow-soft);
   opacity: 1;
 }
 .edit-menu-btn.yellow:hover {
-  background: var(--yellow-bg-active);
+  background: var(--yellow-bg-hover);
 }
 .edit-menu-btn.yellow.active {
   background: var(--yellow-bg-strong);
-  border-color: var(--yellow-border-strong);
   color: var(--yellow-soft);
 }
 .edit-menu-btn.green {
-  background: var(--green-bg-default);
-  border-color: var(--green-border);
-  color: var(--green-soft);
+  background: var(--green-bg);
+  color: var(--green);
   opacity: 1;
 }
 .edit-menu-btn.green:hover {
-  background: var(--green-bg-active);
+  background: var(--green-bg-hover);
 }
 .edit-menu-btn.green.active {
   background: var(--green-bg-strong);
-  border-color: var(--green-border-strong);
   color: var(--green-soft);
 }
 .edit-menu-btn.grey {
   background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.22);
   color: var(--text-muted);
   opacity: 1;
 }
@@ -3946,12 +3915,10 @@ main.subtitle-menu-open .subtitle-overlay {
 }
 .edit-menu-btn.grey.active {
   background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.4);
   color: var(--text-secondary);
 }
 .edit-menu-btn.white {
   background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.35);
   color: #e5e5e5;
   opacity: 1;
 }
@@ -3961,7 +3928,6 @@ main.subtitle-menu-open .subtitle-overlay {
 .edit-menu-btn.white.inactive {
   opacity: 0.35;
   background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.15);
   color: var(--text-muted);
   cursor: default;
 }
@@ -4014,14 +3980,12 @@ main.subtitle-menu-open .subtitle-overlay {
 }
 
 .edit-menu-btn.red.active {
-  background: var(--red-border);
-  border-color: var(--red-border-strong);
+  background: var(--red-bg-strong);
   color: var(--red-soft);
 }
 
 .edit-menu-btn.white.active {
   background: var(--blue-bg-hover);
-  border-color: var(--blue-light-border-strong);
   color: var(--blue-lighter);
 }
 
@@ -4191,9 +4155,9 @@ main.subtitle-menu-open .subtitle-overlay {
   gap: 6px;
   padding: 5px 8px;
   border-radius: 7px;
-  border: 0.5px solid var(--blue-light-border);
-  background: var(--blue-bg-default);
-  color: var(--blue-lighter);
+  border: 0.5px solid transparent;
+  background: var(--blue-bg);
+  color: var(--blue-light);
   font-family: var(--font-family);
   font-size: 11px;
   cursor: pointer;
@@ -4204,7 +4168,7 @@ main.subtitle-menu-open .subtitle-overlay {
 }
 
 .text-font-btn:hover {
-  background: var(--blue-bg-active);
+  background: var(--blue-bg-hover);
 }
 
 .text-font-btn span {
@@ -4309,8 +4273,8 @@ main.subtitle-menu-open .subtitle-overlay {
   align-items: center;
   justify-content: center;
   border-radius: 7px;
-  border: 0.5px solid var(--bg-border);
-  background: var(--bg-elevated);
+  border: 0.5px solid transparent;
+  background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
   cursor: pointer;
   transition:
@@ -4320,13 +4284,12 @@ main.subtitle-menu-open .subtitle-overlay {
 }
 
 .text-bg-color-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.09);
   color: var(--text-secondary);
 }
 
 .text-bg-color-btn.active {
   background: var(--blue-bg-strong);
-  border-color: var(--blue-light-border-strong);
   color: var(--blue-lighter);
 }
 
@@ -4348,15 +4311,15 @@ main.subtitle-menu-open .subtitle-overlay {
   align-items: center;
   justify-content: center;
   border-radius: 5px;
-  border: 0.5px solid var(--blue-light-border);
-  background: var(--blue-bg-default);
-  color: var(--blue-lighter);
+  border: 0.5px solid transparent;
+  background: var(--blue-bg);
+  color: var(--blue-light);
   cursor: pointer;
   transition: background 0.15s;
 }
 
 .text-size-btn:hover {
-  background: var(--blue-bg-active);
+  background: var(--blue-bg-hover);
 }
 
 .text-size-input {
@@ -4445,7 +4408,7 @@ main.subtitle-menu-open .subtitle-overlay {
   width: 48px;
   height: 44px;
   border-radius: 7px;
-  border: 0.5px solid var(--border-subtle);
+  border: 0.5px solid transparent;
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
   display: flex;
@@ -4488,47 +4451,43 @@ main.subtitle-menu-open .subtitle-overlay {
 }
 
 .edit-action-btn.blue {
-  background: var(--blue-bg-default);
-  border-color: var(--blue-light-border);
-  color: var(--blue-lighter);
+  background: var(--blue-bg);
+  color: var(--blue-light);
   opacity: 1;
 }
 
 .edit-action-btn.blue:hover {
-  background: var(--blue-bg-active);
+  background: var(--blue-bg-hover);
 }
 
 .edit-action-btn.red {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  background: var(--red-bg);
+  color: var(--red);
   opacity: 1;
 }
 
 .edit-action-btn.red:hover {
-  background: var(--red-bg-active);
+  background: var(--red-bg-hover);
 }
 
 .edit-action-btn.green {
-  background: var(--green-bg-default);
-  border-color: var(--green-border);
-  color: var(--green-soft);
+  background: var(--green-bg);
+  color: var(--green);
   opacity: 1;
 }
 
 .edit-action-btn.green:hover {
-  background: var(--green-bg-active);
+  background: var(--green-bg-hover);
 }
 
 .edit-action-btn.yellow {
-  background: var(--yellow-bg-default);
-  border-color: var(--yellow-border);
+  background: var(--yellow-bg);
   color: var(--yellow-soft);
   opacity: 1;
 }
 
 .edit-action-btn.yellow:hover {
-  background: var(--yellow-bg-active);
+  background: var(--yellow-bg-hover);
 }
 
 .edit-action-btn.inactive {
@@ -4539,7 +4498,6 @@ main.subtitle-menu-open .subtitle-overlay {
 
 .edit-action-btn.confirming {
   background: var(--red-bg-active);
-  border-color: var(--red-border-strong, var(--red-border));
   color: var(--red-soft);
   opacity: 1;
   animation: edit-action-pulse 0.8s ease-in-out infinite alternate;
@@ -5826,8 +5784,8 @@ body.marker-pulling .audio-waveform-bar {
   gap: 6px;
   padding: 4px 8px;
   border-radius: 6px;
-  border: 0.5px solid var(--bg-border);
-  background: var(--bg-elevated);
+  border: 0.5px solid transparent;
+  background: rgba(255, 255, 255, 0.055);
   color: var(--text-secondary);
   font-family: var(--font-family);
   font-size: 10px;
@@ -5891,8 +5849,8 @@ body.marker-pulling .audio-waveform-bar {
 }
 
 .eq-preset-item.active {
-  background: var(--blue-bg-default);
-  color: var(--blue-lighter);
+  background: var(--blue-bg);
+  color: var(--blue-light);
 }
 
 .eq-preset-separator {
@@ -6285,7 +6243,6 @@ body.marker-pulling .audio-waveform-bar {
 
 [data-theme="light"] .edit-menu-btn.grey {
   background: rgba(0, 0, 0, 0.05);
-  border-color: rgba(0, 0, 0, 0.16);
 }
 
 [data-theme="light"] .edit-menu-btn.grey:hover {
@@ -6294,12 +6251,10 @@ body.marker-pulling .audio-waveform-bar {
 
 [data-theme="light"] .edit-menu-btn.grey.active {
   background: rgba(0, 0, 0, 0.12);
-  border-color: rgba(0, 0, 0, 0.3);
 }
 
 [data-theme="light"] .edit-menu-btn.white {
   background: rgba(0, 0, 0, 0.06);
-  border-color: rgba(0, 0, 0, 0.2);
   color: var(--text-primary);
 }
 
@@ -6309,7 +6264,6 @@ body.marker-pulling .audio-waveform-bar {
 
 [data-theme="light"] .edit-menu-btn.white.inactive {
   background: rgba(0, 0, 0, 0.03);
-  border-color: rgba(0, 0, 0, 0.12);
 }
 
 [data-theme="light"] .ts-drop-menu,
@@ -6344,7 +6298,6 @@ body.marker-pulling .audio-waveform-bar {
 [data-theme="light"] .track-menu-option-static:hover,
 [data-theme="light"] .track-menu-icon-btn.active {
   background: var(--blue-bg);
-  border-color: var(--blue-light-border);
 }
 
 [data-theme="light"] .track-menu-subpanel {
@@ -6356,10 +6309,19 @@ body.marker-pulling .audio-waveform-bar {
   background: rgba(0, 0, 0, 0.04);
 }
 
+[data-theme="light"] .eq-preset-btn,
+[data-theme="light"] .queue-utility-btn,
+[data-theme="light"] .sleep-preset-btn,
+[data-theme="light"] .sleep-timer-option,
+[data-theme="light"] .text-bg-color-btn {
+  background: rgba(0, 0, 0, 0.04);
+}
+
 [data-theme="light"] .loop-drop-btn:hover,
 [data-theme="light"] .edit-menu-back-btn:hover,
 [data-theme="light"] .text-font-item:hover,
 [data-theme="light"] .text-bg-color-btn:hover,
+[data-theme="light"] .queue-utility-btn:hover,
 [data-theme="light"] .audio-customize-btn:hover,
 [data-theme="light"] .audio-transport-btn:hover,
 [data-theme="light"] .retro-transport-btn:hover,
@@ -6377,19 +6339,18 @@ body.marker-pulling .audio-waveform-bar {
 
 [data-theme="light"] .loop-drop-btn.active {
   background: rgba(0, 0, 0, 0.1);
-  border-color: rgba(0, 0, 0, 0.16);
 }
 
 /* Shared interaction motion keeps buttons consistent across features. */
 :where(button:not(:disabled)) {
   transition:
-    background 160ms ease,
-    color 160ms ease,
-    border-color 160ms ease,
-    opacity 160ms ease,
-    transform 160ms cubic-bezier(0.22, 0.9, 0.3, 1),
-    box-shadow 160ms ease,
-    filter 160ms ease !important;
+    background 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease,
+    opacity 150ms ease,
+    transform 120ms ease,
+    box-shadow 150ms ease,
+    filter 150ms ease !important;
 }
 
 :where(button:not(:disabled):hover) {
@@ -6397,19 +6358,20 @@ body.marker-pulling .audio-waveform-bar {
 }
 
 :where(button:not(:disabled):active) {
-  transform: scale(0.97);
+  transform: scale(0.985);
 }
 
 :where(button:not(:disabled):focus-visible) {
-  box-shadow: 0 0 0 1px var(--text-muted);
+  outline: 1.5px solid var(--text-primary);
+  outline-offset: -1.5px;
 }
 
 :where(button:not(:disabled) svg) {
-  transition: transform 160ms ease;
+  transition: transform 150ms ease;
 }
 
 :where(button:not(:disabled):hover svg) {
-  transform: scale(1.04);
+  transform: scale(1.1);
 }
 
 /* ── Queue / playback ─────────────────────────────── */
@@ -6667,8 +6629,7 @@ body.marker-pulling .audio-waveform-bar {
 }
 
 .queue-row-remove:hover {
-  background: var(--red-bg-default, rgba(248, 113, 113, 0.15));
-  border-color: var(--red-border, rgba(248, 113, 113, 0.4));
+  background: var(--red-bg, rgba(248, 113, 113, 0.15));
   color: var(--red-soft, #fca5a5);
 }
 
@@ -6684,9 +6645,9 @@ body.marker-pulling .audio-waveform-bar {
   flex: 1;
   min-width: 0;
   padding: 4px 5px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 5px;
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
   font-family: var(--font-family);
   font-size: 9px;
@@ -6711,25 +6672,22 @@ body.marker-pulling .audio-waveform-bar {
 
 .queue-utility-btn:hover {
   color: var(--text-primary);
-  border-color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.09);
 }
 
 .queue-utility-btn.folder:hover {
   color: var(--yellow-soft);
-  border-color: var(--yellow-border);
-  background: var(--yellow-bg-default);
+  background: var(--yellow-bg);
 }
 
 .queue-utility-btn.danger:hover {
   color: var(--red-soft);
-  border-color: var(--red-border);
-  background: var(--red-bg-default);
+  background: var(--red-bg);
 }
 
 .queue-utility-btn.confirm {
   color: var(--red-soft);
-  border-color: var(--red-border);
-  background: var(--red-bg-default);
+  background: var(--red-bg);
 }
 
 .queue-interval-row {
@@ -6797,10 +6755,10 @@ body.marker-pulling .audio-waveform-bar {
   width: 30px;
   min-width: 30px;
   align-self: stretch;
-  border: 0.5px solid var(--green-border);
+  border: 0.5px solid transparent;
   border-radius: 6px;
-  background: var(--green-bg-default);
-  color: var(--green-soft);
+  background: var(--green-bg);
+  color: var(--green);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6812,7 +6770,7 @@ body.marker-pulling .audio-waveform-bar {
 }
 
 .queue-save-btn:hover {
-  background: var(--green-bg-active);
+  background: var(--green-bg-hover);
 }
 
 .queue-save-btn:disabled {
@@ -6833,7 +6791,7 @@ body.marker-pulling .audio-waveform-bar {
 .queue-action-btn {
   min-width: 0;
   border-radius: 6px;
-  border: 0.5px solid;
+  border: 0.5px solid transparent;
   font-family: var(--font-family);
   font-size: 11px;
   padding: 6px 4px;
@@ -6850,33 +6808,30 @@ body.marker-pulling .audio-waveform-bar {
 }
 
 .queue-action-btn.play {
-  background: var(--green-bg-default);
-  border-color: var(--green-border);
-  color: var(--green-soft);
+  background: var(--green-bg);
+  color: var(--green);
 }
 
 .queue-action-btn.play:hover {
-  background: var(--green-bg-active);
+  background: var(--green-bg-hover);
 }
 
 .queue-action-btn.pause {
-  background: var(--yellow-bg-default);
-  border-color: var(--yellow-border);
+  background: var(--yellow-bg);
   color: var(--yellow-soft);
 }
 
 .queue-action-btn.pause:hover {
-  background: var(--yellow-bg-active);
+  background: var(--yellow-bg-hover);
 }
 
 .queue-action-btn.stop {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  background: var(--red-bg);
+  color: var(--red);
 }
 
 .queue-action-btn.stop:hover {
-  background: var(--red-bg-active);
+  background: var(--red-bg-hover);
 }
 
 .queue-action-btn:disabled {
@@ -7052,9 +7007,9 @@ body.marker-pulling .audio-waveform-bar {
 
 .sleep-preset-btn {
   padding: 4px 0;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 5px;
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
   font-family: var(--font-family);
   font-size: 10px;
@@ -7062,8 +7017,7 @@ body.marker-pulling .audio-waveform-bar {
 }
 
 .sleep-preset-btn.active {
-  border-color: var(--blue-light-border);
-  background: var(--blue-bg-hover);
+  background: var(--blue-bg);
   color: var(--blue-light);
 }
 
@@ -7095,9 +7049,9 @@ body.marker-pulling .audio-waveform-bar {
   gap: 8px;
   width: 100%;
   padding: 5px 6px;
-  border: 0.5px solid var(--bg-border);
+  border: 0.5px solid transparent;
   border-radius: 6px;
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.055);
   color: var(--text-muted);
   font-family: var(--font-family);
   font-size: 10px;
@@ -7107,7 +7061,7 @@ body.marker-pulling .audio-waveform-bar {
 
 .sleep-timer-option.on {
   color: var(--text-primary);
-  border-color: var(--blue-light-border);
+  background: var(--blue-bg);
 }
 
 .sleep-timer-switch {
@@ -7149,7 +7103,7 @@ body.marker-pulling .audio-waveform-bar {
 .sleep-timer-stop {
   flex: 1;
   padding: 6px 5px;
-  border: 0.5px solid;
+  border: 0.5px solid transparent;
   border-radius: 6px;
   font-family: var(--font-family);
   font-size: 11px;
@@ -7157,23 +7111,21 @@ body.marker-pulling .audio-waveform-bar {
 }
 
 .sleep-timer-start {
-  background: var(--green-bg-default);
-  border-color: var(--green-border);
-  color: var(--green-soft);
+  background: var(--green-bg);
+  color: var(--green);
 }
 
 .sleep-timer-start:hover {
-  background: var(--green-bg-active);
+  background: var(--green-bg-hover);
 }
 
 .sleep-timer-stop {
-  background: var(--red-bg-default);
-  border-color: var(--red-border);
-  color: var(--red-soft);
+  background: var(--red-bg);
+  color: var(--red);
 }
 
 .sleep-timer-stop:hover {
-  background: var(--red-bg-active);
+  background: var(--red-bg-hover);
 }
 
 .sleep-timer-indicator {
