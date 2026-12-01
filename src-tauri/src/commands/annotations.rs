@@ -281,7 +281,9 @@ fn color_obj(hex: &str) -> Result<Vec<Object>, String> {
 /// Map frontend font name to a standard PDF base font
 fn map_font(family: &str) -> &str {
     match family {
-        "Arial" | "Segoe UI" | "Verdana" | "Geist" | "Satoshi" => "Helvetica",
+        "Arial" | "Segoe UI" | "Verdana" | "Bricolage Grotesque" | "Onest" => {
+            "Helvetica"
+        }
         "Times New Roman" | "Georgia" => "Times-Roman",
         "Courier New" => "Courier",
         _ => "Helvetica",

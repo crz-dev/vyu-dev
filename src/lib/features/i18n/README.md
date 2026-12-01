@@ -36,7 +36,8 @@ prefix and the JSON key is appended to it.
 - Keep placeholders byte-identical across locales: `{count}`, `{name}`.
 - Keep JSON keys sorted.
 - Do not put the namespace prefix inside the JSON file.
-- Brand names (Vyu, Geist, Satoshi, FFmpeg) are not translated.
+- Brand names (Vyu, Bricolage Grotesque, Onest, IBM Plex Mono, FFmpeg) are not
+  translated.
 - Language names in the picker stay in their own language.
 
 ## Rules

@@ -1351,6 +1351,8 @@
   .chapter-preview-item-time {
     flex-shrink: 0;
     color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
   }
 
@@ -1377,6 +1379,8 @@
   }
 
   .timeline-preview-time {
+    font-family: var(--font-mono);
+    font-weight: 400;
     font-variant-numeric: tabular-nums;
   }
 

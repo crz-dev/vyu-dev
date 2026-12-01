@@ -5,7 +5,6 @@
   import LanguageSelect from "$lib/features/i18n/LanguageSelect.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import { theme as themeStore } from "$lib/features/theme/theme.svelte";
-  import { font as fontStore } from "$lib/features/theme/font.svelte";
 
   let { flash = false }: { flash?: boolean } = $props();
 
@@ -111,32 +110,6 @@
             ><span class="toggle-thumb"></span></span
           >
         </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.appearance.font.label")}
-      hint={t("settings.appearance.font.hint")}
-    >
-      {#snippet control()}
-        <div class="pill-group pill-group-3">
-          <button
-            class="pill-btn"
-            class:active={fontStore.family === "geist"}
-            onclick={() => fontStore.setFont("geist")}>Geist</button
-          >
-          <button
-            class="pill-btn"
-            class:active={fontStore.family === "satoshi"}
-            onclick={() => fontStore.setFont("satoshi")}>Satoshi</button
-          >
-          <button
-            class="pill-btn"
-            class:active={fontStore.family === "system"}
-            onclick={() => fontStore.setFont("system")}
-            >{t("settings.appearance.theme.system")}</button
-          >
-        </div>
       {/snippet}
     </SettingsRow>
 

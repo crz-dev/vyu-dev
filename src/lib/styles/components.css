@@ -538,7 +538,8 @@ body.marker-pulling .progress-bar {
 .time-display {
   font-size: 13px;
   color: var(--text-secondary);
-  font-family: var(--font-family);
+  font-family: var(--font-mono);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   background: none;
   border: none;
@@ -1031,7 +1032,8 @@ body.marker-pulling .fs-progress {
 .fs-time {
   font-size: 16px;
   color: var(--text-secondary);
-  font-family: var(--font-family);
+  font-family: var(--font-mono);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   background: none;
   border: none;
@@ -1277,6 +1279,8 @@ body.marker-pulling .fs-progress {
   justify-self: start;
   color: var(--text-secondary);
   font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 400;
 }
 .cut-range-times svg {
   color: var(--text-hint);
@@ -2149,7 +2153,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-muted);
-  font-family: var(--font-family);
+  font-family: var(--font-display);
 }
 
 .app-dropdown-separator {
@@ -2567,7 +2571,8 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 .ts-drop-header span {
   margin: 0;
   font-size: 12px;
-  font-weight: 400;
+  font-family: var(--font-display);
+  font-weight: 600;
   color: var(--text-muted);
   font-family: var(--font-family);
   text-rendering: geometricPrecision;
@@ -2667,7 +2672,8 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 .loop-drop-header span {
   margin: 0;
   font-size: 12px;
-  font-weight: 400;
+  font-family: var(--font-display);
+  font-weight: 600;
   color: var(--text-muted);
   font-family: var(--font-family);
   text-rendering: geometricPrecision;
@@ -4916,6 +4922,7 @@ body.marker-pulling .audio-waveform-bar {
   text-align: left;
   font-size: 13px;
   font-family: var(--font-family);
+  font-weight: 500;
   color: var(--text-primary);
   overflow: hidden;
   white-space: nowrap;
@@ -4929,7 +4936,7 @@ body.marker-pulling .audio-waveform-bar {
   height: auto;
   padding: 0;
   font-size: 12px;
-  font-family: var(--font-family);
+  font-family: var(--font-mono);
   text-align: right;
   white-space: nowrap;
 }
@@ -5157,7 +5164,8 @@ body.marker-pulling .audio-waveform-bar {
 }
 .audio-info-row .audio-info-time {
   font-size: 12px;
-  font-family: var(--font-family);
+  font-family: var(--font-mono);
+  font-weight: 400;
   color: var(--text-secondary);
   white-space: nowrap;
   min-width: 0;
@@ -5181,6 +5189,7 @@ body.marker-pulling .audio-waveform-bar {
   align-items: center;
   font-size: 13px;
   font-family: var(--font-family);
+  font-weight: 500;
   color: var(--text-primary);
   overflow: hidden;
   white-space: nowrap;
@@ -6951,8 +6960,9 @@ body.marker-pulling .audio-waveform-bar {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-family: var(--font-family);
+  font-family: var(--font-display);
   font-size: 10px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-muted);

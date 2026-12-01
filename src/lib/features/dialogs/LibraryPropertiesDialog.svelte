@@ -388,7 +388,8 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-hint);
-    font-family: var(--font-family);
+    font-family: var(--font-display);
+    font-weight: 600;
   }
 
   .library-details-grid {
@@ -464,6 +465,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-family: var(--font-mono);
+    font-weight: 400;
     font-size: 10.5px;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;

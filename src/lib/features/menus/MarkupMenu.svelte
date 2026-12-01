@@ -113,7 +113,7 @@
     "Georgia",
     "Courier New",
   ];
-  const TEXT_APP_FONTS = ["Geist", "Satoshi"];
+  const TEXT_APP_FONTS = ["Bricolage Grotesque", "Onest"];
 
   let activeDrawTool: "color" | "thickness" | "opacity" | null = $state(null);
   let thicknessTrackEl: HTMLDivElement | null = $state(null);

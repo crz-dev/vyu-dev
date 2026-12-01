@@ -343,6 +343,8 @@ main.pip.pip-moving .pip-audio-stage {
 
 .pip-file-name {
   min-width: 0;
+  font-family: var(--font-family);
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -351,6 +353,8 @@ main.pip.pip-moving .pip-audio-stage {
 .pip-file-position {
   flex-shrink: 0;
   color: rgba(255, 255, 255, 0.46);
+  font-family: var(--font-mono);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
