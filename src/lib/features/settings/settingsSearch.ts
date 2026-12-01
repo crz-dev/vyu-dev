@@ -41,16 +41,6 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "black",
   ],
   "oled true black": ["oled", "black", "dark", "contrast", "screen"],
-  font: [
-    "typeface",
-    "typography",
-    "text",
-    "letter",
-    "type",
-    "family",
-    "geist",
-    "satoshi",
-  ],
   "interface scale": [
     "zoom",
     "ui",

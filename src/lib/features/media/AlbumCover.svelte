@@ -174,7 +174,7 @@
   .album-cover-xlarge-filename {
     font-size: 14px;
     font-family: var(--font-family);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--text-primary);
     text-align: center;
     overflow: hidden;
@@ -183,7 +183,8 @@
   }
   .album-cover-xlarge-duration {
     font-size: 12px;
-    font-family: var(--font-family);
+    font-family: var(--font-mono);
+    font-weight: 400;
     color: var(--text-secondary);
   }
 </style>

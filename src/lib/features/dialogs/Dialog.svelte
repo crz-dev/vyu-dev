@@ -2439,7 +2439,9 @@
               >
               {t("dialogs.dialog.properties.dimensions")}
             </span>
-            <span class="props-v">{fileDimensions || unknownValue()}</span>
+            <span class="props-v props-v-tech"
+              >{fileDimensions || unknownValue()}</span
+            >
           </div>
         {/if}
         <div
@@ -2590,7 +2592,7 @@
               >
               {t("dialogs.dialog.properties.codec")}
             </span>
-            <span class="props-v">
+            <span class="props-v props-v-tech">
               {mediaPropsLoading
                 ? t("dialogs.dialog.properties.loading")
                 : codecValue()}

@@ -12,6 +12,11 @@ html,
 body {
   overflow: hidden;
   margin: 0;
+  font-family: var(--font-family);
+}
+button {
+  font-family: var(--font-family);
+  font-weight: 550;
 }
 :focus-visible {
   outline: none !important;

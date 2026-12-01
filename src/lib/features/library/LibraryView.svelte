@@ -5691,6 +5691,7 @@
     border: none;
     color: var(--text-muted, #888);
     font-family: var(--font-family);
+    font-weight: 500;
     font-size: 13px;
     padding: 6px 16px;
     border-radius: 8px;
@@ -6225,7 +6226,8 @@
      inset centres the 16px leading icon in a 28px slot at the bar's 8px edge,
      lining it up with the Sort by and topbar app menu buttons. */
   .library-collection-header {
-    font-family: var(--font-family);
+    font-family: var(--font-display);
+    font-weight: 650;
     font-size: 15px;
     padding: 8px 24px 8px 14px;
     display: flex;
@@ -6245,7 +6247,8 @@
     background: none;
     border: none;
     padding: 2px 0;
-    font-family: var(--font-family);
+    font-family: var(--font-display);
+    font-weight: 650;
     font-size: 15px;
     color: var(--text-muted, #888);
     cursor: pointer;
@@ -6263,7 +6266,7 @@
 
   .library-breadcrumb-segment.active {
     color: var(--text-primary, #ccc);
-    font-weight: 500;
+    font-weight: 650;
     cursor: default;
   }
 
@@ -6703,6 +6706,7 @@
 
   .library-subfolder-name {
     font-family: var(--font-family);
+    font-weight: 500;
     font-size: 11px;
     color: var(--text-primary, #fff);
     text-align: center;
@@ -6907,7 +6911,7 @@
     text-transform: uppercase;
     letter-spacing: 0.5px;
     border-bottom: 1px solid var(--bg-border, #2a2a2a);
-    font-family: var(--font-family);
+    font-family: var(--font-display);
     position: sticky;
     top: 0;
     z-index: 1;
@@ -7075,6 +7079,7 @@
   .list-col-name {
     flex: 1;
     min-width: 0;
+    font-weight: 500;
   }
 
   .list-col-size {
@@ -7082,6 +7087,8 @@
     flex-shrink: 0;
     text-align: right;
     color: var(--text-muted, #888);
+    font-family: var(--font-mono);
+    font-weight: 400;
     font-size: var(--list-type-font);
     font-variant-numeric: tabular-nums;
   }
@@ -7091,6 +7098,8 @@
     flex-shrink: 0;
     text-align: right;
     color: var(--text-muted, #888);
+    font-family: var(--font-mono);
+    font-weight: 400;
     font-size: var(--list-type-font);
   }
 
@@ -7099,6 +7108,8 @@
     flex-shrink: 0;
     text-align: right;
     color: var(--text-muted, #888);
+    font-family: var(--font-mono);
+    font-weight: 400;
     font-size: var(--list-type-font);
   }
 
@@ -7255,7 +7266,7 @@
   }
 
   .library-dialog-title {
-    font-family: var(--font-family);
+    font-family: var(--font-display);
     font-size: 14px;
     font-weight: 600;
     color: var(--text-primary, #fff);
@@ -7366,6 +7377,7 @@
 
   .library-dialog-thumb-name {
     color: var(--text-secondary, #ccc);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
