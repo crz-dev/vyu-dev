@@ -104,6 +104,7 @@
   "dialog.properties.size": "Boyut",
   "dialog.properties.title": "Özellikler",
   "dialog.properties.type": "Tür",
+  "dialog.properties.typeComic": "Çizgi roman arşivi",
   "dialog.properties.typeDocument": "Belge (PDF)",
   "dialog.properties.typeFolder": "Klasör",
   "dialog.properties.typeImage": "Görsel",

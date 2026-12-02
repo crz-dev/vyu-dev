@@ -1007,6 +1007,9 @@
   pdfCurrentPage={pdf.state.currentPage}
   pdfPageCount={pdf.state.pageCount}
   pdfGoToPage={pdf.goToPage}
+  comicCurrentPage={comic.state.currentPage}
+  comicPageCount={comic.state.pageCount}
+  comicGoToPage={comic.goToPage}
   {fileName}
   {handleViewerScroll}
   drawActive={markup.drawActive}

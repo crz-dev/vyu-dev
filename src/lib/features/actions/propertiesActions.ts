@@ -15,6 +15,8 @@ export interface PropertiesFileSnapshot {
   filePath: string;
   isVideo: boolean;
   isPdf: boolean;
+  isComic: boolean;
+  pageCount: number;
   fileDimensions: string;
   fileSize: string;
   fileCreated: string;
@@ -59,6 +61,7 @@ export function createPropertiesActions(deps: PropertiesActionsDeps) {
         f.filePath,
         f.isVideo,
         f.isPdf,
+        f.isComic,
         getFileExt(f.filePath),
         f.fileDimensions,
         f.fileSize,
@@ -67,6 +70,7 @@ export function createPropertiesActions(deps: PropertiesActionsDeps) {
         f.durationDisplay,
         deps.getParentFolder(f.filePath),
         f.mediaProps,
+        f.pageCount,
         library.privacyMode,
       );
       showToast({

@@ -104,6 +104,7 @@
   "dialog.properties.size": "Größe",
   "dialog.properties.title": "Eigenschaften",
   "dialog.properties.type": "Typ",
+  "dialog.properties.typeComic": "Comic-Archiv",
   "dialog.properties.typeDocument": "Dokument (PDF)",
   "dialog.properties.typeFolder": "Ordner",
   "dialog.properties.typeImage": "Bild",

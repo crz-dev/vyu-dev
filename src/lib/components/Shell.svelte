@@ -74,6 +74,10 @@
     pdfSetScale,
     pdfCurrentPage,
     pdfGoToPage,
+    comicCurrentPage,
+    comicPageCount,
+    comicPageSize,
+    comicGoToPage,
     fileDimensions,
     fileSize,
     fileInfoLoading,
@@ -295,6 +299,10 @@
     pdfSetScale: (scale: number) => void;
     pdfCurrentPage: number;
     pdfGoToPage: (page: number) => void;
+    comicCurrentPage: number;
+    comicPageCount: number;
+    comicPageSize: string;
+    comicGoToPage: (page: number) => void;
     fileDimensions: string;
     fileSize: string;
     fileInfoLoading: boolean;
@@ -956,6 +964,11 @@
     {pdfPageCount}
     {pdfPageSize}
     {pdfGoToPage}
+    {isComic}
+    {comicCurrentPage}
+    {comicPageCount}
+    {comicPageSize}
+    {comicGoToPage}
     {durationDisplay}
     {audioBitrateDisplay}
     {clipCount}
@@ -1035,6 +1048,8 @@
     {pdfVersion}
     {pdfPageSize}
     {pdfDocumentInfo}
+    {comicPageCount}
+    {comicPageSize}
     {onPdfSaveAs}
     {timestamps}
     {clipBoundaries}

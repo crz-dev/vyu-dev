@@ -147,6 +147,11 @@
     pdfPageCount = 0,
     pdfPageSize = "",
     pdfGoToPage = () => {},
+    isComic = false,
+    comicCurrentPage = 1,
+    comicPageCount = 0,
+    comicPageSize = "",
+    comicGoToPage = () => {},
     adjustZoom,
     durationDisplay,
     audioBitrateDisplay,
@@ -228,6 +233,11 @@
     pdfPageCount?: number;
     pdfPageSize?: string;
     pdfGoToPage?: (page: number) => void;
+    isComic?: boolean;
+    comicCurrentPage?: number;
+    comicPageCount?: number;
+    comicPageSize?: string;
+    comicGoToPage?: (page: number) => void;
     adjustZoom: (delta: number) => void;
     durationDisplay: string;
     audioBitrateDisplay: string;
@@ -348,6 +358,13 @@
         : 0),
   );
 
+  const paged = $derived(isPdf || isComic);
+  const pagedCurrentPage = $derived(
+    isComic ? comicCurrentPage : pdfCurrentPage,
+  );
+  const pagedPageCount = $derived(isComic ? comicPageCount : pdfPageCount);
+  const pagedPageSize = $derived(isComic ? comicPageSize : pdfPageSize);
+
   let zoomMenuVisible = $state(false);
   let zoomTooltipVisible = $state(true);
   let zoomRepeatDelay: ReturnType<typeof setTimeout> | null = null;
@@ -435,7 +452,7 @@
   }
 
   function beginInfoPageEdit() {
-    infoPageValue = String(pdfCurrentPage);
+    infoPageValue = String(pagedCurrentPage);
     infoPageEditing = true;
     void tick().then(() => {
       infoPageInputEl?.focus();
@@ -447,7 +464,9 @@
     if (!infoPageEditing) return;
     infoPageEditing = false;
     const parsed = Number.parseInt(infoPageValue, 10);
-    if (Number.isFinite(parsed)) pdfGoToPage(parsed);
+    if (!Number.isFinite(parsed)) return;
+    if (isComic) comicGoToPage(parsed);
+    else pdfGoToPage(parsed);
   }
 
   function handleInfoPageKeydown(e: KeyboardEvent) {
@@ -497,7 +516,7 @@
   $effect(() => {
     if (!fileSrc) zoomMenuVisible = false;
     if (!fileSrc || !isAudio) volumeMenuVisible = false;
-    if (!fileSrc || !isPdf) infoPageEditing = false;
+    if (!fileSrc || !paged) infoPageEditing = false;
     return () => {
       stopZoomRepeat();
       stopVolumeRepeat();
@@ -684,7 +703,7 @@
       {/if}
     {:else if !accessibility.hideMediaDetails}
       {#if fileSrc}
-        {#if isPdf && pdfPageCount > 0}
+        {#if paged && pagedPageCount > 0}
           <div class="file-info file-info-pdf">
             {#if infoPageEditing}
               <input
@@ -700,33 +719,33 @@
                 onkeydown={handleInfoPageKeydown}
                 onblur={commitInfoPageEdit}
               />
-              <span class="pdf-info-total">/ {pdfPageCount}</span>
+              <span class="pdf-info-total">/ {pagedPageCount}</span>
             {:else}
               <button
                 class="pdf-info-segment pdf-info-page tooltip-above"
                 data-tooltip={t("shell.viewer.pdf.goToPage")}
                 aria-label={t("shell.viewer.pdf.pageOf", {
-                  current: pdfCurrentPage,
-                  total: pdfPageCount,
+                  current: pagedCurrentPage,
+                  total: pagedPageCount,
                 })}
                 onclick={beginInfoPageEdit}
               >
                 {t("shell.viewer.pdf.pageOf", {
-                  current: pdfCurrentPage,
-                  total: pdfPageCount,
+                  current: pagedCurrentPage,
+                  total: pagedPageCount,
                 })}
               </button>
             {/if}
             <span class="pdf-info-divider"></span>
             <button
               class="pdf-info-segment pdf-info-size tooltip-above"
-              data-tooltip={pdfPageSize
+              data-tooltip={pagedPageSize
                 ? `${t("dialogs.dialog.properties.pageSize")} · ${t("media.bar.fileSize")}`
                 : t("media.bar.fileSize")}
               aria-label={t("media.bar.fileSize")}
               onclick={onOpenProperties}
             >
-              {#if pdfPageSize}{pdfPageSize} ·
+              {#if pagedPageSize}{pagedPageSize} ·
               {/if}{fileSize || "—"}
             </button>
           </div>
@@ -735,7 +754,7 @@
             class="file-info file-info-button tooltip-above"
             data-tooltip={isAudio
               ? t("media.bar.audioDetails")
-              : isPdf
+              : paged
                 ? t("dialogs.dialog.properties.title")
                 : t("media.bar.mediaDetails")}
             onclick={onOpenProperties}

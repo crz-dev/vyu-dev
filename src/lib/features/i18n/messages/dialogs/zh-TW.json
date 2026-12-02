@@ -103,6 +103,7 @@
   "dialog.properties.size": "大小",
   "dialog.properties.title": "屬性",
   "dialog.properties.type": "類型",
+  "dialog.properties.typeComic": "漫畫壓縮檔",
   "dialog.properties.typeDocument": "文件（PDF）",
   "dialog.properties.typeFolder": "資料夾",
   "dialog.properties.typeImage": "圖片",
