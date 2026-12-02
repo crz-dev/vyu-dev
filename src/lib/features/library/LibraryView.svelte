@@ -3,6 +3,7 @@
     IMAGE_EXTS,
     VIDEO_EXTS,
     AUDIO_EXTS,
+    COMIC_EXTS,
     DOCUMENT_EXTS,
     ALL_EXTS_SET,
   } from "$lib/shared/constants";
@@ -270,12 +271,13 @@
   const IMAGE_SET = new Set(IMAGE_EXTS);
   const VIDEO_SET = new Set(VIDEO_EXTS);
   const AUDIO_SET = new Set(AUDIO_EXTS);
+  const DOCUMENT_SET = new Set([...DOCUMENT_EXTS, ...COMIC_EXTS]);
   function isVisibleFile(path: string): boolean {
     const ext = getFileExt(path);
     if (IMAGE_SET.has(ext)) return library.fileFilters.images;
     if (VIDEO_SET.has(ext)) return library.fileFilters.videos;
     if (AUDIO_SET.has(ext)) return library.fileFilters.audio;
-    if (DOCUMENT_EXTS.includes(ext)) return library.fileFilters.documents;
+    if (DOCUMENT_SET.has(ext)) return library.fileFilters.documents;
     return true;
   }
 
@@ -870,7 +872,7 @@
     if (VIDEO_SET.has(ext)) return "video";
     if (ext === "gif") return "gif";
     if (AUDIO_SET.has(ext)) return "audio";
-    if (DOCUMENT_EXTS.includes(ext)) return "pdf";
+    if (DOCUMENT_SET.has(ext)) return "pdf";
     return null;
   }
 
@@ -3122,7 +3124,7 @@
                             draggable="false"
                             decoding="async"
                           />
-                        {:else if DOCUMENT_EXTS.includes(getFileExt(path))}
+                        {:else if DOCUMENT_SET.has(getFileExt(path))}
                           <div class="library-placeholder pdf-placeholder">
                             <svg
                               width="20"
@@ -3644,7 +3646,7 @@
                             decoding="async"
                             onload={(e) => onImageLoad(path, e)}
                           />
-                        {:else if DOCUMENT_EXTS.includes(getFileExt(path))}
+                        {:else if DOCUMENT_SET.has(getFileExt(path))}
                           <div class="river-placeholder pdf-placeholder">
                             <svg
                               width="20"
@@ -3910,7 +3912,7 @@
                           decoding="async"
                           onload={(e) => onImageLoad(path, e)}
                         />
-                      {:else if DOCUMENT_EXTS.includes(getFileExt(path))}
+                      {:else if DOCUMENT_SET.has(getFileExt(path))}
                         <div class="filmstrip-placeholder pdf-placeholder">
                           <svg
                             width="20"
@@ -4355,7 +4357,7 @@
                               draggable="false"
                               decoding="async"
                             />
-                          {:else if DOCUMENT_EXTS.includes(getFileExt(path))}
+                          {:else if DOCUMENT_SET.has(getFileExt(path))}
                             <div class="list-placeholder pdf-placeholder">
                               <svg
                                 width="16"

@@ -3,6 +3,7 @@ import {
   VIDEO_EXTS,
   AUDIO_EXTS,
   DOCUMENT_EXTS,
+  COMIC_EXTS,
   BROWSER_UNSUPPORTED_IMAGE_EXTS,
   REMUX_VIDEO_EXTS,
 } from "$lib/shared/constants";
@@ -17,6 +18,14 @@ export function isAudio(path: string): boolean {
 
 export function isPdf(path: string): boolean {
   return DOCUMENT_EXTS.includes(getFileExt(path));
+}
+
+export function isComic(path: string): boolean {
+  return COMIC_EXTS.includes(getFileExt(path));
+}
+
+export function isPagedDocument(path: string): boolean {
+  return isPdf(path) || isComic(path);
 }
 
 export function isTimedMedia(path: string): boolean {

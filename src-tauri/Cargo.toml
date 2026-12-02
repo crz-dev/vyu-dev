@@ -23,7 +23,9 @@ tauri-plugin-dialog = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-single-instance = "2"
 ureq = { version = "2.12", default-features = false, features = ["tls"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "tiff", "avif"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "tiff", "avif", "gif", "ico"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+rar-reader = "=0.1.0"
 libbitsub-core = "=1.13.2"
 base64 = "0.22"
 tokio = { version = "1", features = ["sync"] }

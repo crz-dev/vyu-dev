@@ -345,7 +345,8 @@ main {
   height: 100%;
   object-fit: contain;
 }
-.viewer:has(.pdf-viewer) {
+.viewer:has(.pdf-viewer),
+.viewer:has(.comic-viewer) {
   padding: 0;
 }
 

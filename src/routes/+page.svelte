@@ -95,6 +95,7 @@
   import { setupInit } from "$lib/services/init";
   import { createPdf } from "$lib/features/viewer/pdf.svelte";
   import { createPdfActions } from "$lib/features/viewer/pdfActions";
+  import { createComic } from "$lib/features/viewer/comic.svelte";
   import { corruption } from "$lib/features/media/corruption.svelte";
   import { sort } from "$lib/features/navigation/sort.svelte";
   import {
@@ -173,6 +174,7 @@
   let isVideo = $state(false);
   let isAudio = $state(false);
   let isPdf = $state(false);
+  let isComic = $state(false);
   let isRemote = $state(false);
   let cdColor = $state("var(--green)");
   let cdColorIndex = $state(0);
@@ -263,6 +265,7 @@
 
   const style = createViewerStyle();
   const pdf = createPdf();
+  const comic = createComic();
   const isGifVideo = $derived(isVideo && getFileExt(filePath) === "gif");
   const trackSelection = createTrackSelection(() => videoEl);
   let previousTrackPath = "";
@@ -947,6 +950,7 @@
     setIsVideo: (v) => (isVideo = v),
     setIsAudio: (v) => (isAudio = v),
     setIsPdf: (v) => (isPdf = v),
+    setIsComic: (v) => (isComic = v),
     setIsRemote: (v) => (isRemote = v),
     setFileList: (v) => (fileList = v),
     setCurrentIndex: (v) => (currentIndex = v),
@@ -1221,6 +1225,27 @@
     prevPdfLoading = pdf.state.loading;
   });
 
+  $effect(() => {
+    try {
+      const src = fileSrc;
+      if (filePath && isComic) {
+        if (!src) return;
+        void comic.loadFile(filePath);
+      } else {
+        comic.cleanup();
+      }
+    } catch (e) {
+      console.error("Comic effect failed:", e);
+    }
+  });
+  let prevComicLoading = false;
+  $effect(() => {
+    if (isComic && prevComicLoading && !comic.state.loading) {
+      media.finishLoading(setMediaState);
+    }
+    prevComicLoading = comic.state.loading;
+  });
+
   function clearPdfResume(path = filePath) {
     if (!path) return;
     void dbDeleteResumePoint(path);
@@ -1351,7 +1376,11 @@
   }
 
   function keybindContext(): "pdf" | "library" | "viewer" {
-    return isPdf ? "pdf" : menuStore.libraryOpen ? "library" : "viewer";
+    return isPdf || isComic
+      ? "pdf"
+      : menuStore.libraryOpen
+        ? "library"
+        : "viewer";
   }
 
   const configuredKeybind = createKeybindHandler({
@@ -2522,6 +2551,8 @@
       {isVideo}
       {isAudio}
       {isPdf}
+      {isComic}
+      {comic}
       {fileName}
       {filePath}
       {isRemote}

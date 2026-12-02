@@ -59,10 +59,12 @@
         "ext": [
           "jpg",
           "jpeg",
+          "jfif",
           "png",
           "gif",
           "webp",
           "bmp",
+          "ico",
           "svg",
           "avif",
           "tiff",
@@ -123,6 +125,7 @@
           "aac",
           "wma",
           "m4a",
+          "m4b",
           "opus",
           "aiff",
           "alac"
@@ -135,6 +138,12 @@
         "ext": ["pdf"],
         "name": "Document",
         "description": "PDF documents",
+        "role": "Viewer"
+      },
+      {
+        "ext": ["cbz", "cbr"],
+        "name": "Comic",
+        "description": "Comic archives",
         "role": "Viewer"
       }
     ]

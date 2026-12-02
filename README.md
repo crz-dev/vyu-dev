@@ -20,11 +20,12 @@ It covers the everyday playback workflow of VLC and mpv: broad format support, a
 
 | Type      | Formats                                                                                            |
 | --------- | -------------------------------------------------------------------------------------------------- |
-| Images    | JPG/JPEG, PNG, GIF, WebP, BMP, SVG, AVIF, TIFF/TIF, PSD, JXL, HEIC/HEIF                            |
+| Images    | JPG/JPEG/JFIF, PNG, GIF, WebP, BMP, ICO, SVG, AVIF, TIFF/TIF, PSD, JXL, HEIC/HEIF                  |
 | RAW       | DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, 3FR, FFF, IIQ, KDC, MEF, MOS, X3F, GPR |
 | Video     | MP4, WebM, MKV, AVI, MOV, WMV, MPEG/MPG, M4V, TS, M2TS                                             |
-| Audio     | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, Opus, AIFF, ALAC                                               |
+| Audio     | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, M4B, Opus, AIFF, ALAC                                          |
 | Documents | PDF                                                                                                |
+| Comics    | CBZ, CBR                                                                                           |
 | Subtitles | Embedded text tracks, external SRT/WebVTT                                                          |
 | Streams   | HTTP(S) media links, HLS                                                                           |
 
@@ -38,7 +39,7 @@ Bitmap subtitle tracks are not supported. Remote streams play in-stream; recents
 - **Library and playback:** grid, river, list, and filmstrip views; recents, collections, favorites, search, queue, background audio, picture-in-picture, keyboard controls, and session persistence.
 - **Sharing:** clipboard, Explorer, open-in apps, print, Bluetooth, wallpaper, lock screen, and desktop shortcuts.
 - **Appearance:** themes, accessibility, privacy mode, and profiles.
-- **Documents and extras:** PDF rendering and markup, integrity repair with FFmpeg, and optional Song ID.
+- **Documents and extras:** PDF rendering and markup, CBZ/CBR comic reading, integrity repair with FFmpeg, and optional Song ID.
 
 ## For developers
 

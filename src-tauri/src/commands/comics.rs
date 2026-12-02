@@ -1,0 +1,503 @@
+// Comic archives (CBZ/CBR) are read-only page containers. Pages are listed in
+// natural filename order and extracted lazily into the display cache so the
+// frontend can render them with the same asset protocol as other media.
+
+use std::cmp::Ordering;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::PathBuf;
+use std::time::UNIX_EPOCH;
+
+use crate::commands::display::{display_cache_dir, record_display_cache_write};
+use crate::constants::{COMIC_EXTS_RUST, COMIC_PAGE_EXTS_RUST};
+use crate::util::{canonicalize_path, hash_path_xxh3};
+
+const MAX_COMIC_ENTRIES: usize = 5000;
+const MAX_COMIC_PAGES: usize = 2000;
+const MAX_PAGE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_TOTAL_PAGE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_DISPLAY_DIMENSION: u32 = 4096;
+const JPEG_QUALITY: u8 = 88;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ArchiveKind {
+    Zip,
+    Rar,
+}
+
+#[derive(Clone, Debug)]
+struct ComicEntry {
+    archive_index: usize,
+    name: String,
+    size: u64,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComicPageInfo {
+    pub index: u32,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComicInfo {
+    pub pages: Vec<ComicPageInfo>,
+    pub page_count: u32,
+}
+
+fn comic_kind(path: &str) -> Option<ArchiveKind> {
+    let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
+    if !COMIC_EXTS_RUST.contains(&ext.as_str()) {
+        return None;
+    }
+    Some(if ext == "cbz" {
+        ArchiveKind::Zip
+    } else {
+        ArchiveKind::Rar
+    })
+}
+
+fn is_junk_component(component: &str) -> bool {
+    let lower = component.to_lowercase();
+    component.starts_with('.')
+        || lower == "__macosx"
+        || lower == "thumbs.db"
+        || lower == "desktop.ini"
+}
+
+fn is_page_name(name: &str) -> bool {
+    let normalized = name.replace('\\', "/");
+    let components: Vec<&str> = normalized
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    if components.is_empty() {
+        return false;
+    }
+    if components.iter().any(|part| is_junk_component(part)) {
+        return false;
+    }
+    let file_name = components.last().copied().unwrap_or("");
+    let ext = file_name.rsplit('.').next().unwrap_or("").to_lowercase();
+    file_name.contains('.') && COMIC_PAGE_EXTS_RUST.contains(&ext.as_str())
+}
+
+/// Natural, case-insensitive ordering: `page2` comes before `page10`.
+fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let mut left = a.chars().peekable();
+    let mut right = b.chars().peekable();
+
+    loop {
+        match (left.peek().copied(), right.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(lc), Some(rc)) if lc.is_ascii_digit() && rc.is_ascii_digit() => {
+                let mut lnum = String::new();
+                while let Some(c) = left.peek().copied() {
+                    if !c.is_ascii_digit() {
+                        break;
+                    }
+                    lnum.push(c);
+                    left.next();
+                }
+                let mut rnum = String::new();
+                while let Some(c) = right.peek().copied() {
+                    if !c.is_ascii_digit() {
+                        break;
+                    }
+                    rnum.push(c);
+                    right.next();
+                }
+                let ltrim = lnum.trim_start_matches('0');
+                let rtrim = rnum.trim_start_matches('0');
+                let lcmp = ltrim.len().cmp(&rtrim.len()).then_with(|| ltrim.cmp(rtrim));
+                if lcmp != Ordering::Equal {
+                    return lcmp;
+                }
+                let lfull = lnum.len().cmp(&rnum.len());
+                if lfull != Ordering::Equal {
+                    return lfull;
+                }
+            }
+            (Some(lc), Some(rc)) => {
+                let lc = lc.to_ascii_lowercase();
+                let rc = rc.to_ascii_lowercase();
+                let cmp = lc.cmp(&rc);
+                if cmp != Ordering::Equal {
+                    return cmp;
+                }
+                left.next();
+                right.next();
+            }
+        }
+    }
+}
+
+fn list_zip_entries(path: &str) -> Result<Vec<ComicEntry>, String> {
+    let file = File::open(path).map_err(|e| format!("Failed to open CBZ: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Failed to read CBZ: {e}"))?;
+    let mut entries = Vec::new();
+    let mut total_bytes = 0u64;
+
+    for index in 0..archive.len() {
+        if entries.len() >= MAX_COMIC_ENTRIES {
+            break;
+        }
+        let entry = archive
+            .by_index(index)
+            .map_err(|e| format!("Failed to read CBZ entry: {e}"))?;
+        if entry.is_dir() {
+            continue;
+        }
+        let Ok(name) = entry.name() else {
+            continue;
+        };
+        let name = name.to_string();
+        let size = entry.size();
+        if !is_page_name(&name) || size > MAX_PAGE_BYTES {
+            continue;
+        }
+        total_bytes = total_bytes.saturating_add(size);
+        if total_bytes > MAX_TOTAL_PAGE_BYTES {
+            return Err("Comic archive is too large to open safely".into());
+        }
+        entries.push(ComicEntry {
+            archive_index: index,
+            name,
+            size,
+        });
+    }
+
+    Ok(entries)
+}
+
+fn list_rar_entries(path: &str) -> Result<Vec<ComicEntry>, String> {
+    let archive = rar_reader::Archive::open_path(path, rar_reader::Limits::default())
+        .map_err(|e| format!("Failed to read CBR: {e}"))?;
+    let mut entries = Vec::new();
+    let mut total_bytes = 0u64;
+
+    for (index, entry) in archive.entries().iter().enumerate() {
+        if entries.len() >= MAX_COMIC_ENTRIES {
+            break;
+        }
+        if !entry.is_file() {
+            continue;
+        }
+        let name = entry.name.clone();
+        let size = entry.size;
+        if !is_page_name(&name) || size > MAX_PAGE_BYTES {
+            continue;
+        }
+        total_bytes = total_bytes.saturating_add(size);
+        if total_bytes > MAX_TOTAL_PAGE_BYTES {
+            return Err("Comic archive is too large to open safely".into());
+        }
+        entries.push(ComicEntry {
+            archive_index: index,
+            name,
+            size,
+        });
+    }
+
+    Ok(entries)
+}
+
+fn list_entries(path: &str) -> Result<(ArchiveKind, Vec<ComicEntry>), String> {
+    let kind = comic_kind(path).ok_or("Unsupported comic archive type")?;
+    let mut entries = match kind {
+        ArchiveKind::Zip => list_zip_entries(path)?,
+        ArchiveKind::Rar => list_rar_entries(path)?,
+    };
+    entries.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    entries.truncate(MAX_COMIC_PAGES);
+    Ok((kind, entries))
+}
+
+fn read_zip_entry(path: &str, entry: &ComicEntry) -> Result<Vec<u8>, String> {
+    let file = File::open(path).map_err(|e| format!("Failed to open CBZ: {e}"))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Failed to read CBZ: {e}"))?;
+    let mut file = archive
+        .by_index(entry.archive_index)
+        .map_err(|e| format!("Failed to read CBZ entry: {e}"))?;
+    let mut bytes = Vec::with_capacity(entry.size.min(MAX_PAGE_BYTES) as usize);
+    file.by_ref()
+        .take(MAX_PAGE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Failed to extract CBZ page: {e}"))?;
+    if bytes.len() as u64 > MAX_PAGE_BYTES {
+        return Err("Comic page is too large".into());
+    }
+    Ok(bytes)
+}
+
+fn read_rar_entry(path: &str, entry: &ComicEntry) -> Result<Vec<u8>, String> {
+    let mut archive = rar_reader::Archive::open_path(path, rar_reader::Limits::default())
+        .map_err(|e| format!("Failed to read CBR: {e}"))?;
+    let mut bytes = Vec::with_capacity(entry.size.min(MAX_PAGE_BYTES) as usize);
+    archive
+        .extract(entry.archive_index, &mut bytes)
+        .map_err(|e| format!("Failed to extract CBR page: {e}"))?;
+    if bytes.len() as u64 > MAX_PAGE_BYTES {
+        return Err("Comic page is too large".into());
+    }
+    Ok(bytes)
+}
+
+fn read_entry_bytes(path: &str, kind: ArchiveKind, entry: &ComicEntry) -> Result<Vec<u8>, String> {
+    match kind {
+        ArchiveKind::Zip => read_zip_entry(path, entry),
+        ArchiveKind::Rar => read_rar_entry(path, entry),
+    }
+}
+
+/// RAR solid streams must be consumed front to back, and reopening the archive
+/// for every page would decode earlier entries repeatedly. Extract every page
+/// once in archive order; later page requests are cache hits.
+fn extract_rar_pages(
+    app: &tauri::AppHandle,
+    path: &str,
+    entries: &[ComicEntry],
+) -> Result<(), String> {
+    let mut archive = rar_reader::Archive::open_path(path, rar_reader::Limits::default())
+        .map_err(|e| format!("Failed to read CBR: {e}"))?;
+
+    let mut order = entries
+        .iter()
+        .enumerate()
+        .map(|(page_index, entry)| (entry.archive_index, page_index))
+        .collect::<Vec<_>>();
+    order.sort_by_key(|(archive_index, _)| *archive_index);
+
+    for (archive_index, page_index) in order {
+        let cached = comic_page_cache_path(app, path, page_index as u32);
+        if cached.exists() {
+            // Keep the solid decoder aligned even when a page is already cached.
+            let mut sink = std::io::sink();
+            archive
+                .extract(archive_index, &mut sink)
+                .map_err(|e| format!("Failed to extract CBR page: {e}"))?;
+            continue;
+        }
+
+        let mut bytes = Vec::new();
+        archive
+            .extract(archive_index, &mut bytes)
+            .map_err(|e| format!("Failed to extract CBR page: {e}"))?;
+        if bytes.len() as u64 > MAX_PAGE_BYTES {
+            return Err("Comic page is too large".into());
+        }
+        let jpeg = normalize_page(&bytes)?;
+        fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
+        record_display_cache_write(jpeg.len() as u64, &display_cache_dir(app));
+    }
+    Ok(())
+}
+
+fn decode_page(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+    image::load_from_memory(bytes).map_err(|e| format!("Failed to decode comic page: {e}"))
+}
+
+fn fit_page(img: image::DynamicImage) -> image::DynamicImage {
+    let (width, height) = (img.width(), img.height());
+    if width <= MAX_DISPLAY_DIMENSION && height <= MAX_DISPLAY_DIMENSION {
+        return img;
+    }
+    img.resize(
+        MAX_DISPLAY_DIMENSION,
+        MAX_DISPLAY_DIMENSION,
+        image::imageops::FilterType::Triangle,
+    )
+}
+
+fn encode_jpeg(img: &image::DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
+    let rgb = img.to_rgb8();
+    let mut bytes = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
+    encoder
+        .encode(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .map_err(|e| format!("Failed to encode comic page: {e}"))?;
+    Ok(bytes)
+}
+
+/// Decode a page and normalize it to a browser-safe JPEG.
+fn normalize_page(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let img = fit_page(decode_page(bytes)?);
+    encode_jpeg(&img, JPEG_QUALITY)
+}
+
+fn source_mtime(path: &str) -> u64 {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+fn comic_page_cache_path(app: &tauri::AppHandle, path: &str, index: u32) -> PathBuf {
+    let dir = display_cache_dir(app);
+    let canonical = canonicalize_path(path).unwrap_or_else(|_| PathBuf::from(path));
+    let canonical_str = canonical.to_string_lossy();
+    let hash = hash_path_xxh3(&canonical_str);
+    let mtime = source_mtime(&canonical_str);
+    dir.join(format!("{hash}_{mtime}_comic_{index}.jpg"))
+}
+
+fn page_entries(path: &str) -> Result<(ArchiveKind, Vec<ComicEntry>), String> {
+    list_entries(path)
+}
+
+#[tauri::command]
+pub async fn list_comic_pages(path: String) -> Result<ComicInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (_kind, entries) = page_entries(&path)?;
+        let pages = entries
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| ComicPageInfo {
+                index: index as u32,
+                name: entry.name.clone(),
+            })
+            .collect::<Vec<_>>();
+        Ok(ComicInfo {
+            page_count: pages.len() as u32,
+            pages,
+        })
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn extract_comic_page(
+    app: tauri::AppHandle,
+    path: String,
+    index: u32,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (kind, entries) = page_entries(&path)?;
+        let entry = entries
+            .get(index as usize)
+            .ok_or("Comic page does not exist")?
+            .clone();
+
+        let cached = comic_page_cache_path(&app, &path, index);
+        if kind == ArchiveKind::Rar {
+            if !cached.exists() {
+                extract_rar_pages(&app, &path, &entries)?;
+            }
+            return Ok(cached.to_string_lossy().to_string());
+        }
+
+        if cached.exists() {
+            return Ok(cached.to_string_lossy().to_string());
+        }
+
+        let bytes = read_entry_bytes(&path, kind, &entry)?;
+        let jpeg = normalize_page(&bytes)?;
+        fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
+        record_display_cache_write(jpeg.len() as u64, &display_cache_dir(&app));
+        Ok(cached.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+/// First page decoded for the shared thumbnail pipeline.
+pub(crate) fn comic_first_page_image(path: &str) -> Result<image::DynamicImage, String> {
+    let (kind, entries) = page_entries(path)?;
+    let entry = entries
+        .first()
+        .ok_or("Comic archive has no readable pages")?
+        .clone();
+    let bytes = read_entry_bytes(path, kind, &entry)?;
+    decode_page(&bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn natural_order_sorts_numbers() {
+        let mut names = vec![
+            "page10.png".to_string(),
+            "page2.png".to_string(),
+            "page1.png".to_string(),
+        ];
+        names.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(names, ["page1.png", "page2.png", "page10.png"]);
+    }
+
+    #[test]
+    fn natural_order_is_case_insensitive() {
+        assert_eq!(natural_cmp("Page2.PNG", "page2.png"), Ordering::Equal);
+    }
+
+    #[test]
+    fn junk_and_non_images_are_skipped() {
+        assert!(is_page_name("pages/001.jpg"));
+        assert!(is_page_name("Cover.PNG"));
+        assert!(!is_page_name("__MACOSX/pages/001.jpg"));
+        assert!(!is_page_name(".hidden/001.jpg"));
+        assert!(!is_page_name("pages/readme.txt"));
+        assert!(!is_page_name("pages/Thumbs.db"));
+    }
+
+    #[test]
+    fn unsupported_page_formats_are_skipped() {
+        assert!(!is_page_name("pages/page01.jxl"));
+        assert!(!is_page_name("pages/page01.heic"));
+    }
+
+    #[test]
+    fn reads_cbz_pages_in_natural_order() {
+        use std::io::{Cursor, Write};
+
+        use image::ImageEncoder;
+        use zip::write::SimpleFileOptions;
+
+        let mut png = Vec::new();
+        let image = image::RgbImage::from_pixel(2, 2, image::Rgb([180, 40, 40]));
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(image.as_raw(), 2, 2, image::ExtendedColorType::Rgb8)
+            .unwrap();
+
+        let cursor = Cursor::new(Vec::new());
+        let mut zip = zip::ZipWriter::new(cursor);
+        let options = SimpleFileOptions::default();
+        for name in ["page10.png", "page2.png", "page1.png"] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(&png).unwrap();
+        }
+        zip.start_file("notes.txt", options).unwrap();
+        zip.write_all(b"not a page").unwrap();
+        let bytes = zip.finish().unwrap().into_inner();
+
+        let dir = std::env::temp_dir().join(format!("vyu-comic-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("sample.cbz");
+        fs::write(&path, bytes).unwrap();
+
+        let path_str = path.to_string_lossy().to_string();
+        let (kind, entries) = list_entries(&path_str).unwrap();
+        let names = entries
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["page1.png", "page2.png", "page10.png"]);
+
+        let bytes = read_entry_bytes(&path_str, kind, &entries[0]).unwrap();
+        assert!(image::load_from_memory(&bytes).is_ok());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

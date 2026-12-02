@@ -172,6 +172,16 @@ export interface BatchStatItem {
   birthtime_ms: number;
 }
 
+export interface ComicPageInfo {
+  index: number;
+  name: string;
+}
+
+export interface ComicInfo {
+  pages: ComicPageInfo[];
+  pageCount: number;
+}
+
 export interface LibraryTypeCounts {
   images: number;
   videos: number;

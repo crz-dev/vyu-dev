@@ -3,6 +3,7 @@ import {
   VIDEO_EXTS,
   AUDIO_EXTS,
   DOCUMENT_EXTS,
+  COMIC_EXTS,
   type SortMode,
 } from "$lib/shared/constants";
 import { getFileExt, getFileName } from "$lib/services/files";
@@ -12,7 +13,7 @@ import type { BatchStatItem } from "$lib/shared/types";
 const IMAGE_SET = new Set(IMAGE_EXTS);
 const VIDEO_SET = new Set(VIDEO_EXTS);
 const AUDIO_SET = new Set(AUDIO_EXTS);
-const DOCUMENT_SET = new Set(DOCUMENT_EXTS);
+const DOCUMENT_SET = new Set([...DOCUMENT_EXTS, ...COMIC_EXTS]);
 
 // Size tiers
 type Tier = "small" | "medium" | "large";

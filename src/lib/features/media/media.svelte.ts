@@ -20,6 +20,7 @@ import {
   isVideo as pathIsVideo,
   isAudio as pathIsAudio,
   isPdf as pathIsPdf,
+  isComic as pathIsComic,
   isBrowserUnsupportedImage,
   needsRemux,
 } from "$lib/shared/mediaKind";
@@ -53,6 +54,7 @@ export interface MediaState {
   isVideo: boolean;
   isAudio: boolean;
   isPdf: boolean;
+  isComic: boolean;
   isRemote: boolean;
   fileList: string[];
   currentIndex: number;
@@ -326,7 +328,8 @@ export function createMedia(
         entry.src &&
         !pathIsVideo(path) &&
         !pathIsAudio(path) &&
-        !pathIsPdf(path)
+        !pathIsPdf(path) &&
+        !pathIsComic(path)
       ) {
         queuePixelPreload(path, entry.src);
       }
@@ -386,7 +389,8 @@ export function createMedia(
     const isVideo = pathIsVideo(path);
     const isAudio = pathIsAudio(path);
     const isPdf = pathIsPdf(path);
-    const isImage = !isVideo && !isAudio && !isPdf;
+    const isComic = pathIsComic(path);
+    const isImage = !isVideo && !isAudio && !isPdf && !isComic;
     // Keep the previous image on screen until the next one is ready. Only
     // applies to image -> image switches; media kind changes still clear it.
     const keepPreviousImage = isImage && previousWasImage;
@@ -445,6 +449,7 @@ export function createMedia(
       isVideo,
       isAudio,
       isPdf,
+      isComic,
       isRemote: false,
       fileSize: "",
       fileSizeBytes: 0,
@@ -557,6 +562,7 @@ export function createMedia(
       isVideo: remote.isVideo,
       isAudio: !remote.isVideo,
       isPdf: false,
+      isComic: false,
       isRemote: true,
       fileList: [],
       currentIndex: 0,
@@ -663,6 +669,7 @@ export function createMedia(
       isVideo: false,
       isAudio: false,
       isPdf: false,
+      isComic: false,
       isRemote: false,
       fileList: [],
       currentIndex: 0,

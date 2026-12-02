@@ -88,6 +88,8 @@
   "actions.savedFrame": "Fotograma actual guardado como PNG",
   "actions.saveFrameFailed": "No se pudo guardar el fotograma",
   "viewer.filePosition": "Posición del archivo",
+  "viewer.comic.loadFailed": "No se pudo cargar el cómic",
+  "viewer.comic.loading": "Cargando cómic...",
   "viewer.pdf.closeFind": "Cerrar barra de búsqueda",
   "viewer.pdf.closeIndex": "Menú de índice",
   "viewer.pdf.copySelected": "Copiar texto seleccionado",

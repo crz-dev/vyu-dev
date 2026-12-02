@@ -51,6 +51,14 @@ pub fn hash_path_xxh3(path: &str) -> String {
     format!("{:016x}", xxh3_64(path.as_bytes()))
 }
 
+/// Decode an image by sniffing its content instead of trusting the extension.
+/// This keeps JPEG aliases such as `.jfif` working with the image crate.
+pub fn open_image_auto(path: &Path) -> Result<image::DynamicImage, image::ImageError> {
+    image::ImageReader::open(path)?
+        .with_guessed_format()?
+        .decode()
+}
+
 /// Canonicalize path
 pub fn canonicalize_path(path: &str) -> Result<PathBuf, String> {
     let p = Path::new(path);

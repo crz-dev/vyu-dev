@@ -3,6 +3,7 @@
   import ImageView from "./ImageView.svelte";
   import VideoView from "./VideoView.svelte";
   import PDFView from "./PDFView.svelte";
+  import ComicView from "./ComicView.svelte";
   import FullscreenOverlay from "./FullscreenOverlay.svelte";
   import PipOverlay from "./PipOverlay.svelte";
   import { pip, PIP_EXPAND_MS } from "./pip.svelte";
@@ -26,6 +27,7 @@
   import type { TrackSelectionStore } from "$lib/features/media/tracks.svelte";
   import type { ClipsStore } from "$lib/features/media/clips.svelte";
   import type { PdfStore } from "$lib/features/viewer/pdf.svelte";
+  import type { ComicStore } from "$lib/features/viewer/comic.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
 
   let {
@@ -33,6 +35,8 @@
     isVideo,
     isAudio,
     isPdf,
+    isComic,
+    comic,
     fileName,
     filePath,
     isRemote,
@@ -134,6 +138,8 @@
     isVideo: boolean;
     isAudio: boolean;
     isPdf: boolean;
+    isComic: boolean;
+    comic: ComicStore;
     fileName: string;
     filePath: string;
     isRemote: boolean;
@@ -240,7 +246,15 @@
   );
 
   const pipKind = $derived(
-    isVideo ? "video" : isAudio ? "audio" : isPdf ? "pdf" : "image",
+    isVideo
+      ? "video"
+      : isAudio
+        ? "audio"
+        : isPdf
+          ? "pdf"
+          : isComic
+            ? "pdf"
+            : "image",
   );
   let pipSwap = $state(false);
   let pipAudioSwap = $state(false);
@@ -441,7 +455,7 @@
 
   $effect.pre(() => {
     const src = fileSrc;
-    const isImage = !!src && !isVideo && !isAudio && !isPdf;
+    const isImage = !!src && !isVideo && !isAudio && !isPdf && !isComic;
     // Slideshow transitions already keep the outgoing image on screen; a
     // static copy would override the animation.
     const animatingSlideshow =
@@ -583,7 +597,11 @@
 
 <div
   class="content"
-  class:checkerboard={appearance.checkerboard && !isVideo && !isAudio && !isPdf}
+  class:checkerboard={appearance.checkerboard &&
+    !isVideo &&
+    !isAudio &&
+    !isPdf &&
+    !isComic}
 >
   <div
     class="sidebar left"
@@ -630,11 +648,11 @@
     onmouseenter={() => (hoverZone = "sidebar")}
     onmouseleave={() => (hoverZone = "none")}
     onmousemove={pip.state.active ? pip.notifyPointerActivity : undefined}
-    onwheel={isPdf || isAudio ? undefined : handleViewerScroll}
+    onwheel={isPdf || isComic || isAudio ? undefined : handleViewerScroll}
     onmousedown={!markup.drawActive &&
     !markup.selectActive &&
     !markup.removeActive
-      ? isPdf
+      ? isPdf || isComic
         ? undefined
         : startPan
       : undefined}
@@ -654,7 +672,9 @@
           : 'default'}"
     role="presentation"
   >
-    {#if fileSrc && !isVideo && !isAudio && !isPdf}
+    {#if isComic && fileSrc}
+      <ComicView {filePath} {comic} />
+    {:else if fileSrc && !isVideo && !isAudio && !isPdf}
       <ImageView
         {fileSrc}
         {fileName}
@@ -977,6 +997,7 @@
   tsEditMenuVisible={markerStore.tsEditMenu.visible}
   {isAudio}
   {isPdf}
+  {isComic}
   showPagePanel={pdf.state.showPagePanel}
   pdfCurrentPage={pdf.state.currentPage}
   pdfPageCount={pdf.state.pageCount}
