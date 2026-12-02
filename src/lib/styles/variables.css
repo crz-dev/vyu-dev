@@ -564,3 +564,8 @@
 [data-theme="light"] .about-logo {
   filter: brightness(0.3);
 }
+
+[data-theme="light"] .about-logo {
+  filter: brightness(0.3) drop-shadow(0 0 9px rgba(255, 255, 255, 0.55))
+    drop-shadow(0 0 20px rgba(255, 255, 255, 0.3));
+}

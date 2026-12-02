@@ -79,11 +79,17 @@
         </div>
 
         <h2 class="about-title">
-          {t("dialogs.about.tagline.before")}
-          <span class="about-title-underline"
+          <span class="about-title-faded"
+            >{t("dialogs.about.tagline.before")}</span
+          >
+          <span
+            class="about-title-highlight"
+            data-text={t("dialogs.about.tagline.highlight")}
             >{t("dialogs.about.tagline.highlight")}</span
           >
-          {t("dialogs.about.tagline.after")}
+          <span class="about-title-faded"
+            >{t("dialogs.about.tagline.after")}</span
+          >
         </h2>
 
         <p class="about-desc">
@@ -131,7 +137,7 @@
                 >{t("dialogs.about.formats.audio")}</span
               >
               <span class="about-format-items"
-                >MP3 · AAC · WAV · FLAC · M4A · OGG · WMA · AIFF · ALAC</span
+                >MP3 · AAC · WAV · FLAC · M4A · OGG · WMA · AIFF · Opus</span
               >
             </div>
             <div class="about-sep"></div>
@@ -140,8 +146,7 @@
                 >{t("dialogs.about.formats.other")}</span
               >
               <span class="about-format-items"
-                >PSD · PDF · SVG · ICO · RAW · Opus ·
-                {t("dialogs.about.formats.damagedFiles")}</span
+                >PSD · PDF · SVG · ICO · RAW · ALAC · M3U · M3U8 · PLS</span
               >
             </div>
           </div>
