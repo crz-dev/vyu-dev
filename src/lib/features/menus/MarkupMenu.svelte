@@ -113,7 +113,12 @@
     "Georgia",
     "Courier New",
   ];
-  const TEXT_APP_FONTS = ["Bricolage Grotesque", "Onest"];
+  const TEXT_APP_FONTS = [
+    "Archivo",
+    "Albert Sans",
+    "Bricolage Grotesque",
+    "Onest",
+  ];
 
   let activeDrawTool: "color" | "thickness" | "opacity" | null = $state(null);
   let thicknessTrackEl: HTMLDivElement | null = $state(null);

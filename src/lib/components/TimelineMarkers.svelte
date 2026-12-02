@@ -1353,6 +1353,8 @@
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-weight: 400;
+    font-size: 11.5px;
+    line-height: 16px;
     font-variant-numeric: tabular-nums;
   }
 
@@ -1381,6 +1383,8 @@
   .timeline-preview-time {
     font-family: var(--font-mono);
     font-weight: 400;
+    font-size: 11.5px;
+    line-height: 16px;
     font-variant-numeric: tabular-nums;
   }
 

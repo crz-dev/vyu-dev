@@ -7267,8 +7267,10 @@
 
   .library-dialog-title {
     font-family: var(--font-display);
-    font-size: 14px;
+    font-size: 20px;
+    line-height: 28px;
     font-weight: 600;
+    font-stretch: 125%;
     color: var(--text-primary, #fff);
     margin: 0;
   }
@@ -7447,7 +7449,9 @@
     padding: 7px 16px;
     border-radius: 7px;
     font-family: var(--font-family);
-    font-size: 12px;
+    font-size: 13px;
+    line-height: 16px;
+    font-weight: 400;
     border: none;
     cursor: pointer;
     transition: background 0.1s;
