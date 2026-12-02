@@ -1270,8 +1270,9 @@ export async function listComicPages(path: string): Promise<ComicInfo> {
 export async function extractComicPage(
   path: string,
   index: number,
+  size?: number,
 ): Promise<string> {
-  return invoke("extract_comic_page", { path, index });
+  return invoke("extract_comic_page", { path, index, size: size ?? null });
 }
 
 export async function prepareDisplayPath(path: string): Promise<string> {
