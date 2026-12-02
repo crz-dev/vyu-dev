@@ -3,10 +3,12 @@
 export const IMAGE_EXTS = [
   "jpg",
   "jpeg",
+  "jfif",
   "png",
   "gif",
   "webp",
   "bmp",
+  "ico",
   "svg", // intentionally absent from IMAGE_EXTS_RUST — browser-native, never needs server-side processing
   "avif",
   "tiff",
@@ -59,12 +61,17 @@ export const AUDIO_EXTS = [
   "aac",
   "wma",
   "m4a",
+  "m4b",
   "opus",
   "aiff",
   "alac",
 ];
 
 export const DOCUMENT_EXTS = ["pdf"];
+
+// Comic archives are page-based documents, but they are not PDFs. Keep them
+// separate from DOCUMENT_EXTS so PDF.js and PDF mutation paths never see them.
+export const COMIC_EXTS = ["cbz", "cbr"];
 
 // Playlists are opened into the queue; they are not library media, so they stay
 // out of ALL_EXTS/ALL_EXTS_SET.
@@ -75,6 +82,7 @@ export const ALL_EXTS = [
   ...VIDEO_EXTS,
   ...AUDIO_EXTS,
   ...DOCUMENT_EXTS,
+  ...COMIC_EXTS,
 ];
 export const ALL_EXTS_SET: ReadonlySet<string> = new Set(ALL_EXTS);
 

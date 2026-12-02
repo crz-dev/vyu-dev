@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { VIDEO_EXTS, AUDIO_EXTS, DOCUMENT_EXTS } from "$lib/shared/constants";
+  import {
+    VIDEO_EXTS,
+    AUDIO_EXTS,
+    DOCUMENT_EXTS,
+    COMIC_EXTS,
+  } from "$lib/shared/constants";
   import { getFileExt } from "$lib/services/files";
   import {
     getCached,
@@ -96,7 +101,9 @@
       isVideo: VIDEO_EXTS_SET.has(getFileExt(path)),
       isGif: getFileExt(path) === "gif",
       isAudio: AUDIO_EXTS_SET.has(getFileExt(path)),
-      isPdf: DOCUMENT_EXTS.includes(getFileExt(path)),
+      isPdf:
+        DOCUMENT_EXTS.includes(getFileExt(path)) ||
+        COMIC_EXTS.includes(getFileExt(path)),
     })),
   );
 

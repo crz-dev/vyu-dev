@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::types::{FixResult, MediaKind};
-use crate::util::{ffmpeg_command, hash_path_xxh3, unique_path};
+use crate::util::{ffmpeg_command, hash_path_xxh3, open_image_auto, unique_path};
 
 fn fix_image(input: &Path, output: &Path) -> Result<(), String> {
-    let img = image::open(input).map_err(|e| format!("Failed to open image: {e}"))?;
+    let img = open_image_auto(input).map_err(|e| format!("Failed to open image: {e}"))?;
     img.save(output)
         .map_err(|e| format!("Failed to save fixed image: {e}"))
 }

@@ -3,17 +3,24 @@ use std::time::Duration;
 // Mirrors the frontend shared/constants.ts lists.
 // "svg" is intentionally absent: it is browser-native and never needs server-side processing.
 pub const IMAGE_EXTS_RUST: &[&str] = &[
-    "jpg", "jpeg", "png", "gif", "webp", "bmp", "avif", "tiff", "tif", "psd", "jxl", "heic",
-    "heif", "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf", "rw2", "orf", "pef",
-    "3fr", "fff", "iiq", "kdc", "mef", "mos", "x3f", "gpr",
+    "jpg", "jpeg", "jfif", "png", "gif", "webp", "bmp", "ico", "avif", "tiff", "tif", "psd",
+    "jxl", "heic", "heif", "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf", "rw2",
+    "orf", "pef", "3fr", "fff", "iiq", "kdc", "mef", "mos", "x3f", "gpr",
 ];
 pub const VIDEO_EXTS_RUST: &[&str] = &[
     "mp4", "webm", "mkv", "avi", "mov", "wmv", "mpeg", "mpg", "ts", "m2ts", "m4v",
 ];
 pub const AUDIO_EXTS_RUST: &[&str] = &[
-    "mp3", "wav", "flac", "ogg", "aac", "wma", "m4a", "opus", "aiff", "alac",
+    "mp3", "wav", "flac", "ogg", "aac", "wma", "m4a", "m4b", "opus", "aiff", "alac",
 ];
 pub const DOCUMENT_EXTS_RUST: &[&str] = &["pdf"];
+pub const COMIC_EXTS_RUST: &[&str] = &["cbz", "cbr"];
+
+/// Image entries that can appear inside a CBZ/CBR archive. Unsupported page
+/// formats are skipped rather than failing the whole archive.
+pub const COMIC_PAGE_EXTS_RUST: &[&str] = &[
+    "jpg", "jpeg", "jfif", "png", "gif", "webp", "bmp", "avif", "tiff", "tif",
+];
 
 /// FFmpeg image formats
 pub const FFMPEG_IMAGE_EXTS_RUST: &[&str] = &["gif", "psd", "jxl", "heic", "heif"];

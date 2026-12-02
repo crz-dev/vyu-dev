@@ -88,6 +88,8 @@
   "actions.savedFrame": "Current frame saved as PNG",
   "actions.saveFrameFailed": "Could not save frame",
   "viewer.filePosition": "File position",
+  "viewer.comic.loadFailed": "Failed to load comic",
+  "viewer.comic.loading": "Loading comic...",
   "viewer.pdf.closeFind": "Close find bar",
   "viewer.pdf.closeIndex": "Index menu",
   "viewer.pdf.copySelected": "Copy selected text",

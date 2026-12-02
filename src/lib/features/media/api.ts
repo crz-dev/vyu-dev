@@ -8,6 +8,7 @@ import type {
   MediaTrackCatalog,
   AudioLoudnessInfo,
   SubtitleDocument,
+  ComicInfo,
 } from "$lib/shared/types";
 import { getFileExt } from "$lib/services/files";
 import { arrayBufferToBase64 } from "$lib/shared/base64";
@@ -1261,6 +1262,17 @@ export async function fetchMediaProperties(
 }
 
 // ── Display ──
+
+export async function listComicPages(path: string): Promise<ComicInfo> {
+  return invoke("list_comic_pages", { path });
+}
+
+export async function extractComicPage(
+  path: string,
+  index: number,
+): Promise<string> {
+  return invoke("extract_comic_page", { path, index });
+}
 
 export async function prepareDisplayPath(path: string): Promise<string> {
   if (isBrowserUnsupportedImage(path)) {

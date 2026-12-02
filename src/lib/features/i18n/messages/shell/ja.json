@@ -88,6 +88,8 @@
   "actions.savedFrame": "現在のフレームを PNG として保存しました",
   "actions.saveFrameFailed": "フレームを保存できませんでした",
   "viewer.filePosition": "ファイル位置",
+  "viewer.comic.loadFailed": "コミックを読み込めませんでした",
+  "viewer.comic.loading": "コミックを読み込み中...",
   "viewer.pdf.closeFind": "検索バーを閉じる",
   "viewer.pdf.closeIndex": "索引メニュー",
   "viewer.pdf.copySelected": "選択したテキストをコピー",

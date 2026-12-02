@@ -88,6 +88,8 @@
   "actions.savedFrame": "Quadro atual salvo como PNG",
   "actions.saveFrameFailed": "Não foi possível salvar o quadro",
   "viewer.filePosition": "Posição do arquivo",
+  "viewer.comic.loadFailed": "Falha ao carregar o quadrinho",
+  "viewer.comic.loading": "Carregando quadrinho...",
   "viewer.pdf.closeFind": "Fechar barra de pesquisa",
   "viewer.pdf.closeIndex": "Menu de índice",
   "viewer.pdf.copySelected": "Copiar texto selecionado",

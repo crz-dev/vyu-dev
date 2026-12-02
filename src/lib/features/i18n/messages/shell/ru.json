@@ -92,6 +92,8 @@
   "actions.savedFrame": "Текущий кадр сохранён как PNG",
   "actions.saveFrameFailed": "Не удалось сохранить кадр",
   "viewer.filePosition": "Позиция файла",
+  "viewer.comic.loadFailed": "Не удалось загрузить комикс",
+  "viewer.comic.loading": "Загрузка комикса...",
   "viewer.pdf.closeFind": "Закрыть строку поиска",
   "viewer.pdf.closeIndex": "Меню указателя",
   "viewer.pdf.copySelected": "Копировать выделенный текст",

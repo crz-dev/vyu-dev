@@ -21,6 +21,7 @@
     tsEditMenuVisible: boolean;
     isAudio: boolean;
     isPdf: boolean;
+    isComic: boolean;
     showPagePanel: boolean;
     pdfCurrentPage: number;
     pdfPageCount: number;
@@ -63,6 +64,7 @@
     tsEditMenuVisible,
     isAudio,
     isPdf,
+    isComic,
     showPagePanel,
     pdfCurrentPage,
     pdfPageCount,
@@ -142,7 +144,7 @@
 </script>
 
 {#if isFullscreen}
-  {#if isPdf}
+  {#if isPdf || isComic}
     <!-- PDF fullscreen: floating UI only, no blocking overlay -->
     <div
       class="fs-topbar fs-pdf-chrome"

@@ -32,6 +32,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - **Properties and clipboard:** `features/actions/propertiesActions.ts`, `features/dialogs/LibraryPropertiesDialog.svelte`, `shared/fileMeta.ts`, `services/clipboard.ts`, `commands/{clipboard,external_apps}.rs`.
 - **Media loading and playback:** `features/media/media.svelte.ts`, `features/media/playback*`, `features/media/{queue,slideshow,sleepTimer,backgroundAudio}.svelte.ts`, `features/media/tracks.svelte.ts`, `features/media/{MediaBar,PlaybackControls}.svelte`, `components/NowPlayingPill.svelte`, `commands/{tracks,conversion}.rs`.
 - **Playlists and queue files:** `features/playlists/*` (m3u/m3u8/pls parse and save), `features/media/queue.svelte.ts` (restore and persist), `commands/file_ops.rs` (atomic playlist writes).
+- **Comic archives:** `features/viewer/comic.svelte.ts`, `features/viewer/ComicView.svelte`, `commands/comics.rs` (CBZ/CBR listing, page extraction, display-cache pages).
 - **Viewer, zoom, PDF, PiP:** `features/viewer/*`, `services/imagePreload.ts`, `commands/display.rs`.
 - **Editing, markup, export:** `features/editing/*`, `features/markup/*`, `commands/{editing,annotations}.rs`.
 - **Share, convert, save-as:** `features/dialogs/Dialog.svelte`, `features/media/conversionPrefs.svelte.ts`, `commands/{conversion,external_apps}.rs`.
@@ -48,13 +49,13 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - **Keybinds:** `features/keybinds/*`, `shared/keybinds.ts`; labels and descriptions in `keybindDefinitions.ts` are i18n keys.
 - **Profiles and settings transfer:** `features/profiles/*`, `services/storage.ts`.
 - **Theme, appearance, accessibility:** `features/{theme,accessibility}/*`, `features/menus/accessibility.svelte.ts`, `styles/*`.
-- **Add/remove a media format:** `shared/constants.ts`, `src-tauri/src/constants.rs`, `shared/mediaKind.ts`, `commands/{thumbnail,display,conversion}.rs`, and file associations in `src-tauri/tauri.conf.json`.
+- **Add/remove a media format:** `shared/constants.ts`, `src-tauri/src/constants.rs`, `shared/mediaKind.ts`, `commands/{thumbnail,display,conversion}.rs`, comic page handling in `commands/comics.rs`, and file associations in `src-tauri/tauri.conf.json`.
 - **App shell, dialogs, shared UI:** `components/*`, `features/dialogs/*`, `shared/pageProps.ts`.
 - **Slider click animation:** `services/sliderAnimation.ts` installs the delegated pointer behavior for native and custom sliders; slider transition styles live in `styles/components.css` and `styles/pip.css`.
 
 ### Rust command map
 
-`file_ops` (stat, delete/trash, rename/copy, atomic writes, temp cleanup), `editing`/`clips`/`conversion` (FFmpeg output), `thumbnail`/`display` (caches and prepared media), `tracks` (audio, subtitles, chapters), `external_apps` (sidecar, share, open-in, properties), `system` (config, registry, window/PiP, tray settings, updates, uninstall/restart), `media_session` (SMTC), `database` (metadata, stats, vacuum, reset), `collections`, `clipboard`, `annotations` (PDF markup), `pdf_redaction` (page flattening), and `integrity` (repair).
+`file_ops` (stat, delete/trash, rename/copy, atomic writes, temp cleanup), `editing`/`clips`/`conversion` (FFmpeg output), `thumbnail`/`display` (caches and prepared media), `comics` (CBZ/CBR page listing and extraction), `tracks` (audio, subtitles, chapters), `external_apps` (sidecar, share, open-in, properties), `system` (config, registry, window/PiP, tray settings, updates, uninstall/restart), `media_session` (SMTC), `database` (metadata, stats, vacuum, reset), `collections`, `clipboard`, `annotations` (PDF markup), `pdf_redaction` (page flattening), and `integrity` (repair).
 
 ## Ownership and layering
 
@@ -85,13 +86,13 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - Edit backups live under the app data directory (opt-in via File Backups).
 - Window state is stored in the app config directory.
 - System config (`system.json` in the app config directory) holds GPU, single instance, launch, cache, and tray settings. It is read before the webview exists. `closeToTray` requires `showTrayIcon`; sanitization enforces that pairing.
-- Thumbnail, display, and cover-art caches live under the app cache directory. Thumbnail and display caches are bounded; the thumbnail limit is configurable.
+- Thumbnail, display, and cover-art caches live under the app cache directory. Thumbnail and display caches are bounded; the thumbnail limit is configurable. Extracted comic pages are display-cache files, so cache clearing and eviction treat them like other prepared media.
 - Temp files live under the system temp directory.
 - Launch at login (installed builds only) and the Explorer context menu are registry-backed.
 
 ## Media and caches
 
-- Keep mirrored extension lists in sync between `src/lib/shared/constants.ts` and `src-tauri/src/constants.rs`: `IMAGE_EXTS` ↔ `IMAGE_EXTS_RUST` (except `svg`, frontend-only), plus `VIDEO_EXTS`, `AUDIO_EXTS`, `DOCUMENT_EXTS`, `BROWSER_UNSUPPORTED_IMAGE_EXTS`, `BROWSER_UNSUPPORTED_VIDEO_EXTS`, and `REMUX_VIDEO_EXTS`. Rust-only lists need no TypeScript mirror: `FFMPEG_IMAGE_EXTS_RUST` and `RAW_IMAGE_EXTS_RUST`.
+- Keep mirrored extension lists in sync between `src/lib/shared/constants.ts` and `src-tauri/src/constants.rs`: `IMAGE_EXTS` ↔ `IMAGE_EXTS_RUST` (except `svg`, frontend-only), plus `VIDEO_EXTS`, `AUDIO_EXTS`, `DOCUMENT_EXTS`, `COMIC_EXTS`, `BROWSER_UNSUPPORTED_IMAGE_EXTS`, `BROWSER_UNSUPPORTED_VIDEO_EXTS`, and `REMUX_VIDEO_EXTS`. Rust-only lists need no TypeScript mirror: `FFMPEG_IMAGE_EXTS_RUST`, `RAW_IMAGE_EXTS_RUST`, and `COMIC_PAGE_EXTS_RUST`.
 - Thumbnail requests go through `services/thumbnailCache.svelte.ts`, the single queue/cache. Do not bypass it from the library or thumbnail bar.
 - Prepared audio tracks, extracted WebVTT/ASS, and bitmap subtitle PNG cues use the display cache; active audio-track variants and bitmap cue images are pinned so playback is not interrupted. Thumbnail and display caches evict best-effort at their soft limits.
 - Audio-track switching remuxes a cached single-audio rendition because WebView2 cannot reliably select embedded audio tracks. Embedded text subtitles are parsed to a typed cue document; ASS/SSA fonts, colours and outlines are preserved. PGS/VobSub/DVD bitmap subtitles are decoded to cached transparent PNG cues and drawn over the video; there is no burn-in or OCR.
@@ -101,7 +102,8 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 
 ## Playback, viewer, and window
 
-- `pdfjs-dist` is dynamically imported only when a PDF opens.
+- `pdfjs-dist` is dynamically imported only when a PDF opens. CBZ/CBR are not PDFs and never enter the PDF store or PDF mutation paths.
+- Comic archives are listed in natural filename order and their pages are extracted lazily into the display cache as bounded JPEGs. Extraction is read-only, skips non-image entries, rejects oversized archives, and reuses the display-cache eviction and clear paths. `features/viewer/comic.svelte.ts` owns page state and generation guards; `ComicView.svelte` owns page-flow scrolling and reuses the PDF page-navigation keybinds.
 - PDF view state lives in `features/viewer/pdf.svelte.ts`: pages render through layout rows so single and dual page views share one scroll/current-page model. Outline entries, internal link rectangles, and AcroForm widgets come from the PDF.js document, not the DOM. Form values are saved with `saveDocument` through `write_pdf_atomic`; encrypted PDFs stay read-only for writes. Redaction replaces affected pages with flattened images and prunes their streams, annotations, and form widgets while leaving forms on untouched pages. Night reading is a canvas filter and persists under `vyu-pdf-night`. PDF reading position reuses the per-file resume slot to store a page number, restores it with a toast, and marks that page in the Index. Page bookmarks use the per-file `pdf_bookmarks` JSON column, storing page, color, and title. Read aloud uses WebView2 speech synthesis on extracted page text.
 - HLS uses lazy `hls.js` with workers disabled; WebView2 has no native HLS, and the CSP has no `worker-src blob:`.
 - Output device selection lives in `features/media/audioOutput.svelte.ts`. Local media routed through Web Audio follows the `AudioContext` sink; remote and background elements use `HTMLMediaElement.setSinkId`. The chosen endpoint is a shared device setting (`vyu-system-audio-output`), not profile-scoped. Chromium exposes only the default output until one microphone grant is given, so the full list is loaded explicitly from Settings and no prompt runs at launch.

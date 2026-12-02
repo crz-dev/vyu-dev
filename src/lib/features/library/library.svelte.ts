@@ -77,6 +77,7 @@ import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
 import {
   AUDIO_EXTS,
+  COMIC_EXTS,
   DOCUMENT_EXTS,
   IMAGE_EXTS,
   VIDEO_EXTS,
@@ -98,7 +99,7 @@ const RESERVED_COLLECTION_DEVICE_NAME =
 const IMAGE_SET = new Set(IMAGE_EXTS);
 const VIDEO_SET = new Set(VIDEO_EXTS);
 const AUDIO_SET = new Set(AUDIO_EXTS);
-const DOCUMENT_SET = new Set(DOCUMENT_EXTS);
+const DOCUMENT_SET = new Set([...DOCUMENT_EXTS, ...COMIC_EXTS]);
 
 type ViewInfoSource =
   | { kind: "folder"; path: string; files: string[]; folders: string[] }

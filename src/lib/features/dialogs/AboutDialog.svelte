@@ -119,7 +119,7 @@
                 >{t("dialogs.about.formats.images")}</span
               >
               <span class="about-format-items"
-                >JPG · PNG · GIF · WebP · BMP · HEIC · AVIF · TIFF · JXL</span
+                >JPG · PNG · GIF · WebP · BMP · HEIC · AVIF · TIFF · JXL · JFIF</span
               >
             </div>
             <div class="about-sep"></div>
@@ -128,7 +128,7 @@
                 >{t("dialogs.about.formats.videos")}</span
               >
               <span class="about-format-items"
-                >MP4 · MKV · MOV · AVI · WebM · WMV · M4V · MPG · TS</span
+                >MP4 · MKV · MOV · AVI · WebM · WMV · M4V · MPG · TS · M2TS</span
               >
             </div>
             <div class="about-sep"></div>
@@ -137,7 +137,7 @@
                 >{t("dialogs.about.formats.audio")}</span
               >
               <span class="about-format-items"
-                >MP3 · AAC · WAV · FLAC · M4A · OGG · WMA · AIFF · Opus</span
+                >MP3 · AAC · WAV · FLAC · M4A · M4B · OGG · WMA · AIFF · Opus</span
               >
             </div>
             <div class="about-sep"></div>
@@ -146,7 +146,7 @@
                 >{t("dialogs.about.formats.other")}</span
               >
               <span class="about-format-items"
-                >PSD · PDF · SVG · ICO · RAW · ALAC · M3U · M3U8 · PLS</span
+                >PSD · PDF · SVG · ICO · RAW · M3U · M3U8 · PLS · CBZ · CBR</span
               >
             </div>
           </div>

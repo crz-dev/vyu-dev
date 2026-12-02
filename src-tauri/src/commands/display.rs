@@ -9,7 +9,7 @@ use crate::constants::{
     BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, FFMPEG_IMAGE_EXTS_RUST, RAW_IMAGE_EXTS_RUST,
     REMUX_VIDEO_EXTS_RUST,
 };
-use crate::util::{check_cache, ffmpeg_command, hash_path_xxh3};
+use crate::util::{check_cache, ffmpeg_command, hash_path_xxh3, open_image_auto};
 
 const DISPLAY_CACHE_MAX: u64 = 2 * 1024 * 1024 * 1024;
 const EVICTION_MARGIN: u64 = 50 * 1024 * 1024;
@@ -233,7 +233,7 @@ pub async fn prepare_display_image(
             }
             Ok(Some(cached_clone.to_string_lossy().to_string()))
         } else {
-            let img = image::open(&path_clone)
+            let img = open_image_auto(Path::new(&path_clone))
                 .map_err(|e| format!("Failed to decode {} for display: {e}", ext_clone))?;
 
             let mut jpeg_bytes: Vec<u8> = Vec::new();

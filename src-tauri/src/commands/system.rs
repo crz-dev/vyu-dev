@@ -12,7 +12,15 @@ use crate::state::tray::TrayMenuLabels;
 use crate::state::window::{PipActive, WindowAnimation};
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-const CONTEXT_KINDS: [&str; 5] = ["image", "video", "audio", "document", ".pdf"];
+const CONTEXT_KINDS: [&str; 7] = [
+    "image",
+    "video",
+    "audio",
+    "document",
+    ".pdf",
+    ".cbz",
+    ".cbr",
+];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

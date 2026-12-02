@@ -3,8 +3,8 @@ use std::sync::Arc;
 use tokio::sync::{oneshot, Mutex, Semaphore};
 
 use crate::constants::{
-    AUDIO_EXTS_RUST, DOCUMENT_EXTS_RUST, FFMPEG_IMAGE_EXTS_RUST, IMAGE_EXTS_RUST,
-    RAW_IMAGE_EXTS_RUST, VIDEO_EXTS_RUST,
+    AUDIO_EXTS_RUST, COMIC_EXTS_RUST, DOCUMENT_EXTS_RUST, FFMPEG_IMAGE_EXTS_RUST,
+    IMAGE_EXTS_RUST, RAW_IMAGE_EXTS_RUST, VIDEO_EXTS_RUST,
 };
 
 #[derive(serde::Serialize)]
@@ -168,6 +168,7 @@ pub struct ThumbState {
     pub video_sem: Semaphore,
     pub audio_sem: Semaphore,
     pub preview_sem: Semaphore,
+    pub comic_sem: Semaphore,
     pub inflight: InFlightRegistry,
 }
 
@@ -178,12 +179,15 @@ impl ThumbState {
             video_sem: Semaphore::new(2),
             audio_sem: Semaphore::new(2),
             preview_sem: Semaphore::new(1),
+            comic_sem: Semaphore::new(2),
             inflight: InFlightRegistry::new(),
         }
     }
 
     pub fn sem_for_kind(&self, kind: &MediaKind) -> &Semaphore {
-        if kind.is_image && !kind.is_ffmpeg_image && !kind.is_raw {
+        if kind.is_comic {
+            &self.comic_sem
+        } else if kind.is_image && !kind.is_ffmpeg_image && !kind.is_raw {
             &self.image_sem
         } else if kind.is_video || kind.is_ffmpeg_image || kind.is_raw {
             &self.video_sem
@@ -250,6 +254,7 @@ pub struct MediaKind {
     pub is_video: bool,
     pub is_audio: bool,
     pub is_document: bool,
+    pub is_comic: bool,
     pub is_ffmpeg_image: bool,
     pub is_raw: bool,
 }
@@ -261,6 +266,7 @@ impl MediaKind {
             is_video: false,
             is_audio: false,
             is_document: false,
+            is_comic: false,
             is_ffmpeg_image: false,
             is_raw: false,
         };
@@ -279,6 +285,8 @@ impl MediaKind {
             kind.is_audio = true;
         } else if DOCUMENT_EXTS_RUST.contains(&ext) {
             kind.is_document = true;
+        } else if COMIC_EXTS_RUST.contains(&ext) {
+            kind.is_comic = true;
         }
 
         kind
@@ -456,6 +464,24 @@ mod tests {
         assert!(!kind.is_video);
         assert!(!kind.is_audio);
         assert!(kind.is_document);
+        assert!(!kind.is_comic);
+    }
+
+    #[test]
+    fn test_media_kind_comic() {
+        for ext in ["cbz", "cbr"] {
+            let kind = MediaKind::from_ext(ext);
+            assert!(kind.is_comic);
+            assert!(!kind.is_document);
+            assert!(!kind.is_image);
+        }
+    }
+
+    #[test]
+    fn test_media_kind_added_aliases() {
+        assert!(MediaKind::from_ext("jfif").is_image);
+        assert!(MediaKind::from_ext("ico").is_image);
+        assert!(MediaKind::from_ext("m4b").is_audio);
     }
 
     #[test]

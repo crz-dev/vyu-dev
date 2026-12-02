@@ -12,11 +12,14 @@ use futures::StreamExt;
 use image::GenericImageView;
 use tauri::Manager;
 
+use crate::commands::comics::comic_first_page_image;
 use crate::constants::{
     DOCUMENT_EXTS_RUST, FFMPEG_THUMB_TIMEOUT, THUMB_JPEG_QUALITY, THUMB_SHORT_SIDE,
 };
 use crate::types::{MediaKind, ThumbState};
-use crate::util::{canonicalize_path, format_data_url, hash_path_xxh3, run_ffmpeg};
+use crate::util::{
+    canonicalize_path, format_data_url, hash_path_xxh3, open_image_auto, run_ffmpeg,
+};
 
 const DEFAULT_MAX_CACHE_BYTES: u64 = 500 * 1024 * 1024;
 const EVICTION_MARGIN: u64 = 10 * 1024 * 1024;
@@ -51,7 +54,11 @@ fn open_jpeg_scaled(path: &Path, short_side: u32) -> Result<image::DynamicImage,
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
-        .map(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+        .map(|e| {
+            e.eq_ignore_ascii_case("jpg")
+                || e.eq_ignore_ascii_case("jpeg")
+                || e.eq_ignore_ascii_case("jfif")
+        })
         .unwrap_or(false);
     if !ext {
         return Err("not a JPEG".into());
@@ -335,7 +342,8 @@ fn thumbnail_via_ffmpeg(
         if let Ok(Some(_)) = fast_result {
             let cached_thumb = thumb_path.to_path_buf();
             match open_jpeg_scaled(thumb_path, size).or_else(|_| {
-                image::open(thumb_path).map_err(|e| format!("Failed to open embedded JPEG: {e}"))
+                open_image_auto(thumb_path)
+                    .map_err(|e| format!("Failed to open embedded JPEG: {e}"))
             }) {
                 Ok(img) => {
                     let bytes = encode_and_save_thumbnail(
@@ -422,7 +430,7 @@ async fn thumbnail_for_path(
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
     let kind = MediaKind::from_ext(&ext);
 
-    if !kind.is_image && !kind.is_video && !kind.is_audio && !kind.is_document {
+    if !kind.is_image && !kind.is_video && !kind.is_audio && !kind.is_document && !kind.is_comic {
         return Ok(String::new());
     }
 
@@ -490,14 +498,26 @@ async fn thumbnail_for_path(
             }
 
             // Non-JPEG images > 50MB use FFmpeg to avoid full-resolution memory spike
-            let is_jpeg = matches!(path_c.rsplit('.').next().unwrap_or(""), "jpg" | "jpeg");
+            let is_jpeg = matches!(
+                path_c.rsplit('.').next().unwrap_or(""),
+                "jpg" | "jpeg" | "jfif"
+            );
             let use_ffmpeg_for_large =
                 use_image_crate && !is_jpeg && src_meta.len() > 50 * 1024 * 1024;
 
-            let jpeg_bytes: Vec<u8> = if use_image_crate && !use_ffmpeg_for_large {
+            let jpeg_bytes: Vec<u8> = if kind.is_comic {
+                let img = comic_first_page_image(&path_c)?;
+                encode_and_save_thumbnail(
+                    &img,
+                    &thumb_path,
+                    &src_path,
+                    thumb_size,
+                    Path::new(&path_c),
+                )?
+            } else if use_image_crate && !use_ffmpeg_for_large {
                 // Decode once and produce both common sizes (120 + 256) from the same image
                 let img = open_jpeg_scaled(Path::new(&path_c), thumb_size).or_else(|_| {
-                    image::open(Path::new(&path_c))
+                    open_image_auto(Path::new(&path_c))
                         .map_err(|e| format!("Failed to open image: {e}"))
                 })?;
 

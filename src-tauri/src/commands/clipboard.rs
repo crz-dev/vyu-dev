@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::constants::{CREATE_NO_WINDOW, RAW_IMAGE_EXTS_RUST};
-use crate::util::{ffmpeg_command, hash_path_xxh3};
+use crate::util::{ffmpeg_command, hash_path_xxh3, open_image_auto};
 
 #[tauri::command]
 pub async fn copy_image_to_clipboard(path: String) -> Result<(), String> {
@@ -28,12 +28,13 @@ pub async fn copy_image_to_clipboard(path: String) -> Result<(), String> {
                 ])
                 .status()
                 .map_err(|e| format!("Failed to run ffmpeg for RAW clipboard: {e}"))?;
-            let decoded = image::open(&temp_png)
+            let decoded = open_image_auto(&temp_png)
                 .map_err(|e| format!("Failed to decode RAW for clipboard: {e}"))?;
             let _ = fs::remove_file(&temp_png);
             decoded
         } else {
-            image::open(&path).map_err(|e| format!("Failed to open image: {e}"))?
+            open_image_auto(std::path::Path::new(&path))
+                .map_err(|e| format!("Failed to open image: {e}"))?
         };
 
         let rgba = img.to_rgba8();

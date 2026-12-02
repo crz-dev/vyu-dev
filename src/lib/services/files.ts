@@ -6,6 +6,7 @@ import {
   VIDEO_EXTS,
   AUDIO_EXTS,
   DOCUMENT_EXTS,
+  COMIC_EXTS,
 } from "$lib/shared/constants";
 import type { SortMode } from "$lib/shared/constants";
 import type { BatchStatItem } from "$lib/shared/types";
@@ -176,6 +177,7 @@ export function anchorCloneCopies(list: string[]): string[] {
 
 export function typeRank(ext: string): number {
   if (DOCUMENT_EXTS.includes(ext)) return 0;
+  if (COMIC_EXTS.includes(ext)) return 0;
   if (ext === "gif") return 2;
   if (IMAGE_EXTS.includes(ext)) return 1;
   if (VIDEO_EXTS.includes(ext)) return 3;
