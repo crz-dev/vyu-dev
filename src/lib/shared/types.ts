@@ -182,6 +182,19 @@ export interface ComicInfo {
   pageCount: number;
 }
 
+export interface ComicOcrWord {
+  line: number;
+  text: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface ComicOcrPage {
+  words: ComicOcrWord[];
+}
+
 export interface LibraryTypeCounts {
   images: number;
   videos: number;

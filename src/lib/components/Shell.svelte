@@ -59,6 +59,7 @@
     isVideo,
     isAudio,
     isPdf,
+    isComic,
     playing,
     getMediaEl,
     clearTimestamps,
@@ -231,6 +232,7 @@
     ctxShowInExplorer,
     ctxProperties,
     ctxSearchPdf,
+    ctxSearchComic,
     ctxShare,
     ctxDelete,
     ctxClearMarkers,
@@ -277,6 +279,7 @@
     isVideo: boolean;
     isAudio: boolean;
     isPdf: boolean;
+    isComic: boolean;
     isRemote: boolean;
     playing: boolean;
     getMediaEl: () => HTMLMediaElement | null;
@@ -456,6 +459,7 @@
     ctxShowInExplorer: () => void;
     ctxProperties: () => void;
     ctxSearchPdf: () => void;
+    ctxSearchComic: () => void;
     ctxShare: () => void;
     ctxDelete: () => void;
     ctxClearMarkers: () => void;
@@ -1023,6 +1027,7 @@
     {isVideo}
     {isAudio}
     {isPdf}
+    {isComic}
     {isRemote}
     {getMediaEl}
     {pdfPageCount}
@@ -1071,6 +1076,7 @@
     {ctxEqualizer}
     {ctxShowInExplorer}
     {ctxSearchPdf}
+    {ctxSearchComic}
     {ctxShare}
     {ctxDelete}
     {ctxClearMarkers}

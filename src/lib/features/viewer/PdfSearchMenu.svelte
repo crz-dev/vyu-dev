@@ -13,6 +13,9 @@
     matchCase,
     wholeWord,
     regex,
+    placeholder,
+    hint = "",
+    hintError = false,
     onSearch,
     onNext,
     onPrev,
@@ -26,6 +29,9 @@
     matchCase: boolean;
     wholeWord: boolean;
     regex: boolean;
+    placeholder?: string;
+    hint?: string;
+    hintError?: boolean;
     onSearch: (value: string) => void;
     onNext: () => void;
     onPrev: () => void;
@@ -184,7 +190,7 @@
           bind:this={inputEl}
           class="pdf-search-input"
           type="text"
-          placeholder={t("shell.viewer.pdf.findPlaceholder")}
+          placeholder={placeholder ?? t("shell.viewer.pdf.findPlaceholder")}
           value={query}
           oninput={(e) => onSearch(e.currentTarget.value)}
           onkeydown={(e) => {
@@ -200,7 +206,9 @@
           <span class="pdf-search-count">
             {results > 0
               ? `${current}/${results}`
-              : t("shell.viewer.pdf.noResults")}
+              : hint
+                ? ""
+                : t("shell.viewer.pdf.noResults")}
           </span>
         {/if}
         <button
@@ -266,6 +274,9 @@
           </svg>
         </button>
       </div>
+      {#if hint}
+        <div class="pdf-search-hint" class:error={hintError}>{hint}</div>
+      {/if}
       <div class="edit-menu-row pdf-search-sub-row">
         <button
           class="edit-menu-btn sub tooltip-below"

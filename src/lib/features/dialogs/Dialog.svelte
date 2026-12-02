@@ -61,6 +61,7 @@
     isVideo,
     isAudio,
     isPdf,
+    isComic,
     isRemote,
     getMediaEl,
     pdfPageCount,
@@ -84,6 +85,7 @@
     ctxShowInExplorer,
     ctxShare,
     ctxSearchPdf,
+    ctxSearchComic,
     ctxEdit,
     ctxMarkup,
     ctxEffects,
@@ -141,6 +143,7 @@
     isVideo: boolean;
     isAudio: boolean;
     isPdf: boolean;
+    isComic: boolean;
     isRemote: boolean;
     getMediaEl: () => HTMLMediaElement | null;
     pdfPageCount: number;
@@ -167,6 +170,7 @@
     ctxShowInExplorer: () => void;
     ctxShare: () => void;
     ctxSearchPdf: () => void;
+    ctxSearchComic: () => void;
     ctxEdit: () => void;
     ctxMarkup: () => void;
     ctxEffects: () => void;
@@ -1520,6 +1524,162 @@
             {t("dialogs.dialog.menu.delete")}
           </button>
         {/if}
+      {:else if isComic}
+        <button
+          class="ctx-item green"
+          onclick={ctxCopyImage}
+          role="menuitem"
+          style="animation-delay: 0ms"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+            ><rect
+              x="8"
+              y="8"
+              width="13"
+              height="13"
+              rx="2"
+              stroke="currentColor"
+              stroke-width="2"
+            /><path
+              d="M4 16V5a1 1 0 011-1h11"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /></svg
+          >
+          {t("dialogs.dialog.menu.copyPage")}
+        </button>
+        {@render queueMenuItem()}
+
+        <div class="ctx-sep"></div>
+        <button
+          class="ctx-item blue"
+          onclick={ctxSearchComic}
+          role="menuitem"
+          style="animation-delay: 110ms"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+            ><circle
+              cx="11"
+              cy="11"
+              r="8"
+              stroke="currentColor"
+              stroke-width="2"
+            /><line
+              x1="21"
+              y1="21"
+              x2="16.65"
+              y2="16.65"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /></svg
+          >
+          {t("dialogs.dialog.menu.search")}
+        </button>
+        <button
+          class="ctx-item blue"
+          onclick={ctxMarkup}
+          role="menuitem"
+          style="animation-delay: 165ms"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+            ><path
+              d="M12 20h9"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /><path
+              d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /></svg
+          >
+          {t("dialogs.dialog.menu.markup")}
+        </button>
+        <div class="ctx-sep"></div>
+        <button
+          class="ctx-item yellow"
+          onclick={ctxShare}
+          role="menuitem"
+          style="animation-delay: 165ms"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+            ><path
+              d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 00-2.91-.09z"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /><path
+              d="m12 15-3-3a22 22 0 012-3.95A12.88 12.88 0 0122 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 01-4 2z"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            /><path
+              d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /><path
+              d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /></svg
+          >
+          {t("dialogs.dialog.menu.share")}
+        </button>
+        <button
+          class="ctx-item yellow"
+          onclick={ctxShowInExplorer}
+          role="menuitem"
+          style="animation-delay: 220ms"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+            ><path
+              d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
+              stroke="currentColor"
+              stroke-width="2"
+            /></svg
+          >
+          {t("dialogs.dialog.menu.showInExplorer")}
+        </button>
+        <div class="ctx-sep"></div>
+        <button
+          class="ctx-item red"
+          onclick={ctxDelete}
+          role="menuitem"
+          style="animation-delay: 330ms"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+            ><polyline
+              points="3 6 5 6 21 6"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /><path
+              d="M19 6l-1 14H6L5 6"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /><path
+              d="M10 11v6M14 11v6"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /><path
+              d="M9 6V4h6v2"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /></svg
+          >
+          {t("dialogs.dialog.menu.delete")}
+        </button>
       {:else if !isVideo}
         <button
           class="ctx-item green"

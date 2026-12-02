@@ -1629,6 +1629,8 @@
         if (isTypingTarget(e.target)) return;
         if (isPdf && keybindStore.matches("pdf-find", e)) {
           pdf.toggleFind();
+        } else if (isComic && keybindStore.matches("pdf-find", e)) {
+          comic.toggleFind();
         }
         return;
       }
@@ -1638,6 +1640,10 @@
         e.preventDefault();
         e.stopPropagation();
         pdf.toggleFind();
+      } else if (isComic && keybindStore.matches("pdf-find", e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        comic.toggleFind();
       }
     }
     window.addEventListener("keydown", captureFind, { capture: true });
@@ -1831,12 +1837,18 @@
     ctxPropertiesFn,
     ctxShareFn,
     ctxSearchPdfFn,
+    ctxSearchComicFn,
     ctxDelete,
   } = createContextActionFns({
     filePath: () => filePath,
+    comicPagePath: () => {
+      if (!isComic) return "";
+      return comic.state.pages[comic.state.currentPage - 1]?.cachedPath ?? "";
+    },
     videoEl: () => videoEl,
     openFrameInViewer: (path) => loadFile(path),
     togglePdfFindBar: () => pdf.toggleFind(),
+    toggleComicFindBar: () => comic.toggleFind(),
     pdfRightClickedCanvas: () => pdfRightClickedCanvas,
     closeContextMenu,
     editing,
@@ -1931,6 +1943,7 @@
     isVideo,
     isAudio,
     isPdf,
+    isComic,
     playing,
     getMediaEl,
     clearTimestamps: clearAllTimestamps,
@@ -2531,6 +2544,7 @@
   ctxProperties={ctxPropertiesFn}
   ctxShare={ctxShareFn}
   ctxSearchPdf={ctxSearchPdfFn}
+  ctxSearchComic={ctxSearchComicFn}
   ctxClearMarkers={ctxClearMarkersFn}
   clipDeleteConfirm={clips.clipDeleteConfirm}
   deleteConfirm={deleteStore.deleteConfirm}

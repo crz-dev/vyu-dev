@@ -9,6 +9,7 @@ import type {
   AudioLoudnessInfo,
   SubtitleDocument,
   ComicInfo,
+  ComicOcrPage,
 } from "$lib/shared/types";
 import { getFileExt } from "$lib/services/files";
 import { arrayBufferToBase64 } from "$lib/shared/base64";
@@ -1273,6 +1274,13 @@ export async function extractComicPage(
   size?: number,
 ): Promise<string> {
   return invoke("extract_comic_page", { path, index, size: size ?? null });
+}
+
+export async function ocrComicPage(
+  path: string,
+  index: number,
+): Promise<ComicOcrPage> {
+  return invoke("ocr_comic_page", { path, index });
 }
 
 export async function prepareDisplayPath(path: string): Promise<string> {

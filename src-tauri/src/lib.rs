@@ -122,6 +122,7 @@ pub fn run() {
             prepare_video_display,
             list_comic_pages,
             extract_comic_page,
+            ocr_comic_page,
             extract_cover_art,
             copy_image_to_clipboard,
             fix_media,
