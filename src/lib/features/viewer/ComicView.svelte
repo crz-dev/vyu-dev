@@ -5,6 +5,7 @@
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { loadPdfBookmarks, savePdfBookmarks } from "$lib/services/database";
   import type { ComicStore } from "./comic.svelte";
 
   let {
@@ -26,10 +27,11 @@
   let containerWidth = $state(0);
   let containerHeight = $state(0);
   let showPagePanel = $state(false);
-  let dualPage = $state(false);
   let singlePage = $state(false);
   let nightMode = $state(false);
-  let fitWidth = $state(true);
+  let fitWidth = $state(false);
+  let rotation = $state(0);
+  let bookmarks = $state<number[]>([]);
   let zoom = $state(1);
   let autoScrollPlaying = $state(false);
   let autoScrollSpeed = 28;
@@ -45,32 +47,42 @@
   const currentPageWrapper = $derived(pageWrapperRefs[currentPage - 1] ?? null);
   const currentPageImage = $derived(pageImageRefs[currentPage - 1] ?? null);
 
-  const availableWidth = $derived(
-    dualPage && !singlePage
-      ? Math.max(160, (containerWidth - 44) / 2)
-      : Math.max(160, containerWidth - 32),
-  );
+  const rotated = $derived(rotation % 180 !== 0);
+  const availableWidth = $derived(Math.max(160, containerWidth - 32));
   const availableHeight = $derived(Math.max(160, containerHeight - 32));
   const displayScale = $derived.by(() => {
     const width = page?.width || 800;
     const height = page?.height || 1200;
+    const visualWidth = rotated ? height : width;
+    const visualHeight = rotated ? width : height;
     const fit = fitWidth
-      ? availableWidth / width
-      : Math.min(availableWidth / width, availableHeight / height);
+      ? availableWidth / visualWidth
+      : Math.min(availableWidth / visualWidth, availableHeight / visualHeight);
     return Math.max(0.05, fit * zoom);
   });
 
-  function pageWidth(index: number): number {
+  function scaledWidth(index: number): number {
     const item = comic.state.pages[index];
     const width = item?.width || page?.width || 800;
     return Math.max(1, Math.round(width * displayScale));
   }
 
-  function pageAspect(index: number): string {
+  function scaledHeight(index: number): number {
     const item = comic.state.pages[index];
-    const width = item?.width || page?.width || 800;
     const height = item?.height || page?.height || 1200;
-    return `${width} / ${height}`;
+    return Math.max(1, Math.round(height * displayScale));
+  }
+
+  function wrapperWidth(index: number): number {
+    return rotated ? scaledHeight(index) : scaledWidth(index);
+  }
+
+  function wrapperHeight(index: number): number {
+    return rotated ? scaledWidth(index) : scaledHeight(index);
+  }
+
+  function pageAspect(index: number): string {
+    return `${wrapperWidth(index)} / ${wrapperHeight(index)}`;
   }
 
   function pageNode(pageNum: number): HTMLElement | null {
@@ -95,20 +107,29 @@
     if (showPagePanel) comic.preloadThumbs();
   }
 
-  function toggleDualPage(): void {
-    dualPage = !dualPage;
-    if (dualPage) singlePage = false;
-    requestAnimationFrame(() => updateCurrentPage());
-  }
-
   function toggleSinglePage(): void {
     singlePage = !singlePage;
-    if (singlePage) dualPage = false;
     requestAnimationFrame(() => updateCurrentPage());
   }
 
   function toggleNightMode(): void {
     nightMode = !nightMode;
+  }
+
+  function rotate(): void {
+    rotation = (rotation + 90) % 360;
+    requestAnimationFrame(() => updateCurrentPage());
+  }
+
+  function toggleBookmark(): void {
+    const pageNum = comic.state.currentPage;
+    bookmarks = bookmarks.includes(pageNum)
+      ? bookmarks.filter((page) => page !== pageNum)
+      : [...bookmarks, pageNum];
+    void savePdfBookmarks(
+      filePath,
+      JSON.stringify(bookmarks.map((page) => ({ page, color: "", title: "" }))),
+    );
   }
 
   function toggleAutoScroll(): void {
@@ -151,14 +172,6 @@
     zoom = Math.max(0.25, Math.min(4, zoom - e.deltaY * 0.002));
   }
 
-  function zoomIn(): void {
-    zoom = Math.min(4, zoom + 0.15);
-  }
-
-  function zoomOut(): void {
-    zoom = Math.max(0.25, zoom - 0.15);
-  }
-
   function onKeydown(e: KeyboardEvent): void {
     const target = e.target as HTMLElement;
     if (
@@ -188,12 +201,6 @@
       e.stopPropagation();
       fitWidth = !fitWidth;
       zoom = 1;
-      return;
-    }
-    if (keybindStore.matches("pdf-dual-page", e)) {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleDualPage();
       return;
     }
     if (keybindStore.matches("pdf-single-page", e)) {
@@ -270,10 +277,36 @@
     didInitialScroll = false;
     showPagePanel = false;
     zoom = 1;
-    fitWidth = true;
-    dualPage = false;
+    fitWidth = false;
+    rotation = 0;
     singlePage = false;
     autoScrollPlaying = false;
+    bookmarks = [];
+  });
+
+  $effect(() => {
+    const path = filePath;
+    let cancelled = false;
+    if (!path) return;
+    void loadPdfBookmarks(path)
+      .then((raw) => {
+        if (cancelled || path !== filePath || !raw) return;
+        const parsed = JSON.parse(raw) as unknown;
+        if (!Array.isArray(parsed)) return;
+        bookmarks = parsed
+          .map((entry) =>
+            typeof entry === "number"
+              ? entry
+              : Number((entry as { page?: unknown })?.page),
+          )
+          .filter((page) => Number.isFinite(page) && page > 0);
+      })
+      .catch(() => {
+        bookmarks = [];
+      });
+    return () => {
+      cancelled = true;
+    };
   });
 
   let markupDocumentKey = "";
@@ -321,7 +354,6 @@
 
 <div
   class="pdf-viewer"
-  class:dual-page={dualPage && !singlePage}
   class:fit-width={fitWidth}
   class:night={nightMode}
   bind:this={containerEl}
@@ -329,96 +361,6 @@
   onwheel={handleWheel}
   onscroll={onScroll}
 >
-  <div class="pdf-view-controls comic-quick-controls">
-    <button
-      class="pdf-panel-action tooltip-below"
-      data-tooltip={t("shell.viewer.pdf.openIndex")}
-      aria-label={t("shell.viewer.pdf.openIndex")}
-      onclick={togglePagePanel}
-    >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M4 6h16M4 12h16M4 18h16" />
-      </svg>
-    </button>
-    <button
-      class="pdf-panel-action tooltip-below"
-      class:active={fitWidth}
-      aria-pressed={fitWidth}
-      data-tooltip={tooltipLabel(
-        t("shell.viewer.pdf.fitWidth"),
-        "pdf-fit-width",
-      )}
-      aria-label={t("shell.viewer.pdf.fitWidth")}
-      onclick={() => {
-        fitWidth = true;
-        zoom = 1;
-      }}
-    >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <rect x="3" y="5" width="18" height="14" rx="1.5" />
-        <path d="M7 12h10M9 9.5 6.5 12 9 14.5M15 9.5 17.5 12 15 14.5" />
-      </svg>
-    </button>
-    <button
-      class="pdf-panel-action tooltip-below"
-      data-tooltip={t("shell.viewer.comic.zoomOut")}
-      aria-label={t("shell.viewer.comic.zoomOut")}
-      onclick={zoomOut}
-    >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        aria-hidden="true"
-      >
-        <path d="M5 12h14" />
-      </svg>
-    </button>
-    <button
-      class="pdf-panel-action tooltip-below"
-      data-tooltip={t("shell.viewer.comic.zoomIn")}
-      aria-label={t("shell.viewer.comic.zoomIn")}
-      onclick={zoomIn}
-    >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        aria-hidden="true"
-      >
-        <path d="M12 5v14M5 12h14" />
-      </svg>
-    </button>
-  </div>
-
   {#if showPagePanel}
     <div
       class="pdf-page-panel"
@@ -427,77 +369,6 @@
       <div class="pdf-page-panel-header">
         <span class="pdf-page-panel-title">{t("shell.viewer.pdf.index")}</span>
         <div class="pdf-page-panel-head-actions">
-          <button
-            class="pdf-panel-head-btn tooltip-below"
-            data-tooltip={t("shell.viewer.comic.zoomOut")}
-            aria-label={t("shell.viewer.comic.zoomOut")}
-            onclick={zoomOut}
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M5 12h14" />
-            </svg>
-          </button>
-          <button
-            class="pdf-panel-head-btn tooltip-below"
-            data-tooltip={t("shell.viewer.comic.zoomIn")}
-            aria-label={t("shell.viewer.comic.zoomIn")}
-            onclick={zoomIn}
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              aria-hidden="true"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-          </button>
-          <button
-            class="pdf-panel-head-btn tooltip-below"
-            class:active={nightMode}
-            aria-pressed={nightMode}
-            data-tooltip={nightMode
-              ? t("shell.viewer.pdf.dayMode")
-              : t("shell.viewer.pdf.nightMode")}
-            aria-label={nightMode
-              ? t("shell.viewer.pdf.dayMode")
-              : t("shell.viewer.pdf.nightMode")}
-            onclick={toggleNightMode}
-          >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              {#if nightMode}
-                <circle cx="12" cy="12" r="4" />
-                <path
-                  d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"
-                />
-              {:else}
-                <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5Z" />
-              {/if}
-            </svg>
-          </button>
           <button
             class="pdf-page-panel-close"
             onclick={() => (showPagePanel = false)}
@@ -520,37 +391,90 @@
           </button>
         </div>
       </div>
-      <div class="pdf-page-panel-list pdf-page-panel-grid">
-        {#each comic.state.pages as item, i (item.index)}
-          <div
-            class="pdf-page-panel-item"
-            class:active={currentPage === i + 1}
-            role="button"
-            tabindex="0"
-            onclick={() => goToPage(i + 1)}
-            onkeydown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                goToPage(i + 1);
-              }
-            }}
+      <div class="pdf-panel-actions">
+        <button
+          class="pdf-panel-action tooltip-below"
+          class:active={nightMode}
+          aria-pressed={nightMode}
+          data-tooltip={nightMode
+            ? t("shell.viewer.pdf.dayMode")
+            : t("shell.viewer.pdf.nightMode")}
+          aria-label={nightMode
+            ? t("shell.viewer.pdf.dayMode")
+            : t("shell.viewer.pdf.nightMode")}
+          onclick={toggleNightMode}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
           >
-            {#if comic.state.thumbs[i]}
-              <img
-                src={comic.state.thumbs[i]}
-                alt=""
-                class="pdf-page-panel-thumb"
+            {#if nightMode}
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"
               />
             {:else}
-              <div class="pdf-page-panel-placeholder"></div>
+              <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5Z" />
             {/if}
-            <span class="pdf-page-panel-num">{i + 1}</span>
-          </div>
-        {/each}
-      </div>
-      <div class="pdf-panel-footer">
+          </svg>
+        </button>
         <button
-          class="pdf-panel-action tooltip-above"
+          class="pdf-panel-action tooltip-below"
+          data-tooltip={`${t("shell.viewer.pdf.rotate")} 90°`}
+          aria-label={t("shell.viewer.pdf.rotate")}
+          onclick={rotate}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" />
+          </svg>
+        </button>
+        <button
+          class="pdf-panel-action tooltip-below"
+          class:active={bookmarks.includes(currentPage)}
+          aria-pressed={bookmarks.includes(currentPage)}
+          data-tooltip={bookmarks.includes(currentPage)
+            ? t("shell.viewer.pdf.removeBookmark")
+            : t("shell.viewer.pdf.bookmarkPage")}
+          aria-label={bookmarks.includes(currentPage)
+            ? t("shell.viewer.pdf.removeBookmark")
+            : t("shell.viewer.pdf.bookmarkPage")}
+          onclick={toggleBookmark}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 3h12v18l-6-4-6 4V3z"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+        <button
+          class="pdf-panel-action tooltip-below"
           class:active={fitWidth}
           aria-pressed={fitWidth}
           data-tooltip={tooltipLabel(
@@ -559,7 +483,7 @@
           )}
           aria-label={t("shell.viewer.pdf.fitWidth")}
           onclick={() => {
-            fitWidth = true;
+            fitWidth = !fitWidth;
             zoom = 1;
           }}
         >
@@ -589,81 +513,7 @@
           </svg>
         </button>
         <button
-          class="pdf-panel-action tooltip-above"
-          class:active={!fitWidth}
-          aria-pressed={!fitWidth}
-          data-tooltip={t("shell.viewer.comic.fitPage")}
-          aria-label={t("shell.viewer.comic.fitPage")}
-          onclick={() => {
-            fitWidth = false;
-            zoom = 1;
-          }}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <rect
-              x="4"
-              y="4"
-              width="16"
-              height="16"
-              rx="1.5"
-              stroke="currentColor"
-              stroke-width="1.5"
-            />
-            <path
-              d="M8 8h8v8H8z"
-              stroke="currentColor"
-              stroke-width="1.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </button>
-        <button
-          class="pdf-panel-action tooltip-above"
-          class:active={dualPage}
-          aria-pressed={dualPage}
-          data-tooltip={tooltipLabel(
-            t("shell.viewer.pdf.dualPage"),
-            "pdf-dual-page",
-          )}
-          aria-label={t("shell.viewer.pdf.dualPage")}
-          onclick={toggleDualPage}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <rect
-              x="3"
-              y="4"
-              width="8"
-              height="16"
-              rx="1.2"
-              stroke="currentColor"
-              stroke-width="1.5"
-            />
-            <rect
-              x="13"
-              y="4"
-              width="8"
-              height="16"
-              rx="1.2"
-              stroke="currentColor"
-              stroke-width="1.5"
-            />
-          </svg>
-        </button>
-        <button
-          class="pdf-panel-action tooltip-above"
+          class="pdf-panel-action tooltip-below"
           class:active={singlePage}
           aria-pressed={singlePage}
           data-tooltip={tooltipLabel(
@@ -698,7 +548,7 @@
           </svg>
         </button>
         <button
-          class="pdf-panel-action tooltip-above"
+          class="pdf-panel-action tooltip-below"
           class:active={autoScrollPlaying}
           aria-pressed={autoScrollPlaying}
           data-tooltip={tooltipLabel(
@@ -734,6 +584,42 @@
           </svg>
         </button>
       </div>
+      <div class="pdf-page-panel-list pdf-page-panel-grid">
+        {#each comic.state.pages as item, i (item.index)}
+          <div
+            class="pdf-page-panel-item"
+            class:active={currentPage === i + 1}
+            role="button"
+            tabindex="0"
+            onclick={() => goToPage(i + 1)}
+            onkeydown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                goToPage(i + 1);
+              }
+            }}
+          >
+            {#if comic.state.thumbs[i]}
+              <img
+                src={comic.state.thumbs[i]}
+                alt=""
+                class="pdf-page-panel-thumb"
+              />
+            {:else}
+              <div class="pdf-page-panel-placeholder"></div>
+            {/if}
+            <span
+              class="pdf-page-panel-num"
+              class:bookmarked={bookmarks.includes(i + 1)}
+              style:background={bookmarks.includes(i + 1)
+                ? "var(--blue-light)"
+                : undefined}
+              style:color={bookmarks.includes(i + 1) ? "#17181a" : undefined}
+              >{i + 1}</span
+            >
+          </div>
+        {/each}
+      </div>
     </div>
   {/if}
 
@@ -748,10 +634,12 @@
     {#each comic.state.pages as item, i (item.index)}
       <div
         class="pdf-page-wrapper"
-        class:right-page={dualPage && (i + 1) % 2 === 0}
         class:hidden-page={singlePage && i + 1 !== currentPage}
         data-comic-page={i}
         bind:this={pageWrapperRefs[i]}
+        style="width: {wrapperWidth(i)}px; height: {rotated
+          ? `${wrapperHeight(i)}px`
+          : 'auto'};"
       >
         {#if item.src}
           <img
@@ -762,7 +650,9 @@
             loading="lazy"
             decoding="async"
             draggable="false"
-            style="width: {pageWidth(i)}px;"
+            style="width: {scaledWidth(i)}px; height: {rotated
+              ? `${scaledHeight(i)}px`
+              : 'auto'}; transform: rotate({rotation}deg);"
             onload={(e) => {
               const img = e.currentTarget as HTMLImageElement;
               comic.setPageSize(i, img.naturalWidth, img.naturalHeight);
@@ -771,7 +661,7 @@
         {:else}
           <div
             class="pdf-canvas comic-page-placeholder"
-            style="width: {pageWidth(i)}px; aspect-ratio: {pageAspect(i)};"
+            style="width: {wrapperWidth(i)}px; aspect-ratio: {pageAspect(i)};"
           ></div>
         {/if}
         <button
@@ -792,7 +682,7 @@
           />
         {/if}
       </div>
-      {#if !dualPage && !singlePage && i < comic.state.pages.length - 1}
+      {#if !singlePage && i < comic.state.pages.length - 1}
         <div class="pdf-page-separator"></div>
       {/if}
     {/each}
@@ -804,15 +694,5 @@
     background: var(--bg-secondary);
     border: 0.5px solid var(--bg-elevated);
     box-sizing: border-box;
-  }
-
-  .comic-quick-controls {
-    gap: 2px;
-    padding: 3px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
-    border: 0.5px solid var(--bg-border);
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(10px);
   }
 </style>
