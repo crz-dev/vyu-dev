@@ -536,7 +536,8 @@ body.marker-pulling .progress-bar {
 }
 
 .time-display {
-  font-size: 13px;
+  font-size: 11.5px;
+  line-height: 16px;
   color: var(--text-secondary);
   font-family: var(--font-mono);
   font-weight: 400;
@@ -1278,9 +1279,11 @@ body.marker-pulling .fs-progress {
   gap: 5px;
   justify-self: start;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 11.5px;
+  line-height: 16px;
   font-family: var(--font-mono);
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .cut-range-times svg {
   color: var(--text-hint);
@@ -2176,8 +2179,10 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   border-radius: 6px;
   border: none;
   background: none;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 16px;
   font-family: var(--font-family);
+  font-weight: 400;
   color: var(--text-secondary);
   cursor: pointer;
   text-align: left;
@@ -2194,7 +2199,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 
 .app-dropdown-item.active {
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .library-item {
@@ -4226,8 +4231,10 @@ main.subtitle-menu-open .subtitle-overlay {
   border-radius: 6px;
   border: none;
   background: none;
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 16px;
   font-family: var(--font-family);
+  font-weight: 400;
   color: var(--text-secondary);
   cursor: pointer;
   text-align: left;
@@ -4242,6 +4249,7 @@ main.subtitle-menu-open .subtitle-overlay {
 .text-font-item.active {
   background: var(--blue-bg-default);
   color: var(--blue-lighter);
+  font-weight: 500;
 }
 
 .text-font-separator {
@@ -4935,7 +4943,8 @@ body.marker-pulling .audio-waveform-bar {
   width: auto;
   height: auto;
   padding: 0;
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 16px;
   font-family: var(--font-mono);
   text-align: right;
   white-space: nowrap;
@@ -5163,7 +5172,8 @@ body.marker-pulling .audio-waveform-bar {
   grid-template-columns: 1fr minmax(0, 3fr) 1fr;
 }
 .audio-info-row .audio-info-time {
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 16px;
   font-family: var(--font-mono);
   font-weight: 400;
   color: var(--text-secondary);

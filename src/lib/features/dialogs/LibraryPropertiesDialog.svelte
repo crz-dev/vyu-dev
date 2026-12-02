@@ -383,13 +383,14 @@
 
   .library-section-label {
     margin: 0 0 0 2px;
-    font-size: 9px;
-    line-height: 1;
-    letter-spacing: 0.08em;
+    font-size: 11px;
+    line-height: 16px;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--text-hint);
     font-family: var(--font-display);
     font-weight: 600;
+    font-stretch: 115%;
   }
 
   .library-details-grid {
@@ -453,7 +454,8 @@
   .library-stat-label,
   .library-detail-label {
     flex-shrink: 0;
-    font-size: 9.5px;
+    font-size: 12px;
+    line-height: 16px;
     color: var(--text-muted);
     white-space: nowrap;
   }
@@ -467,7 +469,8 @@
     white-space: nowrap;
     font-family: var(--font-mono);
     font-weight: 400;
-    font-size: 10.5px;
+    font-size: 11.5px;
+    line-height: 16px;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
@@ -552,7 +555,9 @@
     flex: 1 1 0;
     min-width: 0;
     padding: 6px 8px;
-    font-size: 10.5px;
+    font-size: 13px;
+    line-height: 16px;
+    font-weight: 400;
     white-space: nowrap;
   }
 

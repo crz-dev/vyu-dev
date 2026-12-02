@@ -233,6 +233,7 @@ main.pip.pip-moving .pip-audio-stage {
 .pip-menu .ctx-item[aria-checked="true"] {
   background: color-mix(in srgb, var(--text-primary) 14%, transparent);
   color: var(--text-primary);
+  font-weight: 500;
 }
 
 .pip-menu .ctx-item[aria-checked="true"]:hover {

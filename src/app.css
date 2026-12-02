@@ -16,7 +16,7 @@ body {
 }
 button {
   font-family: var(--font-family);
-  font-weight: 550;
+  font-weight: 400;
 }
 :focus-visible {
   outline: none !important;

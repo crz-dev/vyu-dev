@@ -1020,7 +1020,8 @@
   }
 
   .audio-chapter-tooltip-time {
-    font-size: 10px;
+    font-size: 11.5px;
+    line-height: 16px;
     color: var(--text-muted);
     font-family: var(--font-mono);
     font-weight: 400;
