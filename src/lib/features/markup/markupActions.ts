@@ -19,11 +19,18 @@ export interface MarkupActionsDeps {
     startWatching: (path: string) => void;
   };
   getPdfPageCanvas?: () => HTMLCanvasElement | null;
+  getIsComic?: () => boolean;
+  getComicPagePath?: () => string;
 }
 
 export function createMarkupActions(deps: MarkupActionsDeps) {
   async function handleMarkupApply(keepBackup?: boolean) {
     if (markup.strokes.length === 0) return;
+    if (deps.getIsComic?.()) {
+      const saved = await exportComicPageMarkup();
+      if (saved) markup.clearAllStrokes();
+      return;
+    }
     if (markup.currentPage > 0) {
       await applyPdfMarkup(keepBackup);
       return;
@@ -98,6 +105,10 @@ export function createMarkupActions(deps: MarkupActionsDeps) {
 
   async function handleMarkupExport() {
     if (markup.strokes.length === 0) return;
+    if (deps.getIsComic?.()) {
+      await exportComicPageMarkup();
+      return;
+    }
     if (markup.currentPage > 0) {
       await exportPdfPageMarkup();
       return;
@@ -130,6 +141,48 @@ export function createMarkupActions(deps: MarkupActionsDeps) {
           ? err.message
           : locale.t("editing.markup.toast.exportFailed");
       showToast({ message, color: "red" });
+    }
+  }
+
+  async function exportComicPageMarkup(): Promise<boolean> {
+    const pagePath = deps.getComicPagePath?.() ?? "";
+    if (!pagePath) {
+      showToast({
+        message: locale.t("editing.markup.toast.exportFailed"),
+        color: "red",
+      });
+      return false;
+    }
+    const pageNum = markup.currentPage > 0 ? markup.currentPage : 1;
+    const outputPath = await save({
+      defaultPath:
+        deps.getFileName().replace(/\.[^.]+$/, "") + `_p${pageNum}_marked.png`,
+      filters: [
+        { name: locale.t("editing.filter.image"), extensions: ["png"] },
+      ],
+    });
+    if (!outputPath) return false;
+
+    try {
+      await renderMarkupOnImage(
+        pagePath,
+        markup.strokes,
+        outputPath,
+        markup.displayWidth,
+        markup.displayHeight,
+      );
+      showToast({
+        message: locale.t("editing.markup.toast.exported"),
+        color: "green",
+      });
+      return true;
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : locale.t("editing.markup.toast.exportFailed");
+      showToast({ message, color: "red" });
+      return false;
     }
   }
 

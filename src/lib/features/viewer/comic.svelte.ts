@@ -5,6 +5,7 @@ import type { ComicPageInfo } from "$lib/shared/types";
 
 export interface ComicPage extends ComicPageInfo {
   src: string;
+  cachedPath: string;
   width: number;
   height: number;
 }
@@ -15,14 +16,13 @@ export interface ComicState {
   currentPage: number;
   loading: boolean;
   error: string;
-  scale: number;
-  fitWidth: boolean;
+  thumbs: Record<number, string>;
 }
 
 export type ComicStore = ReturnType<typeof createComic>;
 
-const MIN_SCALE = 0.5;
-const MAX_SCALE = 4;
+const THUMB_SIZE = 320;
+const MAX_CONCURRENT_EXTRACTIONS = 2;
 
 export function createComic() {
   const state = $state<ComicState>({
@@ -31,24 +31,42 @@ export function createComic() {
     currentPage: 1,
     loading: false,
     error: "",
-    scale: 1,
-    fitWidth: true,
+    thumbs: {},
   });
 
   let loadGen = 0;
   let currentPath = "";
   let srcNonce = 0;
   const pageRequests = new Map<number, Promise<string>>();
+  const thumbRequests = new Map<number, Promise<string>>();
+  let activeExtractions = 0;
+  const extractionQueue: Array<() => void> = [];
 
-  function clampScale(scale: number): number {
-    return Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale));
+  async function acquireExtractionSlot(): Promise<void> {
+    if (activeExtractions < MAX_CONCURRENT_EXTRACTIONS) {
+      activeExtractions++;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      extractionQueue.push(() => {
+        activeExtractions++;
+        resolve();
+      });
+    });
+  }
+
+  function releaseExtractionSlot(): void {
+    activeExtractions = Math.max(0, activeExtractions - 1);
+    extractionQueue.shift()?.();
   }
 
   function resetPages(): void {
     state.pages = [];
     state.pageCount = 0;
     state.currentPage = 1;
+    state.thumbs = {};
     pageRequests.clear();
+    thumbRequests.clear();
   }
 
   async function ensurePage(index: number): Promise<string> {
@@ -61,14 +79,23 @@ export function createComic() {
 
     const gen = loadGen;
     const path = currentPath;
-    const request = extractComicPage(path, index)
-      .then((cachedPath) => {
+    const request = (async () => {
+      await acquireExtractionSlot();
+      try {
+        if (gen !== loadGen || path !== currentPath) return "";
+        const cachedPath = await extractComicPage(path, index);
         if (!cachedPath || gen !== loadGen || path !== currentPath) return "";
         const src = `${convertFileSrc(cachedPath)}?v=${++srcNonce}`;
         const current = state.pages[index];
-        if (current) current.src = src;
+        if (current) {
+          current.src = src;
+          current.cachedPath = cachedPath;
+        }
         return src;
-      })
+      } finally {
+        releaseExtractionSlot();
+      }
+    })()
       .catch((err) => {
         console.error("Comic page extraction failed:", err);
         return "";
@@ -81,10 +108,63 @@ export function createComic() {
     return request;
   }
 
+  async function ensureThumb(index: number): Promise<string> {
+    if (index < 0 || index >= state.pages.length) return "";
+    const cached = state.thumbs[index];
+    if (cached) return cached;
+
+    const pending = thumbRequests.get(index);
+    if (pending) return pending;
+
+    const gen = loadGen;
+    const path = currentPath;
+    const request = (async () => {
+      await acquireExtractionSlot();
+      try {
+        if (gen !== loadGen || path !== currentPath) return "";
+        const cachedPath = await extractComicPage(path, index, THUMB_SIZE);
+        if (!cachedPath || gen !== loadGen || path !== currentPath) return "";
+        const src = `${convertFileSrc(cachedPath)}?v=${++srcNonce}`;
+        state.thumbs[index] = src;
+        return src;
+      } finally {
+        releaseExtractionSlot();
+      }
+    })()
+      .catch((err) => {
+        console.error("Comic thumbnail extraction failed:", err);
+        return "";
+      })
+      .finally(() => {
+        thumbRequests.delete(index);
+      });
+
+    thumbRequests.set(index, request);
+    return request;
+  }
+
   function ensureAround(index: number): void {
     void ensurePage(index);
     void ensurePage(index + 1);
     void ensurePage(index - 1);
+  }
+
+  function preloadThumbs(): void {
+    const gen = loadGen;
+    const run = async () => {
+      // The first page also completes the full CBR extraction; starting the
+      // rest after it prevents duplicate solid-archive decoding.
+      await ensureThumb(0);
+      let next = 1;
+      const worker = async () => {
+        while (gen === loadGen && next < state.pages.length) {
+          const index = next++;
+          await ensureThumb(index);
+        }
+      };
+      for (let i = 0; i < 3; i++) void worker();
+    };
+    void run();
   }
 
   async function loadFile(path: string): Promise<void> {
@@ -100,6 +180,7 @@ export function createComic() {
       state.pages = info.pages.map((page) => ({
         ...page,
         src: "",
+        cachedPath: "",
         width: 0,
         height: 0,
       }));
@@ -162,44 +243,18 @@ export function createComic() {
     setCurrentPage(page);
   }
 
-  function setScale(scale: number): void {
-    state.scale = clampScale(scale);
-    state.fitWidth = false;
-  }
-
-  function zoomIn(): void {
-    setScale(state.scale + 0.15);
-  }
-
-  function zoomOut(): void {
-    setScale(state.scale - 0.15);
-  }
-
-  function toggleFitWidth(): void {
-    state.fitWidth = !state.fitWidth;
-    if (state.fitWidth) state.scale = 1;
-  }
-
-  function resetZoom(): void {
-    state.scale = 1;
-    state.fitWidth = true;
-  }
-
   return {
     state,
     loadFile,
     cleanup,
     ensurePage,
+    ensureThumb,
     ensureAround,
+    preloadThumbs,
     setPageSize,
     setCurrentPage,
     prevPage,
     nextPage,
     goToPage,
-    setScale,
-    zoomIn,
-    zoomOut,
-    toggleFitWidth,
-    resetZoom,
   };
 }

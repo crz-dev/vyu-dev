@@ -272,7 +272,7 @@ fn extract_rar_pages(
     order.sort_by_key(|(archive_index, _)| *archive_index);
 
     for (archive_index, page_index) in order {
-        let cached = comic_page_cache_path(app, path, page_index as u32);
+        let cached = comic_page_cache_path(app, path, page_index as u32, None);
         if cached.exists() {
             // Keep the solid decoder aligned even when a page is already cached.
             let mut sink = std::io::sink();
@@ -289,7 +289,7 @@ fn extract_rar_pages(
         if bytes.len() as u64 > MAX_PAGE_BYTES {
             return Err("Comic page is too large".into());
         }
-        let jpeg = normalize_page(&bytes)?;
+        let jpeg = normalize_page(&bytes, MAX_DISPLAY_DIMENSION)?;
         fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
         record_display_cache_write(jpeg.len() as u64, &display_cache_dir(app));
     }
@@ -300,14 +300,14 @@ fn decode_page(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     image::load_from_memory(bytes).map_err(|e| format!("Failed to decode comic page: {e}"))
 }
 
-fn fit_page(img: image::DynamicImage) -> image::DynamicImage {
+fn fit_page(img: image::DynamicImage, max_dimension: u32) -> image::DynamicImage {
     let (width, height) = (img.width(), img.height());
-    if width <= MAX_DISPLAY_DIMENSION && height <= MAX_DISPLAY_DIMENSION {
+    if width <= max_dimension && height <= max_dimension {
         return img;
     }
     img.resize(
-        MAX_DISPLAY_DIMENSION,
-        MAX_DISPLAY_DIMENSION,
+        max_dimension,
+        max_dimension,
         image::imageops::FilterType::Triangle,
     )
 }
@@ -328,8 +328,8 @@ fn encode_jpeg(img: &image::DynamicImage, quality: u8) -> Result<Vec<u8>, String
 }
 
 /// Decode a page and normalize it to a browser-safe JPEG.
-fn normalize_page(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let img = fit_page(decode_page(bytes)?);
+fn normalize_page(bytes: &[u8], max_dimension: u32) -> Result<Vec<u8>, String> {
+    let img = fit_page(decode_page(bytes)?, max_dimension);
     encode_jpeg(&img, JPEG_QUALITY)
 }
 
@@ -342,13 +342,19 @@ fn source_mtime(path: &str) -> u64 {
         .unwrap_or(0)
 }
 
-fn comic_page_cache_path(app: &tauri::AppHandle, path: &str, index: u32) -> PathBuf {
+fn comic_page_cache_path(
+    app: &tauri::AppHandle,
+    path: &str,
+    index: u32,
+    size: Option<u32>,
+) -> PathBuf {
     let dir = display_cache_dir(app);
     let canonical = canonicalize_path(path).unwrap_or_else(|_| PathBuf::from(path));
     let canonical_str = canonical.to_string_lossy();
     let hash = hash_path_xxh3(&canonical_str);
     let mtime = source_mtime(&canonical_str);
-    dir.join(format!("{hash}_{mtime}_comic_{index}.jpg"))
+    let suffix = size.map(|s| format!("_t{s}")).unwrap_or_default();
+    dir.join(format!("{hash}_{mtime}_comic_{index}{suffix}.jpg"))
 }
 
 fn page_entries(path: &str) -> Result<(ArchiveKind, Vec<ComicEntry>), String> {
@@ -381,6 +387,7 @@ pub async fn extract_comic_page(
     app: tauri::AppHandle,
     path: String,
     index: u32,
+    size: Option<u32>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (kind, entries) = page_entries(&path)?;
@@ -388,12 +395,27 @@ pub async fn extract_comic_page(
             .get(index as usize)
             .ok_or("Comic page does not exist")?
             .clone();
+        let max_dimension = size
+            .map(|s| s.clamp(64, MAX_DISPLAY_DIMENSION))
+            .unwrap_or(MAX_DISPLAY_DIMENSION);
 
-        let cached = comic_page_cache_path(&app, &path, index);
+        let cached = comic_page_cache_path(&app, &path, index, size);
         if kind == ArchiveKind::Rar {
-            if !cached.exists() {
+            let full = comic_page_cache_path(&app, &path, index, None);
+            if !full.exists() {
                 extract_rar_pages(&app, &path, &entries)?;
             }
+            if size.is_none() {
+                return Ok(full.to_string_lossy().to_string());
+            }
+            if cached.exists() {
+                return Ok(cached.to_string_lossy().to_string());
+            }
+            let bytes =
+                fs::read(&full).map_err(|e| format!("Failed to read cached CBR page: {e}"))?;
+            let jpeg = normalize_page(&bytes, max_dimension)?;
+            fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
+            record_display_cache_write(jpeg.len() as u64, &display_cache_dir(&app));
             return Ok(cached.to_string_lossy().to_string());
         }
 
@@ -402,7 +424,7 @@ pub async fn extract_comic_page(
         }
 
         let bytes = read_entry_bytes(&path, kind, &entry)?;
-        let jpeg = normalize_page(&bytes)?;
+        let jpeg = normalize_page(&bytes, max_dimension)?;
         fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
         record_display_cache_write(jpeg.len() as u64, &display_cache_dir(&app));
         Ok(cached.to_string_lossy().to_string())

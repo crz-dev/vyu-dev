@@ -1718,6 +1718,13 @@
             ? pdf.state.pages[idx].canvasRef
             : null;
         },
+        getIsComic: () => isComic,
+        getComicPagePath: () => {
+          const idx = comic.state.currentPage - 1;
+          return idx >= 0 && idx < comic.state.pages.length
+            ? comic.state.pages[idx].cachedPath
+            : "";
+        },
       });
     }
     return _markupActions;
