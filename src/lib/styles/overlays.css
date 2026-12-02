@@ -3808,7 +3808,7 @@ main.fullscreen .pdf-page-panel {
 }
 
 .settings-nav {
-  width: 180px;
+  width: 168px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
