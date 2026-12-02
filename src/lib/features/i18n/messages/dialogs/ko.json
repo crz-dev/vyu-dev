@@ -103,6 +103,7 @@
   "dialog.properties.size": "크기",
   "dialog.properties.title": "속성",
   "dialog.properties.type": "유형",
+  "dialog.properties.typeComic": "만화 압축 파일",
   "dialog.properties.typeDocument": "문서 (PDF)",
   "dialog.properties.typeFolder": "폴더",
   "dialog.properties.typeImage": "이미지",

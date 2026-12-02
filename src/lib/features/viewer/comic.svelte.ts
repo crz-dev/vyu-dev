@@ -55,6 +55,7 @@ export interface ComicState {
   findTotal: number;
   findError: string;
   findHighlights: ComicFindHighlight[];
+  scrollRequest: number;
 }
 
 export type ComicStore = ReturnType<typeof createComic>;
@@ -83,6 +84,7 @@ export function createComic() {
     findTotal: 0,
     findError: "",
     findHighlights: [],
+    scrollRequest: 0,
   });
 
   let loadGen = 0;
@@ -557,6 +559,7 @@ export function createComic() {
 
   function goToPage(page: number): void {
     setCurrentPage(page);
+    state.scrollRequest++;
   }
 
   return {

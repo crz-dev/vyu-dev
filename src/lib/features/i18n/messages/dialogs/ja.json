@@ -103,6 +103,7 @@
   "dialog.properties.size": "サイズ",
   "dialog.properties.title": "プロパティ",
   "dialog.properties.type": "種類",
+  "dialog.properties.typeComic": "コミックアーカイブ",
   "dialog.properties.typeDocument": "ドキュメント (PDF)",
   "dialog.properties.typeFolder": "フォルダー",
   "dialog.properties.typeImage": "画像",

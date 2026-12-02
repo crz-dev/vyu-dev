@@ -26,6 +26,9 @@
     pdfCurrentPage: number;
     pdfPageCount: number;
     pdfGoToPage: (page: number) => void;
+    comicCurrentPage: number;
+    comicPageCount: number;
+    comicGoToPage: (page: number) => void;
     fileName: string;
     handleViewerScroll: (e: WheelEvent) => void;
     drawActive: boolean;
@@ -69,6 +72,9 @@
     pdfCurrentPage,
     pdfPageCount,
     pdfGoToPage,
+    comicCurrentPage,
+    comicPageCount,
+    comicGoToPage,
     fileName,
     handleViewerScroll,
     drawActive,
@@ -105,8 +111,14 @@
   let pageInputValue = $state("");
   let pageInputEl: HTMLInputElement | null = $state(null);
 
+  const paged = $derived(isPdf || isComic);
+  const pagedCurrentPage = $derived(
+    isComic ? comicCurrentPage : pdfCurrentPage,
+  );
+  const pagedPageCount = $derived(isComic ? comicPageCount : pdfPageCount);
+
   function beginPageEdit() {
-    pageInputValue = String(pdfCurrentPage);
+    pageInputValue = String(pagedCurrentPage);
     pageEditing = true;
     void tick().then(() => {
       pageInputEl?.focus();
@@ -118,7 +130,9 @@
     if (!pageEditing) return;
     pageEditing = false;
     const parsed = Number.parseInt(pageInputValue, 10);
-    if (Number.isFinite(parsed)) pdfGoToPage(parsed);
+    if (!Number.isFinite(parsed)) return;
+    if (isComic) comicGoToPage(parsed);
+    else pdfGoToPage(parsed);
   }
 
   function cancelPageEdit() {
@@ -139,7 +153,7 @@
   }
 
   $effect(() => {
-    if (!isFullscreen || !isPdf) pageEditing = false;
+    if (!isFullscreen || !paged) pageEditing = false;
   });
 </script>
 
@@ -480,10 +494,10 @@
   {/if}
   <div
     class="fs-page-top"
-    class:visible={isPdf && pdfPageCount > 0 && fsControlsVisible}
+    class:visible={paged && pagedPageCount > 0 && fsControlsVisible}
     class:hidden={!fsControlsVisible}
   >
-    {#if isPdf && pdfPageCount > 0}
+    {#if paged && pagedPageCount > 0}
       {#if pageEditing}
         <input
           bind:this={pageInputEl}
@@ -500,12 +514,12 @@
           class="fs-page-jump tooltip-below"
           data-tooltip={t("shell.viewer.pdf.goToPage")}
           aria-label={t("shell.viewer.pdf.pageOf", {
-            current: pdfCurrentPage,
-            total: pdfPageCount,
+            current: pagedCurrentPage,
+            total: pagedPageCount,
           })}
           onclick={beginPageEdit}
         >
-          {pdfCurrentPage}/{pdfPageCount}
+          {pagedCurrentPage}/{pagedPageCount}
         </button>
       {/if}
     {/if}

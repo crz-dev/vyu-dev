@@ -67,6 +67,8 @@
     pdfPageCount,
     pdfCurrentPage,
     pdfVersion,
+    comicPageCount,
+    comicPageSize,
     pdfPageSize,
     pdfDocumentInfo,
     onPdfSaveAs,
@@ -149,6 +151,8 @@
     pdfPageCount: number;
     pdfCurrentPage: number;
     pdfVersion: string;
+    comicPageCount: number;
+    comicPageSize: string;
     pdfPageSize: string;
     pdfDocumentInfo: string;
     onPdfSaveAs: (
@@ -240,6 +244,7 @@
   }
 
   function fileTypeName(): string {
+    if (isComic) return t("dialogs.dialog.properties.typeComic");
     if (isPdf) return t("dialogs.dialog.properties.typeDocument");
     if (isVideo) return t("dialogs.dialog.properties.typeVideo");
     return t("dialogs.dialog.properties.typeImage");
@@ -2573,6 +2578,67 @@
               <span class="props-v">{pdfVersion}</span>
             </div>
           {/if}
+        {:else if isComic}
+          <div
+            class="props-row"
+            onclick={() => copyPropValue(String(comicPageCount))}
+            onkeydown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                copyPropValue(String(comicPageCount));
+              }
+            }}
+            role="button"
+            tabindex="0"
+          >
+            <span class="props-k">
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                ><path d="M4 4h16v16H4z" /><polyline
+                  points="4 4 12 12 20 4"
+                /></svg
+              >
+              {t("dialogs.dialog.properties.pages")}
+            </span>
+            <span class="props-v">{comicPageCount}</span>
+          </div>
+          {#if comicPageSize}
+            <div
+              class="props-row"
+              onclick={() => copyPropValue(comicPageSize)}
+              onkeydown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  copyPropValue(comicPageSize);
+                }
+              }}
+              role="button"
+              tabindex="0"
+            >
+              <span class="props-k">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  ><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg
+                >
+                {t("dialogs.dialog.properties.pageSize")}
+              </span>
+              <span class="props-v">{comicPageSize}</span>
+            </div>
+          {/if}
         {:else}
           <div
             class="props-row"
@@ -2667,7 +2733,7 @@
             <span class="props-v">{durationDisplay}</span>
           </div>
         {/if}
-        {#if !isPdf}
+        {#if !isPdf && !isComic}
           <div
             class="props-row"
             onclick={() =>
@@ -2712,7 +2778,7 @@
             >
           </div>
         {/if}
-        {#if !isPdf}
+        {#if !isPdf && !isComic}
           <div
             class="props-row"
             onclick={() =>
@@ -2760,7 +2826,7 @@
             </span>
           </div>
         {/if}
-        {#if !isPdf}
+        {#if !isPdf && !isComic}
           <div
             class="props-row"
             onclick={() =>

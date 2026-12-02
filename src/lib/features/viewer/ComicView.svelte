@@ -461,6 +461,14 @@
     requestAnimationFrame(() => scrollToPage(1, false));
   });
 
+  let lastScrollRequest = 0;
+  $effect(() => {
+    const request = comic.state.scrollRequest;
+    if (request === 0 || request === lastScrollRequest) return;
+    lastScrollRequest = request;
+    requestAnimationFrame(() => scrollToPage(comic.state.currentPage, false));
+  });
+
   $effect(() => {
     void filePath;
     didInitialScroll = false;

@@ -58,6 +58,7 @@ export async function copyAllPropertiesToClipboard(
   filePath: string,
   isVideo: boolean,
   isPdf: boolean,
+  isComic: boolean,
   fileExt: string,
   fileDimensions: string,
   fileSize: string,
@@ -66,9 +67,16 @@ export async function copyAllPropertiesToClipboard(
   durationDisplay: string,
   parentFolder: string,
   mediaProps: MediaProperties | null,
+  pageCount = 0,
   privacyMode = false,
 ): Promise<void> {
-  const typeLabel = isPdf ? `Document (PDF)` : isVideo ? "Video" : "Image";
+  const typeLabel = isComic
+    ? "Comic archive"
+    : isPdf
+      ? `Document (PDF)`
+      : isVideo
+        ? "Video"
+        : "Image";
   const lines = [
     `Name: ${fileName}`,
     `Type: ${typeLabel} (${fileExt || "unknown"})`,
@@ -82,6 +90,7 @@ export async function copyAllPropertiesToClipboard(
     `Bit depth: ${showValue(mediaProps?.bit_depth)}`,
     `Frame rate: ${showValue(mediaProps?.frame_rate)}`,
     `Dimensions: ${fileDimensions || "Unknown"}`,
+    ...(pageCount > 0 ? [`Pages: ${pageCount}`] : []),
     ...(isVideo ? [`Duration: ${durationDisplay}`] : []),
     `Size: ${fileSize || "Unknown"}`,
     `Created: ${privacyMode ? "••••••••••••••••••" : fileCreated || "Unknown"}`,

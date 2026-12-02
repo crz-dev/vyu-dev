@@ -1881,6 +1881,12 @@
       filePath,
       isVideo,
       isPdf,
+      isComic,
+      pageCount: isComic
+        ? comic.state.pageCount
+        : isPdf
+          ? pdf.state.pageCount
+          : 0,
       fileDimensions,
       fileSize,
       fileCreated,
@@ -1933,6 +1939,14 @@
     closeTimestampEditor,
   });
 
+  const comicPageSize = $derived.by(() => {
+    if (!isComic) return "";
+    const page = comic.state.pages[comic.state.currentPage - 1];
+    return page && page.width > 0 && page.height > 0
+      ? `${page.width} × ${page.height} px`
+      : "";
+  });
+
   const _shellProps = $derived({
     fileName,
     fileSrc,
@@ -1958,6 +1972,10 @@
     pdfSetScale: pdf.setScale,
     pdfCurrentPage: pdf.state.currentPage,
     pdfGoToPage: pdf.goToPage,
+    comicCurrentPage: comic.state.currentPage,
+    comicPageCount: comic.state.pageCount,
+    comicPageSize,
+    comicGoToPage: comic.goToPage,
     fileDimensions,
     fileSize,
     fileInfoLoading,

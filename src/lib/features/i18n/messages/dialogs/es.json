@@ -104,6 +104,7 @@
   "dialog.properties.size": "Tamaño",
   "dialog.properties.title": "Propiedades",
   "dialog.properties.type": "Tipo",
+  "dialog.properties.typeComic": "Cómic",
   "dialog.properties.typeDocument": "Documento (PDF)",
   "dialog.properties.typeFolder": "Carpeta",
   "dialog.properties.typeImage": "Imagen",
