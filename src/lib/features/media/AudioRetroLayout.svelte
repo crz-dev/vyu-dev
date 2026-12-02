@@ -226,7 +226,7 @@
     <div class="audio-content-right">
       <div class="audio-filename-row">
         <span class="audio-filename"
-          ><Marquee text={fileName} class="audio-marquee" /></span
+          ><Marquee text={fileName} scrollOnHover class="audio-marquee" /></span
         >
         <button
           class="time-display tooltip-ctrl tooltip-right"

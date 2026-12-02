@@ -212,6 +212,7 @@
     ><Marquee
       text={fileName}
       class="audio-marquee"
+      scrollOnHover
       measureWidth={cassetteInfoRowEl
         ? cassetteInfoRowEl.clientWidth / 3
         : undefined}

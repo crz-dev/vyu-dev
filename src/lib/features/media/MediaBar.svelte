@@ -601,7 +601,7 @@
           onmouseenter={handleFilePositionMouseEnter}
           oncontextmenu={handleFileCountContext}
         >
-          {fileListLength > 0 ? `${currentIndex + 1} / ${fileListLength}` : "—"}
+          {fileListLength > 0 ? `${currentIndex + 1}/${fileListLength}` : "—"}
         </button>
       {/if}
     </div>

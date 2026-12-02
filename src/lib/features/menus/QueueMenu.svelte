@@ -7,6 +7,7 @@
   import { saveQueueAsPlaylist } from "$lib/features/playlists/playlistActions";
   import { getFileName, getParentFolder } from "$lib/services/files";
   import { showToast } from "$lib/components/toast.svelte";
+  import Marquee from "$lib/components/Marquee.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
   const t = locale.t;
@@ -359,20 +360,6 @@
         .pop() ?? ""
     );
   }
-
-  // Split long names so the head can ellipsize while the tail (including the
-  // extension) stays visible, producing a middle truncation in the row.
-  function splitQueueName(name: string): { head: string; tail: string } {
-    const dot = name.lastIndexOf(".");
-    const ext = dot > 0 ? name.slice(dot) : "";
-    const stem = ext ? name.slice(0, dot) : name;
-    if (stem.length <= 14) return { head: name, tail: "" };
-    const tailLength = Math.min(14, Math.max(8, Math.round(stem.length * 0.4)));
-    return {
-      head: stem.slice(0, stem.length - tailLength),
-      tail: `${stem.slice(stem.length - tailLength)}${ext}`,
-    };
-  }
 </script>
 
 <svelte:window onmousedown={handleWindowMouseDown} />
@@ -503,7 +490,6 @@
           onscroll={handleListScroll}
         >
           {#each queue.items as path, index (path)}
-            {@const queueName = splitQueueName(getFileName(path))}
             <div
               class="queue-row"
               class:dragging={dragIndex === index}
@@ -551,13 +537,18 @@
                 onclick={() => playQueued(path)}
                 title={t("menus.queue.playNow")}
               >
-                <span class="queue-row-name">
-                  <span class="queue-name-head">{queueName.head}</span>
-                  {#if queueName.tail}<span class="queue-name-tail"
-                      >{queueName.tail}</span
-                    >{/if}
-                </span>
-                <span class="queue-row-folder">{folderLabel(path)}</span>
+                <Marquee
+                  class="queue-row-name"
+                  text={getFileName(path)}
+                  scrollOnHover
+                  truncateMiddle
+                />
+                <Marquee
+                  class="queue-row-folder"
+                  text={folderLabel(path)}
+                  scrollOnHover
+                  truncateMiddle
+                />
               </button>
               <button
                 class="queue-row-remove"

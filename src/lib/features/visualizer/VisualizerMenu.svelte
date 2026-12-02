@@ -513,7 +513,6 @@
     font-size: 7px;
     font-weight: 600;
     letter-spacing: 0.08em;
-    text-transform: uppercase;
   }
 
   .visualizer-metric-value {

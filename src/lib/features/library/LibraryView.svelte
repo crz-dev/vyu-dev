@@ -6506,7 +6506,6 @@
     font-family: var(--font-family);
     font-size: 10px;
     color: var(--text-dim, #555);
-    text-transform: uppercase;
     letter-spacing: 0.5px;
     writing-mode: vertical-rl;
     text-orientation: mixed;
@@ -6908,7 +6907,6 @@
     font-size: 11px;
     font-weight: 600;
     color: var(--text-muted, #888);
-    text-transform: uppercase;
     letter-spacing: 0.5px;
     border-bottom: 1px solid var(--bg-border, #2a2a2a);
     font-family: var(--font-display);
@@ -7236,8 +7234,8 @@
     border: 0.5px solid var(--bg-border, #2a2a2a);
     border-radius: 12px;
     padding: 0;
-    min-width: 340px;
-    max-width: 400px;
+    width: 380px;
+    max-width: calc(100vw - 32px);
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.8);
   }
 
@@ -7246,8 +7244,8 @@
   }
 
   .library-dialog-sm {
-    min-width: 300px;
-    max-width: 360px;
+    width: 380px;
+    max-width: calc(100vw - 32px);
   }
 
   .library-dialog-header {
@@ -7348,7 +7346,6 @@
     font-size: 11px;
     color: var(--text-dim, #555);
     letter-spacing: 0.3px;
-    text-transform: uppercase;
   }
 
   .library-dialog-thumb-btn {

@@ -400,6 +400,7 @@
   backdrop-filter: blur(3px) saturate(85%);
   animation: uiOverlayFadeIn 160ms ease backwards;
 }
+/* Dialog width scale: big 640 (settings), medium 480 (content dialogs), small 380 (confirmations). About and the PDF signature pad are intentionally unique. */
 .delete-dialog {
   background: color-mix(
     in srgb,
@@ -629,7 +630,7 @@
 
 /* ── Corruption dialog ─────────────────────────────────── */
 .corruption-dialog {
-  width: 340px;
+  width: 380px;
 }
 .corruption-reason {
   font-size: 12px;
@@ -1811,7 +1812,7 @@ main.fullscreen .pdf-page-panel {
   position: fixed;
 }
 .pdf-password-card {
-  width: 320px;
+  width: 380px;
   max-width: 100%;
   display: flex;
   flex-direction: column;
@@ -2490,7 +2491,7 @@ main.fullscreen .pdf-page-panel {
 }
 
 .props-dialog {
-  width: 440px;
+  width: 480px;
   max-width: calc(100vw - 32px);
   gap: 10px;
   padding: 0 24px 16px;
@@ -2567,7 +2568,10 @@ main.fullscreen .pdf-page-panel {
   font-family: var(--font-mono);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-  word-break: break-word;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .props-v-tech {
   font-weight: 400;
@@ -2631,7 +2635,7 @@ main.fullscreen .pdf-page-panel {
   max-width: calc(100vw - 32px);
 }
 .share-dialog {
-  width: 440px;
+  width: 480px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   gap: 10px;
@@ -2645,7 +2649,7 @@ main.fullscreen .pdf-page-panel {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 18px 20px 10px;
+  padding: 18px 13px 10px;
   padding-right: 48px;
   border-bottom: 1px solid var(--bg-border);
   position: relative;
@@ -2702,10 +2706,12 @@ main.fullscreen .pdf-page-panel {
 .share-section-label {
   margin: 0;
   font-size: 11px;
+  line-height: 16px;
   font-weight: 600;
-  color: var(--text-secondary);
+  font-stretch: 115%;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
   font-family: var(--font-display);
-  line-height: 1.1;
   padding-bottom: 4px;
   display: flex;
   align-items: center;
@@ -3072,7 +3078,7 @@ main.fullscreen .pdf-page-panel {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 18px 20px 10px;
+  padding: 18px 15px 10px;
   padding-right: 48px;
   border-bottom: 0.5px solid var(--bg-elevated);
   position: relative;
@@ -3131,7 +3137,7 @@ main.fullscreen .pdf-page-panel {
 
 /* ── Edit confirmation dialogs ──────────────────────── */
 .edit-confirm-dialog {
-  width: 360px;
+  width: 380px;
 }
 .edit-confirm-header {
   display: flex;
@@ -3281,7 +3287,7 @@ main.fullscreen .pdf-page-panel {
 
 /* ── Delete confirmation dialog ─────────────────────── */
 .delete-confirm-dialog {
-  width: 300px;
+  width: 380px;
   padding: 14px 16px;
   gap: 6px;
 }
@@ -3648,7 +3654,7 @@ main.fullscreen .pdf-page-panel {
 }
 
 .settings-dialog {
-  width: 620px;
+  width: 640px;
   max-width: calc(100vw - 32px);
   gap: 0;
   padding: 0;
@@ -3802,7 +3808,7 @@ main.fullscreen .pdf-page-panel {
 }
 
 .settings-nav {
-  width: 142px;
+  width: 180px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -4147,7 +4153,6 @@ main.fullscreen .pdf-page-panel {
   font-weight: 600;
   font-stretch: 115%;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--text-muted);
   font-family: var(--font-display);
   user-select: none;
@@ -4302,6 +4307,7 @@ main.fullscreen .pdf-page-panel {
   font-family: var(--font-mono);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   text-align: right;
   white-space: nowrap;
   overflow: hidden;
@@ -4645,7 +4651,7 @@ main.fullscreen .pdf-page-panel {
 
 /* Accessibility dialog */
 .accessibility-dialog {
-  width: 620px;
+  width: 640px;
   max-width: calc(100vw - 32px);
   gap: 0;
   padding: 0;
@@ -6156,10 +6162,13 @@ main.fullscreen .pdf-page-panel {
   align-items: center;
   justify-content: space-between;
   padding: 5px 8px 6px;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: 11px;
+  line-height: 16px;
   font-family: var(--font-display);
   font-weight: 600;
+  font-stretch: 115%;
+  letter-spacing: 0.06em;
   user-select: none;
 }
 
@@ -6396,7 +6405,6 @@ main.fullscreen .pdf-page-panel {
   font-family: var(--font-family);
   font-weight: 600;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .profile-swatches {
@@ -7573,7 +7581,6 @@ main.fullscreen .pdf-page-panel {
   font-weight: 600;
   font-family: var(--font-display);
   letter-spacing: 0.09em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 

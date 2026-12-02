@@ -125,7 +125,6 @@
   .now-playing-label {
     font-size: 9px;
     letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--text-hint);
     line-height: 1;
   }

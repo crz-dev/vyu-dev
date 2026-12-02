@@ -1,5 +1,6 @@
 <script lang="ts">
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import Marquee from "$lib/components/Marquee.svelte";
 
   let {
     open,
@@ -51,7 +52,7 @@
           </svg>
           <div>
             <p class="delete-title">{t("dialogs.transparency.title")}</p>
-            <p class="delete-subtitle">{fileName}</p>
+            <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
           </div>
         </div>
         <button
