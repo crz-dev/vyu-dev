@@ -552,7 +552,10 @@
     // viewer becomes the panel's containing block (displacing it), and an
     // opacity animation creates a stacking context that would paint the nav
     // button over the panel. Skip the transition while the panel is open.
-    if (pdf.state.showPagePanel && target.classList.contains("pdf-viewer")) {
+    if (
+      (pdf.state.showPagePanel || comic.state.showPagePanel) &&
+      target.classList.contains("pdf-viewer")
+    ) {
       return;
     }
 
@@ -612,7 +615,8 @@
     {#if fileSrc}
       <div
         class="nav-shift"
-        class:index-open={isPdf && pdf.state.showPagePanel}
+        class:index-open={(isPdf && pdf.state.showPagePanel) ||
+          (isComic && comic.state.showPagePanel)}
       >
         <button
           class="nav-btn tooltip-ctrl tooltip-right"
@@ -998,7 +1002,8 @@
   {isAudio}
   {isPdf}
   {isComic}
-  showPagePanel={pdf.state.showPagePanel}
+  showPagePanel={(isPdf && pdf.state.showPagePanel) ||
+    (isComic && comic.state.showPagePanel)}
   pdfCurrentPage={pdf.state.currentPage}
   pdfPageCount={pdf.state.pageCount}
   pdfGoToPage={pdf.goToPage}

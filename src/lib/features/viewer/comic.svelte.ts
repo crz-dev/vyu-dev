@@ -17,6 +17,7 @@ export interface ComicState {
   loading: boolean;
   error: string;
   thumbs: Record<number, string>;
+  showPagePanel: boolean;
 }
 
 export type ComicStore = ReturnType<typeof createComic>;
@@ -32,6 +33,7 @@ export function createComic() {
     loading: false,
     error: "",
     thumbs: {},
+    showPagePanel: false,
   });
 
   let loadGen = 0;
@@ -65,6 +67,7 @@ export function createComic() {
     state.pageCount = 0;
     state.currentPage = 1;
     state.thumbs = {};
+    state.showPagePanel = false;
     pageRequests.clear();
     thumbRequests.clear();
   }
