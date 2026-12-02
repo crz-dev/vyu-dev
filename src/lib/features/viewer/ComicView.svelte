@@ -12,6 +12,7 @@
     savePdfBookmarks,
   } from "$lib/services/database";
   import { PDF_BOOKMARK_COLORS, type PdfBookmark } from "./pdf.svelte";
+  import PdfSearchMenu from "./PdfSearchMenu.svelte";
   import type { ComicStore } from "./comic.svelte";
 
   let {
@@ -68,6 +69,16 @@
   const currentPageImage = $derived(pageImageRefs[currentPage - 1] ?? null);
 
   const rotated = $derived(rotation % 180 !== 0);
+  const searchHint = $derived.by(() => {
+    if (comic.state.findError) return comic.state.findError;
+    if (comic.state.findIndexing) {
+      return t("shell.viewer.comic.indexing", {
+        current: comic.state.findScanned,
+        total: comic.state.findTotal,
+      });
+    }
+    return "";
+  });
   const availableWidth = $derived(Math.max(160, containerWidth - 32));
   const availableHeight = $derived(Math.max(160, containerHeight - 32));
   const displayScale = $derived.by(() => {
@@ -506,6 +517,32 @@
     return () => {
       cancelled = true;
     };
+  });
+
+  let lastFindKey = "";
+  $effect(() => {
+    const query = comic.state.findQuery;
+    const index = comic.state.findCurrentIdx;
+    if (!query || index <= 0) {
+      lastFindKey = "";
+      return;
+    }
+    const match = comic.findCurrentMatch();
+    if (!match) return;
+    const key = `${query}:${index}`;
+    if (key === lastFindKey) return;
+    lastFindKey = key;
+    comic.setCurrentPage(match.pageNum);
+    requestAnimationFrame(() => {
+      const current = containerEl?.querySelector<HTMLElement>(
+        ".comic-find-layer .pdf-highlight-rect.current",
+      );
+      if (current) {
+        current.scrollIntoView({ block: "center", inline: "center" });
+      } else {
+        scrollToPage(match.pageNum, false);
+      }
+    });
   });
 
   let markupDocumentKey = "";
@@ -1023,6 +1060,7 @@
   {:else if comic.state.pageCount > 0}
     {#each comic.state.pages as item, i (item.index)}
       {@const bookmark = bookmarkForPage(i + 1)}
+      {@const findHighlight = comic.findHighlightForPage(i + 1)}
       <div
         class="pdf-page-wrapper"
         class:hidden-page={singlePage && i + 1 !== currentPage}
@@ -1055,6 +1093,24 @@
             style="width: {wrapperWidth(i)}px; aspect-ratio: {pageAspect(i)};"
           ></div>
         {/if}
+        {#if findHighlight}
+          <div
+            class="comic-find-layer"
+            style="width: {scaledWidth(i)}px; height: {scaledHeight(
+              i,
+            )}px; transform: translate(-50%, -50%) rotate({rotation}deg);"
+          >
+            {#each findHighlight.rects as rect}
+              <div
+                class="pdf-highlight-rect"
+                class:current={rect.index === comic.state.findCurrentIdx - 1}
+                style="left: {rect.left * 100}%; top: {rect.top *
+                  100}%; width: {rect.width * 100}%; height: {rect.height *
+                  100}%;"
+              ></div>
+            {/each}
+          </div>
+        {/if}
         <button
           class="pdf-page-label tooltip-ctrl"
           class:bookmarked={!!bookmark}
@@ -1085,9 +1141,35 @@
   {/if}
 </div>
 
+<PdfSearchMenu
+  visible={comic.state.findOpen}
+  query={comic.state.findQuery}
+  results={comic.state.findResults}
+  current={comic.state.findCurrentIdx}
+  matchCase={comic.state.findMatchCase}
+  wholeWord={comic.state.findWholeWord}
+  regex={comic.state.findRegex}
+  placeholder={t("shell.viewer.comic.findPlaceholder")}
+  hint={searchHint}
+  hintError={!!comic.state.findError}
+  onSearch={comic.findText}
+  onNext={comic.findNext}
+  onPrev={comic.findPrev}
+  onClose={comic.toggleFind}
+  onToggleOption={comic.setFindOption}
+/>
+
 <style>
   .pdf-page-wrapper {
     align-items: center;
+  }
+
+  .comic-find-layer {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 2;
+    pointer-events: none;
   }
 
   .pdf-canvas {

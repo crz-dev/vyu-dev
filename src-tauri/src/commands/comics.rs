@@ -8,6 +8,12 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
+use serde::{Deserialize, Serialize};
+use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
+use windows::Media::Ocr::OcrEngine;
+use windows::Storage::Streams::DataWriter;
+use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
+
 use crate::commands::display::{display_cache_dir, record_display_cache_write};
 use crate::constants::{COMIC_EXTS_RUST, COMIC_PAGE_EXTS_RUST};
 use crate::util::{canonicalize_path, hash_path_xxh3};
@@ -18,6 +24,8 @@ const MAX_PAGE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_TOTAL_PAGE_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_DISPLAY_DIMENSION: u32 = 4096;
 const JPEG_QUALITY: u8 = 88;
+const OCR_MAX_DIMENSION: u32 = 2400;
+const OCR_UNAVAILABLE: &str = "OCR_UNAVAILABLE";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ArchiveKind {
@@ -44,6 +52,23 @@ pub struct ComicPageInfo {
 pub struct ComicInfo {
     pub pages: Vec<ComicPageInfo>,
     pub page_count: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComicOcrWord {
+    pub line: u32,
+    pub text: String,
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComicOcrPage {
+    pub words: Vec<ComicOcrWord>,
 }
 
 fn comic_kind(path: &str) -> Option<ArchiveKind> {
@@ -357,6 +382,145 @@ fn comic_page_cache_path(
     dir.join(format!("{hash}_{mtime}_comic_{index}{suffix}.jpg"))
 }
 
+fn comic_ocr_cache_path(app: &tauri::AppHandle, path: &str, index: u32) -> PathBuf {
+    let dir = display_cache_dir(app);
+    let canonical = canonicalize_path(path).unwrap_or_else(|_| PathBuf::from(path));
+    let canonical_str = canonical.to_string_lossy();
+    let hash = hash_path_xxh3(&canonical_str);
+    let mtime = source_mtime(&canonical_str);
+    dir.join(format!("{hash}_{mtime}_comic_{index}.ocr.json"))
+}
+
+/// OCR boxes arrive in page pixels. Store them as fractions so highlighting
+/// survives zoom, rotation and window resizing.
+fn normalized_rect(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    page_width: u32,
+    page_height: u32,
+) -> (f32, f32, f32, f32) {
+    let page_width = page_width.max(1) as f32;
+    let page_height = page_height.max(1) as f32;
+    let left = (x / page_width).clamp(0.0, 1.0);
+    let top = (y / page_height).clamp(0.0, 1.0);
+    let width = (width / page_width).clamp(0.0, 1.0 - left);
+    let height = (height / page_height).clamp(0.0, 1.0 - top);
+    (left, top, width, height)
+}
+
+fn create_ocr_engine() -> Result<OcrEngine, String> {
+    if let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages() {
+        return Ok(engine);
+    }
+    let languages =
+        OcrEngine::AvailableRecognizerLanguages().map_err(|_| OCR_UNAVAILABLE.to_string())?;
+    let count = languages.Size().map_err(|_| OCR_UNAVAILABLE.to_string())?;
+    for index in 0..count {
+        let Ok(language) = languages.GetAt(index) else {
+            continue;
+        };
+        if let Ok(engine) = OcrEngine::TryCreateFromLanguage(&language) {
+            return Ok(engine);
+        }
+    }
+    Err(OCR_UNAVAILABLE.to_string())
+}
+
+fn recognize_page(img: &image::DynamicImage) -> Result<ComicOcrPage, String> {
+    let rgba = img.to_rgba8();
+    let (image_width, image_height) = rgba.dimensions();
+    if image_width == 0 || image_height == 0 {
+        return Ok(ComicOcrPage { words: Vec::new() });
+    }
+
+    // Windows OCR expects BGRA8. Flatten transparency onto white and force
+    // alpha to 255 so clear PNG backgrounds do not read as black.
+    let raw = rgba.as_raw();
+    let mut bgra = Vec::with_capacity(raw.len());
+    for pixel in raw.chunks_exact(4) {
+        let alpha = pixel[3] as u32;
+        let blend =
+            |channel: u8| -> u8 { ((channel as u32 * alpha + 255 * (255 - alpha)) / 255) as u8 };
+        bgra.extend_from_slice(&[blend(pixel[2]), blend(pixel[1]), blend(pixel[0]), 255]);
+    }
+
+    let writer = DataWriter::new().map_err(|e| format!("OCR buffer unavailable: {e}"))?;
+    writer
+        .WriteBytes(&bgra)
+        .map_err(|e| format!("OCR buffer unavailable: {e}"))?;
+    let buffer = writer
+        .DetachBuffer()
+        .map_err(|e| format!("OCR buffer unavailable: {e}"))?;
+    let bitmap = SoftwareBitmap::CreateCopyFromBuffer(
+        &buffer,
+        BitmapPixelFormat::Bgra8,
+        image_width as i32,
+        image_height as i32,
+    )
+    .map_err(|e| format!("OCR bitmap failed: {e}"))?;
+
+    let engine = create_ocr_engine()?;
+    let operation = engine
+        .RecognizeAsync(&bitmap)
+        .map_err(|e| format!("OCR failed: {e}"))?;
+    let result = operation.join().map_err(|e| format!("OCR failed: {e}"))?;
+
+    let lines = result
+        .Lines()
+        .map_err(|e| format!("OCR lines failed: {e}"))?;
+    let line_count = lines.Size().map_err(|e| format!("OCR lines failed: {e}"))?;
+    let mut words = Vec::new();
+    for line_index in 0..line_count {
+        let line = lines
+            .GetAt(line_index)
+            .map_err(|e| format!("OCR lines failed: {e}"))?;
+        let line_words = line.Words().map_err(|e| format!("OCR words failed: {e}"))?;
+        let word_count = line_words
+            .Size()
+            .map_err(|e| format!("OCR words failed: {e}"))?;
+        for word_index in 0..word_count {
+            let word = line_words
+                .GetAt(word_index)
+                .map_err(|e| format!("OCR words failed: {e}"))?;
+            let text = word
+                .Text()
+                .map_err(|e| format!("OCR words failed: {e}"))?
+                .to_string_lossy()
+                .trim()
+                .to_string();
+            if text.is_empty() {
+                continue;
+            }
+            let rect = word
+                .BoundingRect()
+                .map_err(|e| format!("OCR words failed: {e}"))?;
+            let (left, top, width, height) = normalized_rect(
+                rect.X,
+                rect.Y,
+                rect.Width,
+                rect.Height,
+                image_width,
+                image_height,
+            );
+            if width < 0.0005 || height < 0.0005 {
+                continue;
+            }
+            words.push(ComicOcrWord {
+                line: line_index,
+                text,
+                left,
+                top,
+                width,
+                height,
+            });
+        }
+    }
+
+    Ok(ComicOcrPage { words })
+}
+
 fn page_entries(path: &str) -> Result<(ArchiveKind, Vec<ComicEntry>), String> {
     list_entries(path)
 }
@@ -428,6 +592,55 @@ pub async fn extract_comic_page(
         fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
         record_display_cache_write(jpeg.len() as u64, &display_cache_dir(&app));
         Ok(cached.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn ocr_comic_page(
+    app: tauri::AppHandle,
+    path: String,
+    index: u32,
+) -> Result<ComicOcrPage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let cache = comic_ocr_cache_path(&app, &path, index);
+        if let Ok(json) = fs::read_to_string(&cache) {
+            if let Ok(page) = serde_json::from_str::<ComicOcrPage>(&json) {
+                return Ok(page);
+            }
+        }
+
+        let (kind, entries) = page_entries(&path)?;
+        let entry = entries
+            .get(index as usize)
+            .ok_or("Comic page does not exist")?
+            .clone();
+        let full = comic_page_cache_path(&app, &path, index, None);
+        let bytes = if full.exists() {
+            fs::read(&full).map_err(|e| format!("Failed to read cached comic page: {e}"))?
+        } else if kind == ArchiveKind::Rar {
+            extract_rar_pages(&app, &path, &entries)?;
+            fs::read(&full).map_err(|e| format!("Failed to read cached CBR page: {e}"))?
+        } else {
+            read_entry_bytes(&path, kind, &entry)?
+        };
+
+        let img = fit_page(decode_page(&bytes)?, OCR_MAX_DIMENSION);
+        let initialized = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok();
+        let result = recognize_page(&img);
+        if initialized {
+            unsafe { RoUninitialize() };
+        }
+        let page = result?;
+
+        // Caching is an optimization; a failed write must not fail the search.
+        if let Ok(json) = serde_json::to_string(&page) {
+            if fs::write(&cache, &json).is_ok() {
+                record_display_cache_write(json.len() as u64, &display_cache_dir(&app));
+            }
+        }
+        Ok(page)
     })
     .await
     .map_err(|e| format!("Thread join error: {e}"))?
@@ -521,5 +734,43 @@ mod tests {
         assert!(image::load_from_memory(&bytes).is_ok());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn normalized_ocr_rect_clamps_to_page() {
+        let (left, top, width, height) = normalized_rect(100.0, 50.0, 50.0, 25.0, 200, 100);
+        assert!((left - 0.5).abs() < f32::EPSILON);
+        assert!((top - 0.5).abs() < f32::EPSILON);
+        assert!((width - 0.25).abs() < f32::EPSILON);
+        assert!((height - 0.25).abs() < f32::EPSILON);
+
+        let (left, top, width, height) = normalized_rect(-10.0, -10.0, 400.0, 400.0, 200, 100);
+        assert_eq!((left, top, width, height), (0.0, 0.0, 1.0, 1.0));
+    }
+
+    /// Manual OCR smoke test: set `VYU_OCR_TEST_IMAGE` to a rendered PNG with
+    /// the word HELLO, then run this test. Skipped when the variable is unset so
+    /// CI does not depend on an installed Windows OCR language.
+    #[test]
+    fn ocr_reads_text_from_env_image() {
+        let Ok(path) = std::env::var("VYU_OCR_TEST_IMAGE") else {
+            return;
+        };
+        let initialized = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok();
+        let result = image::open(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|img| recognize_page(&fit_page(img, OCR_MAX_DIMENSION)));
+        if initialized {
+            unsafe { RoUninitialize() };
+        }
+        let page = result.expect("OCR failed");
+        let text = page
+            .words
+            .iter()
+            .map(|word| word.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_uppercase();
+        assert!(text.contains("HELLO"), "OCR text was: {text}");
     }
 }

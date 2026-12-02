@@ -1161,6 +1161,15 @@ main.fullscreen .pdf-page-panel {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
+.pdf-search-hint {
+  margin: 5px 2px 0;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.pdf-search-hint.error {
+  color: var(--red);
+}
 .pdf-search-icon-btn {
   width: 22px;
   height: 22px;

@@ -5,6 +5,7 @@ import {
   ctxCopyPath,
   ctxCopyPdfPage,
   ctxSearchPdf,
+  ctxSearchComic,
   ctxShowInExplorer,
   ctxRotate,
   ctxFlip,
@@ -20,9 +21,11 @@ import { loadMediaProperties } from "$lib/features/media/ffmpeg";
 
 export interface ContextActionDeps {
   filePath: () => string;
+  comicPagePath: () => string;
   videoEl: () => HTMLVideoElement | null;
   openFrameInViewer: (path: string) => Promise<void>;
   togglePdfFindBar: () => void;
+  toggleComicFindBar: () => void;
   pdfRightClickedCanvas: () => HTMLCanvasElement | null;
   closeContextMenu: () => void;
   editing: { pushUndo: () => void };
@@ -51,7 +54,7 @@ export function createContextActionFns(deps: ContextActionDeps) {
   }
   async function ctxCopyImageFn() {
     await ctxCopyImage({
-      filePath: deps.filePath(),
+      filePath: deps.comicPagePath() || deps.filePath(),
       closeContextMenu: deps.closeContextMenu,
     });
   }
@@ -137,6 +140,12 @@ export function createContextActionFns(deps: ContextActionDeps) {
       closeContextMenu: deps.closeContextMenu,
     });
   }
+  function ctxSearchComicFn() {
+    ctxSearchComic({
+      toggleFindBar: deps.toggleComicFindBar,
+      closeContextMenu: deps.closeContextMenu,
+    });
+  }
   const ctxDelete = () => deps.deleteActions.ctxDelete(deps.closeContextMenu);
 
   return {
@@ -155,6 +164,7 @@ export function createContextActionFns(deps: ContextActionDeps) {
     ctxPropertiesFn,
     ctxShareFn,
     ctxSearchPdfFn,
+    ctxSearchComicFn,
     ctxDelete,
   };
 }

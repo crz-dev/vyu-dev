@@ -294,3 +294,11 @@ export function ctxSearchPdf(opts: {
   opts.closeContextMenu();
   opts.toggleFindBar();
 }
+
+export function ctxSearchComic(opts: {
+  toggleFindBar: () => void;
+  closeContextMenu: () => void;
+}) {
+  opts.closeContextMenu();
+  opts.toggleFindBar();
+}
