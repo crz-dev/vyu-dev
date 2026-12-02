@@ -503,7 +503,7 @@
           })}
           onclick={beginPageEdit}
         >
-          {pdfCurrentPage} / {pdfPageCount}
+          {pdfCurrentPage}/{pdfPageCount}
         </button>
       {/if}
     {/if}
@@ -519,7 +519,7 @@
       onclick={toggleThumbnailBar}
       oncontextmenu={handleFsPillContext}
     >
-      {currentIndex + 1} / {fileListLength}
+      {currentIndex + 1}/{fileListLength}
     </button>
   {/if}
 {/if}

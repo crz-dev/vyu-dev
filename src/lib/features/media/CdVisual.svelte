@@ -414,10 +414,6 @@
     transition: stroke-dashoffset 0.1s linear;
   }
 
-  .filename-text {
-    text-transform: uppercase;
-  }
-
   .cd-center-label {
     cursor: pointer;
     outline: none;

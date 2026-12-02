@@ -57,7 +57,7 @@
       </svg>
       {#if fileName}
         <span class="album-cover-xlarge-filename"
-          ><Marquee text={fileName} class="album-marquee" /></span
+          ><Marquee text={fileName} scrollOnHover class="album-marquee" /></span
         >
       {/if}
       {#if duration}

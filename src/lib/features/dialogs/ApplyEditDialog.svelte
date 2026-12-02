@@ -1,5 +1,6 @@
 <script lang="ts">
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import Marquee from "$lib/components/Marquee.svelte";
   import type { EditBackupMode } from "$lib/services/storage";
 
   let {
@@ -63,7 +64,7 @@
           </svg>
           <div>
             <p class="delete-title">{t("dialogs.apply.title")}</p>
-            <p class="delete-subtitle">{fileName}</p>
+            <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
           </div>
         </div>
         <button

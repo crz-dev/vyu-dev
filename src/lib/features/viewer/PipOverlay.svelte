@@ -54,7 +54,7 @@
 
   const canNavigate = $derived(fileListLength > 1);
   const positionLabel = $derived(
-    fileListLength > 0 ? `${currentIndex + 1} / ${fileListLength}` : "",
+    fileListLength > 0 ? `${currentIndex + 1}/${fileListLength}` : "",
   );
   const showTimedBar = $derived(isVideo && !isGifVideo);
   const fitLabel = $derived(

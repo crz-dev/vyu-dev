@@ -6,6 +6,7 @@
   import { formatByteSize, formatMetaDate } from "$lib/shared/fileMeta";
   import { obscurePath } from "$lib/shared/privacy";
   import { bouncePropRows } from "./propRows";
+  import Marquee from "$lib/components/Marquee.svelte";
   import type { LibraryViewInfo } from "$lib/shared/types";
 
   const t = locale.t;
@@ -156,7 +157,7 @@
         </svg>
         <div>
           <p class="delete-title">{t("dialogs.dialog.properties.title")}</p>
-          <p class="delete-subtitle">{subtitle()}</p>
+          <Marquee class="delete-subtitle" text={subtitle()} scrollOnHover />
         </div>
         <button
           class="dialog-close-x"
@@ -347,7 +348,7 @@
 
 <style>
   .library-props-dialog {
-    width: 460px;
+    width: 480px;
     gap: 8px;
     padding: 0 22px 14px;
   }
@@ -386,8 +387,7 @@
     font-size: 11px;
     line-height: 16px;
     letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-hint);
+    color: var(--text-muted);
     font-family: var(--font-display);
     font-weight: 600;
     font-stretch: 115%;

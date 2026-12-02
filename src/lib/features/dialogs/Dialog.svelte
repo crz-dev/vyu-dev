@@ -54,6 +54,7 @@
     GIF_MAX_DURATION_SECONDS,
   } from "$lib/shared/constants";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import Marquee from "$lib/components/Marquee.svelte";
 
   let {
     contextMenu,
@@ -1944,7 +1945,7 @@
           </svg>
           <div>
             <p class="delete-title">{t("dialogs.dialog.delete.title")}</p>
-            <p class="delete-subtitle">{fileName}</p>
+            <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
           </div>
         </div>
         <button
@@ -2238,7 +2239,7 @@
         </svg>
         <div>
           <p class="delete-title">{t("dialogs.dialog.properties.title")}</p>
-          <p class="delete-subtitle">{fileName}</p>
+          <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
         </div>
         <button
           class="dialog-close-x"
@@ -2831,11 +2832,14 @@
             >
             {t("dialogs.dialog.properties.folder")}
           </span>
-          <span class="props-v"
-            >{library.privacyMode
+          <Marquee
+            class="props-v"
+            text={library.privacyMode
               ? obscurePath(parentFolder() || unknownValue())
-              : parentFolder() || unknownValue()}</span
-          >
+              : parentFolder() || unknownValue()}
+            scrollOnHover
+            truncateMiddle
+          />
         </div>
         <div
           class="props-row"
@@ -2872,11 +2876,14 @@
             >
             {t("dialogs.dialog.properties.filePath")}
           </span>
-          <span class="props-v"
-            >{library.privacyMode
+          <Marquee
+            class="props-v"
+            text={library.privacyMode
               ? obscurePath(filePath || unknownValue())
-              : filePath || unknownValue()}</span
-          >
+              : filePath || unknownValue()}
+            scrollOnHover
+            truncateMiddle
+          />
         </div>
       </div>
       <div class="props-actions-card">
@@ -2973,7 +2980,7 @@
         </svg>
         <div>
           <p class="delete-title">{t("dialogs.dialog.share.title")}</p>
-          <p class="delete-subtitle">{fileName}</p>
+          <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
         </div>
         <button
           class="dialog-close-x"
@@ -3854,7 +3861,7 @@
             </svg>
             <div>
               <p class="delete-title">{shareConfirmTitle}</p>
-              <p class="delete-subtitle">{fileName}</p>
+              <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
             </div>
           </div>
           <button
