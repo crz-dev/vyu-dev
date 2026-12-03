@@ -139,13 +139,15 @@
   // right edge (the window controls are pinned there) rather than against the
   // next sibling, which would just echo the input's current width.
   function measureRenameLimit(input: HTMLInputElement): number {
-    const topbar = input.parentElement;
+    const topbar = input.closest<HTMLElement>(".topbar");
     if (!topbar) return Number.POSITIVE_INFINITY;
     const topbarStyle = getComputedStyle(topbar);
     const gap = parseFloat(topbarStyle.columnGap) || 0;
+    // The input lives in a filename wrapper so the wrapper and filename can
+    // animate together; reserve the siblings after that wrapper.
     let reserved = 0;
     for (
-      let sibling = input.nextElementSibling;
+      let sibling = input.parentElement?.nextElementSibling;
       sibling;
       sibling = sibling.nextElementSibling
     ) {
@@ -411,45 +413,50 @@
       </svg>
     </button>
   {/if}
-  {#if !libraryOpen}
-    <span class="divider"></span>
-    {#if editing}
-      <input
-        bind:this={inputEl}
-        bind:value={editValue}
-        class="filename-input"
-        class:closing
-        type="text"
-        oninput={() => {
-          if (inputEl && !closing) resizeRenameInput(inputEl);
-        }}
-        onkeydown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commitRename();
-          }
-          if (e.key === "Escape") {
-            e.preventDefault();
-            cancelEdit();
-          }
-        }}
-        onmousedown={(e) => e.stopPropagation()}
-        aria-label={t("menus.app.renameFile")}
-      />
-    {:else}
-      <button
-        class="filename filename-btn"
-        onmouseenter={showFilenameTooltip}
-        onmouseleave={hideFilenameTooltip}
-        onclick={(e) => filePath && fileSrc && startEditing(e.currentTarget)}
-        aria-label={t("menus.app.renameFile")}
-        ><Marquee
-          text={fileName}
-          scrollOnHover
-          class="filename-marquee"
-        /></button
-      >
-    {/if}
+  {#if !libraryOpen && (filePath || fileSrc)}
+    <div
+      class="filename-actions"
+      transition:fly={{ y: -8, duration: 180, opacity: 0.12 }}
+    >
+      <span class="divider"></span>
+      {#if editing}
+        <input
+          bind:this={inputEl}
+          bind:value={editValue}
+          class="filename-input"
+          class:closing
+          type="text"
+          oninput={() => {
+            if (inputEl && !closing) resizeRenameInput(inputEl);
+          }}
+          onkeydown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              commitRename();
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              cancelEdit();
+            }
+          }}
+          onmousedown={(e) => e.stopPropagation()}
+          aria-label={t("menus.app.renameFile")}
+        />
+      {:else}
+        <button
+          class="filename filename-btn"
+          onmouseenter={showFilenameTooltip}
+          onmouseleave={hideFilenameTooltip}
+          onclick={(e) => filePath && fileSrc && startEditing(e.currentTarget)}
+          aria-label={t("menus.app.renameFile")}
+          ><Marquee
+            text={fileName}
+            scrollOnHover
+            class="filename-marquee"
+          /></button
+        >
+      {/if}
+    </div>
   {/if}
   {#if !libraryOpen && fileSrc}
     <div
@@ -622,10 +629,12 @@
 </div>
 
 <style>
+  .filename-actions,
   .file-actions {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
   }
 
   .back-btn {
