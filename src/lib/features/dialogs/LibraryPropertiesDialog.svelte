@@ -375,11 +375,11 @@
   }
 
   .library-details-card {
-    height: 96px;
+    min-height: 96px;
   }
 
   .library-contents-card {
-    height: 140px;
+    min-height: 150px;
   }
 
   .library-section-label {
