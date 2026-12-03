@@ -677,6 +677,7 @@
       {#if info}
         <button
           class="file-info file-info-button tooltip-above"
+          transition:fly={{ y: 10, duration: 180 }}
           data-tooltip={t("dialogs.dialog.properties.title")}
           onclick={onOpenLibraryProperties}
           aria-label={t("dialogs.dialog.properties.openAria")}
@@ -698,13 +699,14 @@
             {/if}
           {/if}
         </button>
-      {:else}
-        <span class="file-info">—</span>
       {/if}
     {:else if !accessibility.hideMediaDetails}
       {#if fileSrc}
         {#if paged && pagedPageCount > 0}
-          <div class="file-info file-info-pdf">
+          <div
+            class="file-info file-info-pdf"
+            transition:fly={{ y: 10, duration: 180 }}
+          >
             {#if infoPageEditing}
               <input
                 bind:this={infoPageInputEl}
@@ -752,6 +754,7 @@
         {:else}
           <button
             class="file-info file-info-button tooltip-above"
+            transition:fly={{ y: 10, duration: 180 }}
             data-tooltip={isAudio
               ? t("media.bar.audioDetails")
               : paged
@@ -770,8 +773,6 @@
             {/if}
           </button>
         {/if}
-      {:else}
-        <span class="file-info">{t("media.bar.noFileOpen")}</span>
       {/if}
     {/if}
   </div>
