@@ -5,11 +5,11 @@
   justify-content: center;
   line-height: 0;
   border-radius: 2px;
-  outline: 4px solid transparent;
+  outline: 6px solid transparent;
   transition: outline-color 0.5s;
 }
 .video-wrapper:hover {
-  outline-color: var(--border-subtle);
+  outline-color: color-mix(in srgb, var(--text-primary) 28%, var(--bg-border));
 }
 .video-inner {
   display: flex;
