@@ -18,6 +18,8 @@ function createMenuVisibilityStore() {
   let aboutInstance = $state(0);
   let feedbackOpen = $state(false);
   let feedbackInstance = $state(0);
+  let networkOpen = $state(false);
+  let networkRequest = $state("");
   let libraryOpen = $state(false);
   let tsMenuOpen = $state(false);
   let loopMenuOpen = $state(false);
@@ -142,6 +144,18 @@ function createMenuVisibilityStore() {
     get feedbackInstance() {
       return feedbackInstance;
     },
+    get networkOpen() {
+      return networkOpen;
+    },
+    set networkOpen(v: boolean) {
+      networkOpen = v;
+    },
+    get networkRequest() {
+      return networkRequest;
+    },
+    set networkRequest(v: string) {
+      networkRequest = v;
+    },
     get libraryOpen() {
       return libraryOpen;
     },
@@ -206,6 +220,7 @@ function createMenuVisibilityStore() {
         helpOpen ||
         aboutOpen ||
         feedbackOpen ||
+        networkOpen ||
         libraryOpen ||
         tsMenuOpen ||
         audioTrackMenuOpen ||
@@ -228,6 +243,7 @@ function createMenuVisibilityStore() {
         helpOpen ||
         aboutOpen ||
         feedbackOpen ||
+        networkOpen ||
         tsMenuOpen ||
         audioTrackMenuOpen ||
         subtitleMenuOpen

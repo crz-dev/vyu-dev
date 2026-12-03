@@ -378,6 +378,53 @@ main:not(.fullscreen).thumbnail-bar-open {
   cursor: pointer;
   animation: emptyIn 220ms ease-out both;
 }
+.empty-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  animation: emptyIn 220ms ease-out both;
+}
+.empty-stack .empty {
+  animation: none;
+}
+.empty-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -10px;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: var(--font-family);
+  font-size: 11px;
+  line-height: 16px;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.18);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    text-decoration-color 0.15s;
+}
+.empty-link-btn:hover {
+  color: var(--text-secondary);
+  background: transparent;
+  text-decoration-color: currentColor;
+}
+.empty-link-btn:focus-visible {
+  outline: none;
+  color: var(--text-primary);
+  box-shadow: none;
+  text-decoration-color: currentColor;
+}
+[data-theme="light"] .empty-link-btn {
+  text-decoration-color: rgba(0, 0, 0, 0.18);
+}
+[data-theme="light"] .empty-link-btn:hover {
+  color: var(--text-primary);
+}
 .empty-icon-frame {
   position: relative;
   width: 64px;

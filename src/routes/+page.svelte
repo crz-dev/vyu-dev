@@ -92,6 +92,8 @@
   import { createGlobalMouseHandler } from "$lib/features/actions/globalMouseHandler";
   import ApplyEditDialog from "$lib/features/dialogs/ApplyEditDialog.svelte";
   import TransparencyConfirmDialog from "$lib/features/dialogs/TransparencyConfirmDialog.svelte";
+  import NetworkDialog from "$lib/features/network/NetworkDialog.svelte";
+  import { stopAllNetworkStreams } from "$lib/features/network/api";
   import { setupInit } from "$lib/services/init";
   import { createPdf } from "$lib/features/viewer/pdf.svelte";
   import { createPdfActions } from "$lib/features/viewer/pdfActions";
@@ -2105,6 +2107,7 @@
     markup.cleanup();
     fxEngine.destroy();
     eqEngine.destroy();
+    void stopAllNetworkStreams().catch(() => {});
     await trackSelection.releaseAllAudioVariants();
     try {
       await invokeCleanupTempFolder();
@@ -2634,6 +2637,10 @@
       {coverArtSrc}
       {navigate}
       {openFileDialog}
+      onOpenLink={() => {
+        menuStore.networkRequest = "";
+        menuStore.networkOpen = true;
+      }}
       {toggleThumbnailBar}
       {handleFsPillContext}
       {minimizeWindow}
@@ -2711,6 +2718,13 @@
   onExportInstead={handleApplyExportInstead}
   onUpdateApplyNoAsk={handleUpdateApplyNoAsk}
   onUpdateKeepBackup={(v) => (editDialogStore.applyKeepBackup = v)}
+/>
+
+<NetworkDialog
+  open={menuStore.networkOpen}
+  initialAddress={menuStore.networkRequest}
+  onClose={() => (menuStore.networkOpen = false)}
+  onOpen={openUrl}
 />
 
 <audio

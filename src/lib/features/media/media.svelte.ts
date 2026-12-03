@@ -22,8 +22,10 @@ import {
   isPdf as pathIsPdf,
   isComic as pathIsComic,
   isBrowserUnsupportedImage,
+  isUncPath,
   needsPlaybackPreparation,
 } from "$lib/shared/mediaKind";
+import { networkFileUrl } from "$lib/features/network/api";
 import type {
   VideoMarker,
   ClipBoundary,
@@ -105,6 +107,23 @@ let srcNonce = Date.now();
 function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// Local files go through the asset protocol. UNC paths are served by the
+// backend's loopback file server so SMB shares get byte-range seeking without
+// putting network paths into the webview's asset scope.
+async function displaySrcFor(
+  sourcePath: string,
+  displayPath: string,
+): Promise<string> {
+  if (isUncPath(sourcePath) && displayPath === sourcePath) {
+    try {
+      return `${await networkFileUrl(sourcePath)}?v=${++srcNonce}`;
+    } catch {
+      // Fall through to the asset protocol; it may still handle the share.
+    }
+  }
+  return `${convertFileSrc(displayPath)}?v=${++srcNonce}`;
 }
 
 export function createMedia(
@@ -273,8 +292,7 @@ export function createMedia(
       const entry: PrefetchEntry = { at: Date.now() };
       if (displayPath) {
         entry.src =
-          getPreloadedUrl(path) ??
-          `${convertFileSrc(displayPath)}?v=${++srcNonce}`;
+          getPreloadedUrl(path) ?? (await displaySrcFor(path, displayPath));
       }
       if (metaResult) {
         const timestamps: VideoMarker[] = [];
@@ -501,10 +519,12 @@ export function createMedia(
         ? cached.src
         : null;
     const preloadedSrc = refresh ? null : getPreloadedUrl(path);
-    const src =
-      cachedSrc ??
-      preloadedSrc ??
-      `${convertFileSrc(await prepareDisplayPath(path))}?v=${++srcNonce}`;
+    let src = cachedSrc ?? preloadedSrc;
+    if (!src) {
+      const displayPath = await prepareDisplayPath(path);
+      if (gen !== loadGen) return false;
+      src = await displaySrcFor(path, displayPath);
+    }
     if (gen !== loadGen) return false;
     set({
       fileSrc: src,
@@ -541,12 +561,13 @@ export function createMedia(
     return true;
   }
 
-  // Remote sources (http/https) bypass the local pipeline: no stat, folder
-  // listing, recents, resume, or track inspection. The URL itself is the src.
+  // Remote sources (http/https, relayed streams, FTP files) bypass the local
+  // pipeline: no stat, folder listing, recents, resume, or track inspection.
+  // The URL itself is the src.
   async function displayRemote(
     url: string,
     set: (data: Partial<MediaState>) => void,
-    remote: { isVideo: boolean; name: string },
+    remote: { mediaKind: "video" | "audio" | "image"; name: string },
   ): Promise<boolean> {
     const gen = ++loadGen;
     clearTimeout(loadingTimer);
@@ -554,14 +575,14 @@ export function createMedia(
 
     onBeforeSwitch("");
     releaseMediaResources();
-    previousWasImage = false;
+    previousWasImage = remote.mediaKind === "image";
 
     set({
       filePath: "",
       fileSrc: "",
       fileName: remote.name,
-      isVideo: remote.isVideo,
-      isAudio: !remote.isVideo,
+      isVideo: remote.mediaKind === "video",
+      isAudio: remote.mediaKind === "audio",
       isPdf: false,
       isComic: false,
       isRemote: true,
