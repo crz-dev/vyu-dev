@@ -869,6 +869,21 @@ export function saveReplayGainMode(mode: ReplayGainMode): void {
   localStorage.setItem("vyu-replaygain-mode", mode);
 }
 
+export type HdrLimit = "no-limit" | "constrained" | "standard";
+
+const HDR_LIMITS: readonly HdrLimit[] = ["no-limit", "constrained", "standard"];
+
+export function loadHdrLimit(): HdrLimit {
+  const value = localStorage.getItem("vyu-hdr-limit");
+  return HDR_LIMITS.includes(value as HdrLimit)
+    ? (value as HdrLimit)
+    : "no-limit";
+}
+
+export function saveHdrLimit(limit: HdrLimit): void {
+  localStorage.setItem("vyu-hdr-limit", limit);
+}
+
 export function loadAudioDelayMs(): number {
   const raw = localStorage.getItem("vyu-audio-delay-ms");
   if (raw === null) return 0;

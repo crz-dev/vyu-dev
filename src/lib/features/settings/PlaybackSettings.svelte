@@ -37,6 +37,30 @@
   let relativeSeekPreview = $state(playbackPrefs.relativeSeekStep);
   let delayPreview = $state(playbackPrefs.audioDelayMs);
 
+  const hdrSupported =
+    typeof CSS !== "undefined" &&
+    CSS.supports("dynamic-range-limit", "standard");
+
+  let hdrDisplay = $state(
+    typeof window !== "undefined" &&
+      window.matchMedia?.("(video-dynamic-range: high)").matches === true,
+  );
+
+  $effect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const query = window.matchMedia("(video-dynamic-range: high)");
+    const update = () => (hdrDisplay = query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  });
+
+  function hdrHint(): string {
+    if (!hdrSupported) return t("settings.playback.hdr.unsupported");
+    if (!hdrDisplay) return t("settings.playback.hdr.displaySdr");
+    return t("settings.playback.hdr.hint");
+  }
+
   $effect(() => {
     thresholdPreview = playbackPrefs.resumeThreshold;
   });
@@ -461,6 +485,36 @@
               ? `${relativeSeekPreview}%`
               : `${seekPreview}s`}
           </span>
+        </div>
+      {/snippet}
+    </SettingsRow>
+  </SettingsGroup>
+
+  <SettingsGroup label={t("settings.playback.group.video")} icon="video">
+    <SettingsRow label={t("settings.playback.hdr.label")} hint={hdrHint()}>
+      {#snippet control()}
+        <div class="pill-group pill-group-3">
+          <button
+            class="pill-btn"
+            class:active={playbackPrefs.hdrLimit === "no-limit"}
+            disabled={!hdrSupported}
+            onclick={() => playbackPrefs.setHdrLimit("no-limit")}
+            >{t("settings.playback.hdr.full")}</button
+          >
+          <button
+            class="pill-btn"
+            class:active={playbackPrefs.hdrLimit === "constrained"}
+            disabled={!hdrSupported}
+            onclick={() => playbackPrefs.setHdrLimit("constrained")}
+            >{t("settings.playback.hdr.balanced")}</button
+          >
+          <button
+            class="pill-btn"
+            class:active={playbackPrefs.hdrLimit === "standard"}
+            disabled={!hdrSupported}
+            onclick={() => playbackPrefs.setHdrLimit("standard")}
+            >{t("settings.playback.hdr.sdr")}</button
+          >
         </div>
       {/snippet}
     </SettingsRow>

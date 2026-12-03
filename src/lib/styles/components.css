@@ -23,6 +23,14 @@
   height: auto;
   cursor: pointer;
 }
+/* Ceiling for HDR video peak brightness. Unsupported runtimes ignore this,
+   and the default (no-limit) needs no rule. */
+.video-inner video[data-hdr="constrained"] {
+  dynamic-range-limit: constrained;
+}
+.video-inner video[data-hdr="standard"] {
+  dynamic-range-limit: standard;
+}
 
 .video-controls {
   position: absolute;
