@@ -68,6 +68,7 @@
   import { obscurePath } from "$lib/shared/privacy";
   import { library } from "$lib/features/library/library.svelte";
   import { showValue } from "$lib/services/clipboard";
+  import { isDiscPath } from "$lib/shared/mediaKind";
   import {
     getParentFolder,
     getFileExt,
@@ -93,6 +94,8 @@
   import ApplyEditDialog from "$lib/features/dialogs/ApplyEditDialog.svelte";
   import TransparencyConfirmDialog from "$lib/features/dialogs/TransparencyConfirmDialog.svelte";
   import NetworkDialog from "$lib/features/network/NetworkDialog.svelte";
+  import DiscDialog from "$lib/features/media/DiscDialog.svelte";
+  import type { OpticalDisc, OpticalEntry } from "$lib/features/media/discApi";
   import { stopAllNetworkStreams } from "$lib/features/network/api";
   import { setupInit } from "$lib/services/init";
   import { createPdf } from "$lib/features/viewer/pdf.svelte";
@@ -684,7 +687,8 @@
       progress,
       currentTimeSecs: rawCurrentSecs,
       isGifVideo,
-      previewPath: isVideo && !isGifVideo ? filePath : "",
+      previewPath:
+        isVideo && !isGifVideo && !isDiscPath(filePath) ? filePath : "",
       previewAspectRatio,
       clipPairs: clips.clipPairs,
       clipBoundaries: clips.clipBoundaries,
@@ -1007,6 +1011,7 @@
   });
   const {
     loadFile,
+    openDiscEntries,
     openUrl,
     handleRemoteError,
     navigate,
@@ -1141,8 +1146,11 @@
           ? (bgAudioEl?.playbackRate ?? 1)
           : (mediaEl?.playbackRate ?? 1),
         canNext:
-          !isRemote && (queue.length > 0 || currentIndex < fileList.length - 1),
-        canPrevious: !isRemote && (queue.canGoPrevious || currentIndex > 0),
+          (isDiscPath(filePath) || !isRemote) &&
+          (queue.length > 0 || currentIndex < fileList.length - 1),
+        canPrevious:
+          (isDiscPath(filePath) || !isRemote) &&
+          (queue.canGoPrevious || currentIndex > 0),
       };
     },
     ...mediaTransport,
@@ -1346,6 +1354,21 @@
   });
   const { openFileDialog, pickAudioFile, openConvertedFile } =
     createFileOpenActions({ loadFile });
+
+  async function handleDiscPlay(disc: OpticalDisc, entry: OpticalEntry) {
+    menuStore.discOpen = false;
+    const index = disc.entries.findIndex(
+      (candidate) => candidate.path === entry.path,
+    );
+    if (entry.mediaKind === "video" && isDiscPath(entry.path)) {
+      showToast({
+        message: t("media.disc.preparing"),
+        color: "grey",
+        duration: 8000,
+      });
+    }
+    await openDiscEntries(disc.entries, Math.max(0, index));
+  }
   const { startPan, startDrag } = createPanDrag({
     getIsVideo: () => isVideo,
     getPipActive: () => pip.state.active,
@@ -1521,10 +1544,14 @@
         if (isTimedMedia()) addLoopEnd();
       },
       "clip-start": () => {
-        if (isTimedMedia()) clips.addClipBoundaryFromMedia("start");
+        if (isTimedMedia() && !isRemote) {
+          clips.addClipBoundaryFromMedia("start");
+        }
       },
       "clip-end": () => {
-        if (isTimedMedia()) clips.addClipBoundaryFromMedia("end");
+        if (isTimedMedia() && !isRemote) {
+          clips.addClipBoundaryFromMedia("end");
+        }
       },
       "cut-start": () => {
         if (isTimedMedia() && !isRemote) {
@@ -1536,9 +1563,13 @@
           clips.addCutBoundaryFromMedia("end");
         }
       },
-      "delete-file": () => void performDelete(),
+      "delete-file": () => {
+        if (!isRemote) void performDelete();
+      },
       "copy-path": () => void propsCopyPath(),
-      "export-edits": () => void handleExportEdits(),
+      "export-edits": () => {
+        if (!isRemote) void handleExportEdits();
+      },
       "toggle-slideshow": () => {
         if (slideshow.active) {
           slideshow.stop();
@@ -2401,7 +2432,7 @@
       effectsStore.loadForFile(path);
     }
 
-    if (isVideo && el) {
+    if (isVideo && el && (!isRemote || isDiscPath(filePath))) {
       try {
         eqEngine.connectMediaElement(el);
       } catch (e) {
@@ -2641,6 +2672,7 @@
         menuStore.networkRequest = "";
         menuStore.networkOpen = true;
       }}
+      onOpenDisc={() => (menuStore.discOpen = true)}
       {toggleThumbnailBar}
       {handleFsPillContext}
       {minimizeWindow}
@@ -2725,6 +2757,12 @@
   initialAddress={menuStore.networkRequest}
   onClose={() => (menuStore.networkOpen = false)}
   onOpen={openUrl}
+/>
+
+<DiscDialog
+  open={menuStore.discOpen}
+  onClose={() => (menuStore.discOpen = false)}
+  onPlay={handleDiscPlay}
 />
 
 <audio

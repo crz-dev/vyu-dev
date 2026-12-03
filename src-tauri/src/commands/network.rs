@@ -41,6 +41,26 @@ pub struct NetworkState {
     inner: Arc<Mutex<NetworkInner>>,
 }
 
+impl NetworkState {
+    /// Registers a raw audio-CD track and returns its loopback WAV URL. The
+    /// track is served on demand, so no temporary audio file is created.
+    pub(crate) fn cdda_file_url(
+        &self,
+        track: crate::commands::optical::CddaTrack,
+    ) -> Result<String, String> {
+        let key = format!(
+            "cdda:{}:{}:{}",
+            track.letter, track.start_lba, track.sectors
+        );
+        let token = register_file(&self.inner, &key, FileSource::Cdda(track.clone()))?;
+        let port = ensure_server(&self.inner)?;
+        Ok(format!(
+            "http://127.0.0.1:{port}/file/{token}/track-{}.wav",
+            track.track_number
+        ))
+    }
+}
+
 #[derive(Default)]
 struct NetworkInner {
     port: Option<u16>,
@@ -58,6 +78,7 @@ struct StreamSession {
 enum FileSource {
     Local(PathBuf),
     Ftp(FtpLocation),
+    Cdda(crate::commands::optical::CddaTrack),
 }
 
 #[derive(Clone)]
@@ -1180,6 +1201,7 @@ fn serve_connection(mut stream: TcpStream, inner: &Arc<Mutex<NetworkInner>>) -> 
             match source {
                 Some(FileSource::Local(path)) => serve_local(&mut stream, &request, &path, false),
                 Some(FileSource::Ftp(location)) => serve_ftp(&mut stream, &request, &location),
+                Some(FileSource::Cdda(track)) => serve_cdda(&mut stream, &request, &track),
                 None => write_head(&mut stream, 404, "text/plain", 0, &[]),
             }
         }
@@ -1279,6 +1301,44 @@ fn serve_ftp(stream: &mut TcpStream, request: &Request, location: &FtpLocation) 
         // signal left for a mid-stream failure.
     }
     Ok(())
+}
+
+fn serve_cdda(
+    stream: &mut TcpStream,
+    request: &Request,
+    track: &crate::commands::optical::CddaTrack,
+) -> io::Result<()> {
+    let length = crate::commands::optical::cdda_wav_len(track);
+    let range_header = request.headers.get("range");
+    let range = range_header.and_then(|value| parse_range(value, length));
+    if range_header.is_some() && range.is_none() {
+        return write_head(
+            stream,
+            416,
+            "text/plain",
+            0,
+            &[("Content-Range", &format!("bytes */{length}"))],
+        );
+    }
+    let (start, end) = range.unwrap_or((0, length.saturating_sub(1)));
+    let body_length = if length == 0 { 0 } else { end - start + 1 };
+    let content_range = format!("bytes {start}-{end}/{length}");
+    let mut extra = Vec::new();
+    if range.is_some() {
+        extra.push(("Content-Range", content_range.as_str()));
+    }
+    extra.push(("Cache-Control", "no-store, no-cache"));
+    write_head(
+        stream,
+        if range.is_some() { 206 } else { 200 },
+        "audio/wav",
+        body_length,
+        &extra,
+    )?;
+    if request.method == "HEAD" || body_length == 0 {
+        return Ok(());
+    }
+    crate::commands::optical::write_cdda_wav_range(track, start, body_length, stream)
 }
 
 fn open_retry(path: &Path) -> io::Result<File> {

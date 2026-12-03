@@ -28,6 +28,7 @@ It covers the everyday playback workflow of VLC and mpv: broad format support, a
 | Comics    | CBZ, CBR                                                                                           |
 | Subtitles | Embedded text and PGS/VobSub/DVD bitmap tracks, external SRT/WebVTT/ASS/SUP/IDX                    |
 | Streams   | HTTP(S) media links, HLS, RTSP, RTMP, UDP/RTP, FTP, SMB                                            |
+| Discs     | Audio CD, DVD-Video (VOB), Blu-ray (unencrypted)                                                   |
 
 Remote streams play in-stream; recents, resume, markers, cut, clips, and track inspection are local-file features. SMB media reuses the local pipeline (folder order, thumbnails, resume); FTP files stream through a loopback byte-range server, and live streams are relayed through FFmpeg.
 
@@ -38,6 +39,7 @@ Remote streams play in-stream; recents, resume, markers, cut, clips, and track i
 - **Audio:** vinyl and cassette layouts, waveform scrubbing, 10-band EQ, effects, 8D modes, filter presets, and visualizers.
 - **Library and playback:** grid, river, list, and filmstrip views; recents, collections, favorites, search, queue, background audio, picture-in-picture, keyboard controls, and session persistence.
 - **Links and network:** use **Open a link** in the empty viewer or paste a link to open web video/HLS, SMB/FTP shares, camera streams, or file paths; the dialog switches to the matching source type when a scheme is typed or pasted, and folder links open a browser.
+- **Discs:** use **Play disc** in the app menu or empty viewer to play audio CD tracks without ripping them, and DVD-Video or Blu-ray titles; commercial CSS/AACS encryption is not bypassed, DVD titles are prepared once into the display cache, and menus/disc subtitles are not extracted.
 - **Sharing:** clipboard, Explorer, open-in apps, print, Bluetooth, wallpaper, lock screen, and desktop shortcuts.
 - **Appearance:** themes, accessibility, privacy mode, and profiles.
 - **Documents and extras:** PDF rendering and markup, CBZ/CBR comic reading, integrity repair with FFmpeg, and optional Song ID.

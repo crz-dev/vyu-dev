@@ -1,4 +1,5 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { isDiscPath } from "$lib/shared/mediaKind";
 import {
   invokeClearMediaSession,
   invokeExtractCoverArt,
@@ -136,7 +137,7 @@ function createMediaSession(deps: MediaSessionDeps) {
 
   async function loadThumbnail(path: string, mediaType: "audio" | "video") {
     const request = ++thumbnailRequest;
-    if (!path || mediaType !== "audio") return;
+    if (!path || mediaType !== "audio" || isDiscPath(path)) return;
     try {
       const cover = await invokeExtractCoverArt(path);
       if (request !== thumbnailRequest) return;

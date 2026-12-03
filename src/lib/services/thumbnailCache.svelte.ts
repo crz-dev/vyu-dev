@@ -1,6 +1,7 @@
 import { untrack } from "svelte";
 import { invokeGetThumbnails } from "$lib/features/media/api";
 import { DOCUMENT_EXTS } from "$lib/shared/constants";
+import { isDiscPath } from "$lib/shared/mediaKind";
 import { getFileExt } from "$lib/services/files";
 
 // Single owner of thumbnail requests. Components ask for a path/size and read
@@ -52,6 +53,13 @@ export function registerDocumentThumbnailRenderer(
 
 function keyFor(path: string, size: number): string {
   return `${path}\0${size}`;
+}
+
+/** Virtual disc entries have no thumbnail; mark them terminal immediately. */
+function markUnsupported(path: string, size: number): void {
+  const key = keyFor(path, size);
+  if (entries[key]?.status === "ready") return;
+  entries[key] = { status: "error", dataUrl: "", at: Date.now() };
 }
 
 function splitKey(key: string): [string, number] {
@@ -249,6 +257,10 @@ export function requestThumbnail(path: string, size: number = 120): string {
   // Requests are imperative: never subscribe the calling effect to the cache,
   // or every completed thumbnail would re-trigger the whole folder prefetch.
   return untrack(() => {
+    if (isDiscPath(path)) {
+      markUnsupported(path, size);
+      return "";
+    }
     const key = keyFor(path, size);
     const entry = entries[key];
     if (entry?.status === "ready") {
@@ -276,6 +288,10 @@ export function requestThumbnails(
 ): void {
   untrack(() => {
     for (const path of paths) {
+      if (isDiscPath(path)) {
+        markUnsupported(path, size);
+        continue;
+      }
       const key = keyFor(path, size);
       const entry = entries[key];
       if (entry?.status === "ready") {

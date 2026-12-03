@@ -22,10 +22,13 @@ import {
   isPdf as pathIsPdf,
   isComic as pathIsComic,
   isBrowserUnsupportedImage,
+  isDiscPath,
   isUncPath,
   needsPlaybackPreparation,
 } from "$lib/shared/mediaKind";
 import { networkFileUrl } from "$lib/features/network/api";
+import { resolveOpticalEntry } from "$lib/features/media/discApi";
+import { showToast } from "$lib/components/toast.svelte";
 import type {
   VideoMarker,
   ClipBoundary,
@@ -280,6 +283,8 @@ export function createMedia(
 
   async function prefetchFile(path: string, preloadPixels = true) {
     if (prefetchCache.has(path)) return;
+    // Disc titles can trigger an FFmpeg preparation; only load them on demand.
+    if (isDiscPath(path)) return;
     try {
       const [displayPath, metaResult, chaptersResult] = await Promise.all([
         prepareDisplayPath(path).catch(() => undefined),
@@ -373,6 +378,7 @@ export function createMedia(
     for (const offset of offsets) {
       const idx = currentIndex + offset;
       if (idx < 0 || idx >= fileList.length) continue;
+      if (isDiscPath(fileList[idx])) continue;
       // Skip heavy prefetch (±2) for formats that need conversion
       if (Math.abs(offset) >= 2) {
         const p = fileList[idx];
@@ -389,6 +395,37 @@ export function createMedia(
     refresh = false,
   ): Promise<boolean> {
     const gen = ++loadGen;
+    const isDisc = isDiscPath(path);
+    // Resolve optical sources before touching the current playback. Preparing a
+    // disc title can take a while, and a failure should leave the previous file
+    // on screen instead of blanking the viewer.
+    let discSrc: string | null = null;
+    if (isDisc) {
+      set({ isLoadingFile: true, loadingFadingOut: false });
+      try {
+        const source = await resolveOpticalEntry(path);
+        if (gen !== loadGen) return false;
+        if (source.kind === "url" && source.url) {
+          const separator = source.url.includes("?") ? "&" : "?";
+          discSrc = `${source.url}${separator}v=${++srcNonce}`;
+        } else if (source.kind === "file" && source.path) {
+          discSrc = await displaySrcFor(path, source.path);
+        } else {
+          throw new Error("The disc did not provide a playable source");
+        }
+      } catch (e) {
+        console.error("Failed to open optical disc entry:", e);
+        set({ isLoadingFile: false, loadingFadingOut: false });
+        showToast({
+          message: locale.t("media.disc.playFailed", { error: String(e) }),
+          color: "red",
+          duration: 8000,
+        });
+        return false;
+      }
+      if (gen !== loadGen) return false;
+      if (!discSrc) return false;
+    }
 
     // Consume prefetch cache if available
     const cached = prefetchCache.get(path);
@@ -410,6 +447,10 @@ export function createMedia(
     const isPdf = pathIsPdf(path);
     const isComic = pathIsComic(path);
     const isImage = !isVideo && !isAudio && !isPdf && !isComic;
+    if (isDisc) {
+      finishLoadingCalled = false;
+      clearTimeout(loadingTimer);
+    }
     // Keep the previous image on screen until the next one is ready. Only
     // applies to image -> image switches; media kind changes still clear it.
     const keepPreviousImage = isImage && previousWasImage;
@@ -457,7 +498,7 @@ export function createMedia(
       }
     }
 
-    if ((isVideo || isAudio) && chapters.length === 0) {
+    if ((isVideo || isAudio) && !isDisc && chapters.length === 0) {
       chapters = await invokeGetMediaChapters(path).catch(() => []);
       if (gen !== loadGen) return false;
     }
@@ -469,7 +510,7 @@ export function createMedia(
       isAudio,
       isPdf,
       isComic,
-      isRemote: false,
+      isRemote: isDisc,
       fileSize: "",
       fileSizeBytes: 0,
       fileDimensions: "",
@@ -492,6 +533,10 @@ export function createMedia(
           ? null
           : resumePoint,
     };
+    if (isDisc) {
+      nextState.isLoadingFile = true;
+      nextState.loadingFadingOut = false;
+    }
     if (!keepPreviousImage) {
       nextState.fileSrc = "";
       nextState.imageNaturalWidth = 0;
@@ -519,13 +564,14 @@ export function createMedia(
         ? cached.src
         : null;
     const preloadedSrc = refresh ? null : getPreloadedUrl(path);
-    let src = cachedSrc ?? preloadedSrc;
-    if (!src) {
+    let src = isDisc ? discSrc : (cachedSrc ?? preloadedSrc);
+    if (!isDisc && !src) {
       const displayPath = await prepareDisplayPath(path);
       if (gen !== loadGen) return false;
       src = await displaySrcFor(path, displayPath);
     }
     if (gen !== loadGen) return false;
+    if (!src) return false;
     set({
       fileSrc: src,
     });
@@ -533,30 +579,32 @@ export function createMedia(
     // photo is not laid out at 1:1 scale.
     onSourceReady(path);
 
-    try {
-      let info = statCache.get(path);
-      if (!info) {
-        info = await stat(path);
-        if (gen !== loadGen) return false;
-        statCache.set(path, info);
-        evictStatCache();
+    if (!isDisc) {
+      try {
+        let info = statCache.get(path);
+        if (!info) {
+          info = await stat(path);
+          if (gen !== loadGen) return false;
+          statCache.set(path, info);
+          evictStatCache();
+        }
+        set({
+          fileSize: formatFileSize(info.size),
+          fileSizeBytes: info.size,
+          fileCreated: formatMetaDate(
+            getMetaValue(info, "birthtime") ??
+              getMetaValue(info, "birthtimeMs") ??
+              getMetaValue(info, "createdAt"),
+          ),
+          fileModified: formatMetaDate(
+            getMetaValue(info, "mtime") ??
+              getMetaValue(info, "mtimeMs") ??
+              getMetaValue(info, "modifiedAt"),
+          ),
+        });
+      } catch (e) {
+        console.error("stat() failed:", e);
       }
-      set({
-        fileSize: formatFileSize(info.size),
-        fileSizeBytes: info.size,
-        fileCreated: formatMetaDate(
-          getMetaValue(info, "birthtime") ??
-            getMetaValue(info, "birthtimeMs") ??
-            getMetaValue(info, "createdAt"),
-        ),
-        fileModified: formatMetaDate(
-          getMetaValue(info, "mtime") ??
-            getMetaValue(info, "mtimeMs") ??
-            getMetaValue(info, "modifiedAt"),
-        ),
-      });
-    } catch (e) {
-      console.error("stat() failed:", e);
     }
     return true;
   }
@@ -632,6 +680,11 @@ export function createMedia(
     clearTimeout(loadingTimer);
     finishLoadingCalled = false;
     set({ isLoadingFile: true, loadingFadingOut: false });
+    if (isDiscPath(path)) {
+      const loaded = await displayFile(path, set, refresh);
+      if (loaded) setFileList([path], 0);
+      return;
+    }
     const loaded = await displayFile(path, set, refresh);
     if (!loaded) return;
     library.addRecent(path);
