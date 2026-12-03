@@ -3,6 +3,7 @@ import {
   loadAutoplay,
   loadDefaultSpeed,
   loadDefaultVolume,
+  loadHdrLimit,
   loadKeepAudio,
   loadRememberSpeed,
   loadRememberVolume,
@@ -17,6 +18,7 @@ import {
   saveAutoplay,
   saveDefaultSpeed,
   saveDefaultVolume,
+  saveHdrLimit,
   saveKeepAudio,
   saveRememberSpeed,
   saveRememberVolume,
@@ -27,11 +29,12 @@ import {
   saveResumeThreshold,
   saveSeekStep,
   saveVolumeBoost,
+  type HdrLimit,
   type ReplayGainMode,
   type ResumeMode,
 } from "$lib/services/storage";
 
-export type { ReplayGainMode, ResumeMode };
+export type { HdrLimit, ReplayGainMode, ResumeMode };
 
 const SPEED_MIN = 0.1;
 const SPEED_MAX = 3;
@@ -62,6 +65,7 @@ function createPlaybackPrefs() {
   let keepAudio = $state(loadKeepAudio());
   let replayGainMode = $state<ReplayGainMode>(loadReplayGainMode());
   let audioDelayMs = $state(loadAudioDelayMs());
+  let hdrLimit = $state<HdrLimit>(loadHdrLimit());
 
   function setResumeMode(mode: ResumeMode) {
     resumeMode = mode;
@@ -140,6 +144,11 @@ function createPlaybackPrefs() {
     saveAudioDelayMs(audioDelayMs);
   }
 
+  function setHdrLimit(limit: HdrLimit) {
+    hdrLimit = limit;
+    saveHdrLimit(limit);
+  }
+
   return {
     get resumeMode() {
       return resumeMode;
@@ -183,6 +192,9 @@ function createPlaybackPrefs() {
     get audioDelayMs() {
       return audioDelayMs;
     },
+    get hdrLimit() {
+      return hdrLimit;
+    },
     setResumeMode,
     setResumeThreshold,
     setAutoplay,
@@ -197,6 +209,7 @@ function createPlaybackPrefs() {
     setKeepAudio,
     setReplayGainMode,
     setAudioDelayMs,
+    setHdrLimit,
     seekDistance,
   };
 }
