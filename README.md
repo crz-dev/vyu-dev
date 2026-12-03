@@ -14,7 +14,7 @@
 
 Vyu is a free, fast Windows media viewer for all common media types: images, video, audio, and PDFs. It is meant to replace the usual mix: Windows Photos for images, VLC or mpv for video and audio, and a separate PDF reader. One app, one interface.
 
-It covers the everyday playback workflow of VLC and mpv: broad format support, audio tracks and text subtitles, speed control, loops, queues, and an equalizer. Around that it adds a library, an editor, and Windows integrations beyond playback. There are no accounts, no telemetry, and no extensions. Local playback and editing work offline; remote media, Song ID, and the optional update check are the only features that use the network.
+It covers the everyday playback workflow of VLC and mpv: broad format support, audio tracks and subtitles, speed control, loops, queues, and an equalizer. Around that it adds a library, an editor, and Windows integrations beyond playback. There are no accounts, no telemetry, and no extensions. Local playback and editing work offline; remote media, Song ID, and the optional update check are the only features that use the network.
 
 ## Supported formats
 
@@ -26,10 +26,10 @@ It covers the everyday playback workflow of VLC and mpv: broad format support, a
 | Audio     | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, M4B, Opus, AIFF, ALAC                                          |
 | Documents | PDF                                                                                                |
 | Comics    | CBZ, CBR                                                                                           |
-| Subtitles | Embedded text tracks, external SRT/WebVTT                                                          |
+| Subtitles | Embedded text and PGS/VobSub/DVD bitmap tracks, external SRT/WebVTT/ASS/SUP/IDX                    |
 | Streams   | HTTP(S) media links, HLS                                                                           |
 
-Bitmap subtitle tracks are not supported. Remote streams play in-stream; recents, resume, markers, cut, clips, and track inspection are local-file features.
+Remote streams play in-stream; recents, resume, markers, cut, clips, and track inspection are local-file features.
 
 ## What it does
 

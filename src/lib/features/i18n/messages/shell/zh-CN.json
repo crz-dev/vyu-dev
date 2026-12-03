@@ -37,8 +37,6 @@
   "online.siteUnsupported": "出于法律原因，无法播放此网站的内容。请改为粘贴直接媒体链接。",
   "noFileOpen": "未打开文件",
   "pip.failed": "无法进入画中画",
-  "sleep.cleared": "睡眠定时器已清除",
-  "sleep.set": "睡眠定时器已设为 {count} 分钟",
   "sleep.stoppedPlayback": "睡眠定时器已停止播放",
   "subtitles.filter": "字幕文件",
   "subtitles.openFailed": "无法打开字幕文件：{error}",

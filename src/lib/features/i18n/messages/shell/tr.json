@@ -37,8 +37,6 @@
   "online.siteUnsupported": "Bu siteden oynatma yasal nedenlerle kullanılamıyor. Bunun yerine doğrudan bir medya bağlantısı yapıştırın.",
   "noFileOpen": "Açık dosya yok",
   "pip.failed": "Resim içinde resim açılamadı",
-  "sleep.cleared": "Uyku zamanlayıcısı temizlendi",
-  "sleep.set": "Uyku zamanlayıcısı {count} dk olarak ayarlandı",
   "sleep.stoppedPlayback": "Uyku zamanlayıcısı oynatmayı durdurdu",
   "subtitles.filter": "Altyazı dosyaları",
   "subtitles.openFailed": "Altyazı dosyası açılamadı: {error}",

@@ -37,8 +37,6 @@
   "online.siteUnsupported": "La riproduzione da questo sito non è disponibile per motivi legali. Incolla invece un link diretto a un file multimediale.",
   "noFileOpen": "Nessun file aperto",
   "pip.failed": "Impossibile attivare immagine nell'immagine",
-  "sleep.cleared": "Timer di spegnimento annullato",
-  "sleep.set": "Timer di spegnimento impostato a {count} min",
   "sleep.stoppedPlayback": "Il timer di spegnimento ha interrotto la riproduzione",
   "subtitles.filter": "File di sottotitoli",
   "subtitles.openFailed": "Impossibile aprire il file dei sottotitoli: {error}",
