@@ -29,6 +29,8 @@
   import type { PdfStore } from "$lib/features/viewer/pdf.svelte";
   import type { ComicStore } from "$lib/features/viewer/comic.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
+  import { locale } from "$lib/features/i18n/locale.svelte";
+  import { isUncPath } from "$lib/shared/mediaKind";
 
   let {
     fileSrc,
@@ -79,6 +81,7 @@
     coverArtSrc = $bindable(""),
     navigate,
     openFileDialog,
+    onOpenLink,
     toggleThumbnailBar,
     handleFsPillContext,
     minimizeWindow,
@@ -183,6 +186,7 @@
     coverArtSrc: string;
     navigate: (d: number) => void;
     openFileDialog: () => void;
+    onOpenLink: () => void;
     toggleThumbnailBar: () => void;
     handleFsPillContext: (e: MouseEvent) => void;
     minimizeWindow: () => void;
@@ -593,6 +597,10 @@
   }
 
   function handleImageError() {
+    if (isRemote || isUncPath(filePath)) {
+      onRemoteError();
+      return;
+    }
     corruption.onImageError();
     clearStaleFrame();
   }
@@ -700,7 +708,7 @@
         {onVideoLoad}
         onVideoError={() => {
           if (!fileSrc) return;
-          if (isRemote) {
+          if (isRemote || isUncPath(filePath)) {
             onRemoteError();
             return;
           }
@@ -819,7 +827,7 @@
         {onAudioLoad}
         onAudioError={() => {
           if (!fileSrc) return;
-          if (isRemote) onRemoteError();
+          if (isRemote || isUncPath(filePath)) onRemoteError();
           else corruption.onAudioError(audioEl);
         }}
         onAudioEnded={onMediaEnded}
@@ -881,51 +889,55 @@
         {audioMarkerProps}
       />
     {:else if !pip.state.active}
-      <button
-        class="empty"
-        class:drag-active={dragDropActive}
-        onclick={openFileDialog}
-      >
-        <span class="empty-icon-frame" aria-hidden="true">
-          <svg
-            class="empty-glyph"
-            width="26"
-            height="26"
-            viewBox="0 0 24 24"
-            fill="none"
-          >
-            <path
-              d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M13 3v6h6"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span class="empty-add">
-            <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+      <div class="empty-stack">
+        <button
+          class="empty"
+          class:drag-active={dragDropActive}
+          onclick={openFileDialog}
+        >
+          <span class="empty-icon-frame" aria-hidden="true">
+            <svg
+              class="empty-glyph"
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+            >
               <path
-                d="M5 1.5v7M1.5 5h7"
+                d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"
                 stroke="currentColor"
-                stroke-width="1.4"
+                stroke-width="1.6"
                 stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M13 3v6h6"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
               />
             </svg>
+            <span class="empty-add">
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                <path
+                  d="M5 1.5v7M1.5 5h7"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </span>
           </span>
-        </span>
-        <span class="empty-copy">
-          <span class="empty-text">Open a file</span>
-          <span class="empty-hint">Drag &amp; drop or paste a file or link</span
-          >
-        </span>
-      </button>
+          <span class="empty-copy">
+            <span class="empty-text">Open a file</span>
+            <span class="empty-hint">Drag &amp; drop or paste a file</span>
+          </span>
+        </button>
+        <button class="empty-link-btn" onclick={onOpenLink}>
+          {locale.t("network.openFromEmpty")}
+        </button>
+      </div>
     {/if}
     {#if staleFrameSrc}
       <div

@@ -27,7 +27,13 @@ import {
   isAudio as pathIsAudio,
   isVideo as pathIsVideo,
   classifyMediaUrl,
+  isUncPath,
+  normalizeNetworkAddress,
 } from "$lib/shared/mediaKind";
+import {
+  resolveNetworkSource,
+  stopNetworkStream,
+} from "$lib/features/network/api";
 import { backgroundAudio } from "$lib/features/media/backgroundAudio.svelte";
 import { requestThumbnail } from "$lib/services/thumbnailCache.svelte";
 import { getPreloadedSize } from "$lib/services/imagePreload";
@@ -158,6 +164,22 @@ export function createNavigation(deps: NavigationDeps) {
   let burstInFlight = false;
   let burstSteps = 0;
   let remoteErrorHandled = false;
+  // Relay session owned by the currently displayed network stream. Killed when
+  // the file changes or the viewer closes so FFmpeg never lingers.
+  let activeNetworkSessionId: string | null = null;
+  // Discards a network open that was superseded while it was probing/starting.
+  let networkOpenGen = 0;
+
+  async function stopActiveNetworkSession() {
+    const sessionId = activeNetworkSessionId;
+    activeNetworkSessionId = null;
+    if (!sessionId) return;
+    try {
+      await stopNetworkStream(sessionId);
+    } catch {
+      // The relay may already have exited; nothing to clean up.
+    }
+  }
 
   // Thumbnail generation is a full decode in Rust per file. Run it when the
   // app is idle so it cannot compete with the first image decode.
@@ -307,6 +329,10 @@ export function createNavigation(deps: NavigationDeps) {
     refresh = false,
     opts?: { preservePlayback?: boolean },
   ) {
+    networkOpenGen++;
+    remoteErrorHandled = false;
+    menuStore.networkOpen = false;
+    await stopActiveNetworkSession();
     if (isPlaylistPath(path)) {
       await openPlaylistFile(path);
       return;
@@ -330,9 +356,10 @@ export function createNavigation(deps: NavigationDeps) {
       deps.getSortDesc(),
       refresh,
     );
-    if (deps.getFilePath() === path) systemPrefs.setLastFile(path);
+    if (!isUncPath(path) && deps.getFilePath() === path)
+      systemPrefs.setLastFile(path);
     const folder = getParentFolder(path);
-    if (folder) folderWatcher.startWatching(folder);
+    if (folder && !isUncPath(folder)) folderWatcher.startWatching(folder);
     if (loadedIndex >= 0) {
       const files = [...deps.getFileList()];
       media.prefetchAdjacent(files, loadedIndex);
@@ -340,8 +367,28 @@ export function createNavigation(deps: NavigationDeps) {
     }
   }
 
+  function prepareForNewSource() {
+    slideshow.stop();
+    editing.exitCropMode();
+    if (!menuStore.effectsMenuVisible) closeVisualizers();
+    folderWatcher.stopWatching();
+    skipTimes = [];
+    remoteErrorHandled = false;
+    deps.setMediaProps(null);
+    deps.setMediaPropsLoading(false);
+    deps.setCoverArtSrc("");
+    deps.setCdColor("var(--green)");
+    deps.setCdColorIndex(0);
+    corruption.reset();
+  }
+
   async function openUrl(raw: string): Promise<boolean> {
-    const result = classifyMediaUrl(raw);
+    const trimmed = normalizeNetworkAddress(raw);
+    if (/^[A-Za-z]:[\\/]/.test(trimmed)) {
+      await loadFile(trimmed);
+      return true;
+    }
+    const result = classifyMediaUrl(trimmed);
     if (result.kind === "site") {
       showToast({
         message: locale.t("shell.online.siteUnsupported"),
@@ -359,21 +406,79 @@ export function createNavigation(deps: NavigationDeps) {
       return false;
     }
 
-    slideshow.stop();
-    editing.exitCropMode();
-    if (!menuStore.effectsMenuVisible) closeVisualizers();
-    folderWatcher.stopWatching();
-    skipTimes = [];
-    remoteErrorHandled = false;
-    deps.setMediaProps(null);
-    deps.setMediaPropsLoading(false);
-    deps.setCoverArtSrc("");
-    deps.setCdColor("var(--green)");
-    deps.setCdColorIndex(0);
-    corruption.reset();
+    if (result.kind === "network") {
+      // Resolve before touching the current playback: a pasted folder only
+      // opens the browser and should leave whatever is playing alone.
+      const openGen = ++networkOpenGen;
+      let resolved;
+      try {
+        resolved = await resolveNetworkSource(trimmed);
+      } catch (e) {
+        console.error("Failed to open network source:", e);
+        showToast({
+          message: locale.t("shell.online.loadFailed"),
+          color: "red",
+          duration: 6000,
+        });
+        return false;
+      }
+      if (openGen !== networkOpenGen) {
+        if (resolved.sessionId) {
+          void stopNetworkStream(resolved.sessionId).catch(() => {});
+        }
+        return false;
+      }
+      if (resolved.kind === "directory") {
+        menuStore.networkRequest = trimmed;
+        menuStore.networkOpen = true;
+        return true;
+      }
 
-    const loaded = await media.displayRemote(raw.trim(), setMediaState, {
-      isVideo: result.kind === "video",
+      menuStore.networkOpen = false;
+      prepareForNewSource();
+      await stopActiveNetworkSession();
+      if (openGen !== networkOpenGen) {
+        if (resolved.sessionId) {
+          void stopNetworkStream(resolved.sessionId).catch(() => {});
+        }
+        return false;
+      }
+
+      if (resolved.kind === "path" && resolved.path) {
+        await loadFile(resolved.path);
+        return true;
+      }
+      if (resolved.kind === "url" && resolved.url) {
+        const mediaKind =
+          resolved.mediaKind === "audio"
+            ? "audio"
+            : resolved.mediaKind === "image"
+              ? "image"
+              : "video";
+        const loaded = await media.displayRemote(resolved.url, setMediaState, {
+          mediaKind,
+          name: resolved.name,
+        });
+        if (openGen !== networkOpenGen || !loaded) {
+          if (resolved.sessionId) {
+            void stopNetworkStream(resolved.sessionId).catch(() => {});
+          }
+          return false;
+        }
+        activeNetworkSessionId = resolved.sessionId;
+        deps.setFileList([]);
+        deps.setCurrentIndex(0);
+        return true;
+      }
+      return false;
+    }
+
+    prepareForNewSource();
+    const openGen = ++networkOpenGen;
+    menuStore.networkOpen = false;
+    await stopActiveNetworkSession();
+    const loaded = await media.displayRemote(trimmed, setMediaState, {
+      mediaKind: result.kind,
       name: result.name,
     });
     if (!loaded) return false;
@@ -384,7 +489,11 @@ export function createNavigation(deps: NavigationDeps) {
   }
 
   async function handleRemoteError() {
-    if (!deps.getIsRemote() || remoteErrorHandled) return;
+    if (
+      (!deps.getIsRemote() && !isUncPath(deps.getFilePath())) ||
+      remoteErrorHandled
+    )
+      return;
     remoteErrorHandled = true;
     showToast({
       message: locale.t("shell.online.loadFailed"),
@@ -557,8 +666,10 @@ export function createNavigation(deps: NavigationDeps) {
   }
 
   function closeFile() {
+    networkOpenGen++;
     slideshow.stop();
     folderWatcher.stopWatching();
+    void stopActiveNetworkSession();
     clearTimeout(deps.getPendingPlay());
     markerStore.resumeTooltipVisible = false;
     editing.cleanup();

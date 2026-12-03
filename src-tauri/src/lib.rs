@@ -121,6 +121,11 @@ pub fn run() {
             prepare_display_image,
             prepare_video_display,
             prepare_audio_display,
+            resolve_network_source,
+            list_network_directory,
+            network_file_url,
+            stop_network_stream,
+            stop_all_network_streams,
             list_comic_pages,
             extract_comic_page,
             ocr_comic_page,
@@ -241,6 +246,7 @@ pub fn run() {
             app.manage(types::ThumbState::new());
             app.manage(state::window::PipActive::default());
             app.manage(state::window::WindowAnimation::default());
+            app.manage(commands::network::NetworkState::default());
 
             util::cleanup_vyu_temp();
 
@@ -316,6 +322,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                commands::network::shutdown(app_handle);
                 let clear = app_handle
                     .state::<state::system::SystemState>()
                     .config

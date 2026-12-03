@@ -88,20 +88,73 @@ const REMOTE_SITE_HOSTS = [
 export type MediaUrlClassification =
   | { kind: "video"; hls: boolean; name: string }
   | { kind: "audio"; hls: false; name: string }
+  | { kind: "network"; name: string }
   | { kind: "site" }
   | { kind: "unsupported" };
 
-export function isRemoteUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value.trim());
+// Protocols that the backend resolves: SMB/FTP NAS paths and live streams.
+export const NETWORK_URL_SCHEMES = [
+  "smb",
+  "ftp",
+  "ftps",
+  "sftp",
+  "rtsp",
+  "rtsps",
+  "rtmp",
+  "rtmps",
+  "udp",
+  "rtp",
+] as const;
+
+const NETWORK_SCHEME_SET = new Set<string>(NETWORK_URL_SCHEMES);
+
+export function isNetworkUrl(value: string): boolean {
+  const scheme = value.trim().split("://")[0]?.toLowerCase();
+  return scheme !== undefined && NETWORK_SCHEME_SET.has(scheme);
 }
 
-function parseRemoteUrl(raw: string): URL | null {
+export function isLiveStreamUrl(value: string): boolean {
+  const scheme = value.trim().split("://")[0]?.toLowerCase();
+  return (
+    scheme === "rtsp" ||
+    scheme === "rtsps" ||
+    scheme === "rtmp" ||
+    scheme === "rtmps" ||
+    scheme === "udp" ||
+    scheme === "rtp"
+  );
+}
+
+/** Windows SMB shares are opened through their native UNC path. */
+export function isUncPath(value: string): boolean {
+  return value.startsWith("\\\\") || value.startsWith("//");
+}
+
+/** Turn an Explorer-style UNC path into the SMB URL used by the backend. */
+export function normalizeNetworkAddress(value: string): string {
+  const trimmed = value.trim();
+  if (!isUncPath(trimmed)) return trimmed;
+  const rest = trimmed.replace(/^[\\/]+/, "").replace(/\\/g, "/");
+  return `smb://${rest}`;
+}
+
+export function isRemoteUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value.trim()) || isNetworkUrl(value);
+}
+
+function parseAnyUrl(raw: string): URL | null {
   try {
-    const url = new URL(raw.trim());
-    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
+    return new URL(raw.trim());
   } catch {
     return null;
   }
+}
+
+function parseRemoteUrl(raw: string): URL | null {
+  const url = parseAnyUrl(raw);
+  return url && (url.protocol === "http:" || url.protocol === "https:")
+    ? url
+    : null;
 }
 
 function isKnownSite(host: string): boolean {
@@ -112,10 +165,10 @@ function isKnownSite(host: string): boolean {
 }
 
 export function remoteDisplayName(raw: string): string {
-  const url = parseRemoteUrl(raw);
+  const url = parseAnyUrl(raw);
   if (!url) return raw.trim();
   const segment = url.pathname.split("/").filter(Boolean).pop();
-  if (!segment) return url.hostname;
+  if (!segment) return url.hostname || raw.trim();
   try {
     return decodeURIComponent(segment);
   } catch {
@@ -124,6 +177,10 @@ export function remoteDisplayName(raw: string): string {
 }
 
 export function classifyMediaUrl(raw: string): MediaUrlClassification {
+  if (isNetworkUrl(raw)) {
+    return { kind: "network", name: remoteDisplayName(raw) };
+  }
+
   const url = parseRemoteUrl(raw);
   if (!url) return { kind: "unsupported" };
 

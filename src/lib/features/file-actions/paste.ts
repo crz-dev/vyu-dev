@@ -1,6 +1,6 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { isTypingTarget } from "$lib/features/keybinds/keybindUtils";
-import { isRemoteUrl } from "$lib/shared/mediaKind";
+import { isRemoteUrl, isUncPath } from "$lib/shared/mediaKind";
 import {
   invokeGetClipboardFilePath,
   invokeGetClipboardText,
@@ -117,6 +117,15 @@ export function createPasteHandler(deps: PasteDeps) {
           return l;
         }
       });
+      // A pasted UNC path names a network location. Media files keep the
+      // existing direct-load path; folders open the network browser.
+      const unc = decoded.find(
+        (l) => isUncPath(l) && !ALL_EXTS_SET.has(getFileExt(l)),
+      );
+      if (unc) {
+        await deps.openUrl(unc);
+        return;
+      }
       const url = decoded.find((l) => isRemoteUrl(l));
       if (url) {
         await deps.openUrl(url);
