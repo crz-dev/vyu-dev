@@ -95,7 +95,11 @@
   import TransparencyConfirmDialog from "$lib/features/dialogs/TransparencyConfirmDialog.svelte";
   import NetworkDialog from "$lib/features/network/NetworkDialog.svelte";
   import DiscDialog from "$lib/features/media/DiscDialog.svelte";
-  import type { OpticalDisc, OpticalEntry } from "$lib/features/media/discApi";
+  import {
+    listOpticalDrives,
+    type OpticalDisc,
+    type OpticalEntry,
+  } from "$lib/features/media/discApi";
   import { stopAllNetworkStreams } from "$lib/features/network/api";
   import { setupInit } from "$lib/services/init";
   import { createPdf } from "$lib/features/viewer/pdf.svelte";
@@ -169,10 +173,30 @@
   let filePath = $state("");
   let fileSrc = $state("");
   let fileName = $state(t("shell.noFileOpen"));
+  let showDiscAction = $state(false);
 
   // Keep the empty-state filename in the current language when no file is open.
   $effect(() => {
     if (!filePath && !isRemote) fileName = t("shell.noFileOpen");
+  });
+
+  // Only offer the disc shortcut in the empty viewer when a drive exists.
+  // Refresh when the viewer empties and when the window regains focus, which
+  // covers plugging in an external drive after launch.
+  async function refreshOpticalAvailability() {
+    try {
+      showDiscAction = (await listOpticalDrives()).length > 0;
+    } catch {
+      showDiscAction = false;
+    }
+  }
+
+  $effect(() => {
+    if (filePath) return;
+    void refreshOpticalAvailability();
+    const onFocus = () => void refreshOpticalAvailability();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   });
   // Delegated click animation for native and custom sliders.
   $effect(() => installSliderAnimations());
@@ -2673,6 +2697,7 @@
         menuStore.networkOpen = true;
       }}
       onOpenDisc={() => (menuStore.discOpen = true)}
+      {showDiscAction}
       {toggleThumbnailBar}
       {handleFsPillContext}
       {minimizeWindow}

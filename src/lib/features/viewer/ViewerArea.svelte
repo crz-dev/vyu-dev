@@ -83,6 +83,7 @@
     openFileDialog,
     onOpenLink,
     onOpenDisc,
+    showDiscAction = false,
     toggleThumbnailBar,
     handleFsPillContext,
     minimizeWindow,
@@ -189,6 +190,7 @@
     openFileDialog: () => void;
     onOpenLink: () => void;
     onOpenDisc: () => void;
+    showDiscAction?: boolean;
     toggleThumbnailBar: () => void;
     handleFsPillContext: (e: MouseEvent) => void;
     minimizeWindow: () => void;
@@ -941,10 +943,12 @@
           <button class="empty-link-btn" onclick={onOpenLink}>
             {locale.t("network.openFromEmpty")}
           </button>
-          <span class="empty-link-dot" aria-hidden="true">·</span>
-          <button class="empty-link-btn" onclick={onOpenDisc}>
-            {locale.t("media.disc.openFromEmpty")}
-          </button>
+          {#if showDiscAction}
+            <span class="empty-link-dot" aria-hidden="true">·</span>
+            <button class="empty-link-btn" onclick={onOpenDisc}>
+              {locale.t("media.disc.openFromEmpty")}
+            </button>
+          {/if}
         </div>
       </div>
     {/if}
