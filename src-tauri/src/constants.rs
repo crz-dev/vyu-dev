@@ -41,6 +41,14 @@ pub const RAW_IMAGE_EXTS_RUST: &[&str] = &[
 /// Remux video formats
 pub const REMUX_VIDEO_EXTS_RUST: &[&str] = &["ts", "m2ts"];
 
+/// Containers/codecs WebView2 cannot decode directly. These are transcoded to a
+/// cached H.264/AAC MP4 before playback.
+pub const PLAYBACK_TRANSCODE_VIDEO_EXTS_RUST: &[&str] = &["avi", "wmv", "mpeg", "mpg"];
+
+/// Audio formats WebView2 cannot decode directly. These are transcoded to a
+/// cached AAC M4A before playback.
+pub const PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST: &[&str] = &["wma"];
+
 /// Re-encode video formats
 pub const BROWSER_UNSUPPORTED_VIDEO_EXTS_RUST: &[&str] =
     &["mkv", "avi", "mov", "wmv", "mpeg", "mpg", "m4v"];

@@ -22,7 +22,7 @@ import {
   isPdf as pathIsPdf,
   isComic as pathIsComic,
   isBrowserUnsupportedImage,
-  needsRemux,
+  needsPlaybackPreparation,
 } from "$lib/shared/mediaKind";
 import type {
   VideoMarker,
@@ -358,7 +358,8 @@ export function createMedia(
       // Skip heavy prefetch (±2) for formats that need conversion
       if (Math.abs(offset) >= 2) {
         const p = fileList[idx];
-        if (isBrowserUnsupportedImage(p) || needsRemux(p)) continue;
+        if (isBrowserUnsupportedImage(p) || needsPlaybackPreparation(p))
+          continue;
       }
       prefetchFile(fileList[idx], Math.abs(offset) === 1);
     }

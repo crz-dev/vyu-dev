@@ -5,6 +5,8 @@ import {
   DOCUMENT_EXTS,
   COMIC_EXTS,
   BROWSER_UNSUPPORTED_IMAGE_EXTS,
+  PLAYBACK_TRANSCODE_VIDEO_EXTS,
+  PLAYBACK_TRANSCODE_AUDIO_EXTS,
   REMUX_VIDEO_EXTS,
 } from "$lib/shared/constants";
 
@@ -38,6 +40,20 @@ export function isBrowserUnsupportedImage(path: string): boolean {
 
 export function needsRemux(path: string): boolean {
   return REMUX_VIDEO_EXTS.has(getFileExt(path));
+}
+
+export function needsVideoTranscode(path: string): boolean {
+  return PLAYBACK_TRANSCODE_VIDEO_EXTS.has(getFileExt(path));
+}
+
+export function needsAudioTranscode(path: string): boolean {
+  return PLAYBACK_TRANSCODE_AUDIO_EXTS.has(getFileExt(path));
+}
+
+export function needsPlaybackPreparation(path: string): boolean {
+  return (
+    needsRemux(path) || needsVideoTranscode(path) || needsAudioTranscode(path)
+  );
 }
 
 // ── Remote media URLs ──

@@ -147,6 +147,18 @@ export const BROWSER_UNSUPPORTED_VIDEO_EXTS = new Set([
   "m4v",
 ]);
 
+// ── Playback preparation ──
+
+// Containers/codecs WebView2 cannot decode directly. These are transcoded to a
+// cached MP4/M4A rendition before playback instead of showing an error.
+export const PLAYBACK_TRANSCODE_VIDEO_EXTS = new Set([
+  "avi",
+  "wmv",
+  "mpeg",
+  "mpg",
+]);
+export const PLAYBACK_TRANSCODE_AUDIO_EXTS = new Set(["wma"]);
+
 // ── Remux formats ──
 
 export const REMUX_VIDEO_EXTS = new Set(["ts", "m2ts"]);

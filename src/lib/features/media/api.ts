@@ -13,7 +13,12 @@ import type {
 } from "$lib/shared/types";
 import { getFileExt } from "$lib/services/files";
 import { arrayBufferToBase64 } from "$lib/shared/base64";
-import { isBrowserUnsupportedImage, needsRemux } from "$lib/shared/mediaKind";
+import {
+  isBrowserUnsupportedImage,
+  needsAudioTranscode,
+  needsRemux,
+  needsVideoTranscode,
+} from "$lib/shared/mediaKind";
 import type { EditSnapshot } from "$lib/features/editing/editing.svelte";
 import type {
   DrawStroke,
@@ -1283,28 +1288,65 @@ export async function ocrComicPage(
   return invoke("ocr_comic_page", { path, index });
 }
 
+const pendingDisplayPreparations = new Map<string, Promise<string>>();
+
+function prepareDisplayOnce(
+  key: string,
+  task: () => Promise<string>,
+): Promise<string> {
+  const existing = pendingDisplayPreparations.get(key);
+  if (existing) return existing;
+  const pending = task().finally(() => {
+    if (pendingDisplayPreparations.get(key) === pending) {
+      pendingDisplayPreparations.delete(key);
+    }
+  });
+  pendingDisplayPreparations.set(key, pending);
+  return pending;
+}
+
 export async function prepareDisplayPath(path: string): Promise<string> {
   if (isBrowserUnsupportedImage(path)) {
-    try {
-      const displayPath = await invoke<string | null>("prepare_display_image", {
-        path,
-      });
-      return displayPath ?? path;
-    } catch (e) {
-      console.error("prepare_display_image failed:", e);
-      return path;
-    }
+    return prepareDisplayOnce(`image:${path}`, async () => {
+      try {
+        const displayPath = await invoke<string | null>(
+          "prepare_display_image",
+          { path },
+        );
+        return displayPath ?? path;
+      } catch (e) {
+        console.error("prepare_display_image failed:", e);
+        return path;
+      }
+    });
   }
-  if (needsRemux(path)) {
-    try {
-      const displayPath = await invoke<string | null>("prepare_video_display", {
-        path,
-      });
-      return displayPath ?? path;
-    } catch (e) {
-      console.error("prepare_video_display failed:", e);
-      return path;
-    }
+  if (needsRemux(path) || needsVideoTranscode(path)) {
+    return prepareDisplayOnce(`video:${path}`, async () => {
+      try {
+        const displayPath = await invoke<string | null>(
+          "prepare_video_display",
+          { path },
+        );
+        return displayPath ?? path;
+      } catch (e) {
+        console.error("prepare_video_display failed:", e);
+        return path;
+      }
+    });
+  }
+  if (needsAudioTranscode(path)) {
+    return prepareDisplayOnce(`audio:${path}`, async () => {
+      try {
+        const displayPath = await invoke<string | null>(
+          "prepare_audio_display",
+          { path },
+        );
+        return displayPath ?? path;
+      } catch (e) {
+        console.error("prepare_audio_display failed:", e);
+        return path;
+      }
+    });
   }
   return path;
 }
