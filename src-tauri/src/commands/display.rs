@@ -6,7 +6,8 @@ use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
 use crate::constants::{
-    BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, FFMPEG_IMAGE_EXTS_RUST, RAW_IMAGE_EXTS_RUST,
+    BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, FFMPEG_IMAGE_EXTS_RUST,
+    PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST, PLAYBACK_TRANSCODE_VIDEO_EXTS_RUST, RAW_IMAGE_EXTS_RUST,
     REMUX_VIDEO_EXTS_RUST,
 };
 use crate::util::{check_cache, ffmpeg_command, hash_path_xxh3, open_image_auto};
@@ -14,6 +15,7 @@ use crate::util::{check_cache, ffmpeg_command, hash_path_xxh3, open_image_auto};
 const DISPLAY_CACHE_MAX: u64 = 2 * 1024 * 1024 * 1024;
 const EVICTION_MARGIN: u64 = 50 * 1024 * 1024;
 static DISPLAY_CACHE_USED: AtomicU64 = AtomicU64::new(0);
+static PREPARE_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 static PINNED_DISPLAY_FILES: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 
 fn pinned_display_files() -> &'static Mutex<HashSet<PathBuf>> {
@@ -115,18 +117,36 @@ pub(crate) fn record_display_cache_write(written_bytes: u64, cache_dir: &Path) {
     }
 }
 
+/// Move a finished FFmpeg rendition into the shared cache. Writing to a unique
+/// temp file first keeps concurrent preparations from corrupting each other and
+/// keeps partial outputs out of `check_cache`.
+fn commit_prepared_file(temp: &Path, cached: &Path, cache_dir: &Path) -> Result<(), String> {
+    if let Err(e) = fs::rename(temp, cached) {
+        let _ = fs::remove_file(temp);
+        return Err(format!(
+            "Failed to move prepared media into the display cache: {e}"
+        ));
+    }
+    if let Ok(meta) = fs::metadata(cached) {
+        record_display_cache_write(meta.len(), cache_dir);
+    }
+    Ok(())
+}
+
+fn is_display_cache_entry(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|e| e.to_str()).unwrap_or_default(),
+        "jpg" | "mp4" | "webm" | "m4a" | "png" | "vtt" | "json"
+    )
+}
+
 fn compute_display_cache_size(cache_dir: &Path) -> u64 {
     let Ok(entries) = fs::read_dir(cache_dir) else {
         return 0;
     };
     let mut total: u64 = 0;
     for entry in entries.flatten() {
-        let ext = entry
-            .path()
-            .extension()
-            .map(|e| e.to_os_string())
-            .unwrap_or_default();
-        if ext == "jpg" || ext == "mp4" || ext == "webm" || ext == "png" || ext == "vtt" || ext == "json" {
+        if is_display_cache_entry(&entry.path()) {
             total += entry.metadata().map(|m| m.len()).unwrap_or(0);
         }
     }
@@ -145,8 +165,7 @@ fn try_evict_display_cache(cache_dir: &Path) {
         .unwrap_or_default();
     for entry in entries.flatten() {
         let p = entry.path();
-        let ext = p.extension().map(|e| e.to_os_string()).unwrap_or_default();
-        if ext == "jpg" || ext == "mp4" || ext == "webm" || ext == "png" || ext == "vtt" || ext == "json" {
+        if is_display_cache_entry(&p) {
             if let Ok(meta) = entry.metadata() {
                 total += meta.len();
                 if !pinned.contains(&p) {
@@ -262,7 +281,25 @@ pub async fn prepare_display_image(
     .map_err(|e| format!("Thread join error: {e}"))?
 }
 
-/// Remux video
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VideoPrepareMode {
+    Remux,
+    Transcode,
+}
+
+fn video_prepare_mode(ext: &str) -> Option<VideoPrepareMode> {
+    if REMUX_VIDEO_EXTS_RUST.contains(&ext) {
+        Some(VideoPrepareMode::Remux)
+    } else if PLAYBACK_TRANSCODE_VIDEO_EXTS_RUST.contains(&ext) {
+        Some(VideoPrepareMode::Transcode)
+    } else {
+        None
+    }
+}
+
+/// Prepare a browser-playable video rendition. TS/M2TS are remuxed because
+/// WebView2 cannot demux them; containers with unsupported codecs are
+/// transcoded to H.264/AAC MP4.
 #[tauri::command]
 pub async fn prepare_video_display(
     app: tauri::AppHandle,
@@ -270,9 +307,9 @@ pub async fn prepare_video_display(
 ) -> Result<Option<String>, String> {
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
 
-    if !REMUX_VIDEO_EXTS_RUST.contains(&ext.as_str()) {
+    let Some(mode) = video_prepare_mode(&ext) else {
         return Ok(None);
-    }
+    };
 
     let display_dir = display_cache_dir(&app);
 
@@ -288,6 +325,102 @@ pub async fn prepare_video_display(
     let cached_clone = cached_mp4.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
+        let temp_path = display_dir.join(format!(
+            "{hash}.tmp-{}",
+            PREPARE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut command = ffmpeg_command();
+        command.args([
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            &path_clone,
+        ]);
+
+        match mode {
+            VideoPrepareMode::Remux => {
+                command.args(["-c", "copy", "-movflags", "+faststart"]);
+            }
+            VideoPrepareMode::Transcode => {
+                command.args([
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "0:a:0?",
+                    "-c:v",
+                    "libx264",
+                    "-preset",
+                    "veryfast",
+                    "-crf",
+                    "23",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-vf",
+                    "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    "160k",
+                    "-sn",
+                    "-movflags",
+                    "+faststart",
+                ]);
+            }
+        }
+
+        let status = command
+            .args(["-f", "mp4"])
+            .arg(&temp_path)
+            .status()
+            .map_err(|e| format!("Failed to run ffmpeg for video display: {e}"))?;
+
+        if !status.success() {
+            let _ = fs::remove_file(&temp_path);
+            return Err(match mode {
+                VideoPrepareMode::Remux => "ffmpeg remux failed".into(),
+                VideoPrepareMode::Transcode => "ffmpeg transcode failed".into(),
+            });
+        }
+
+        commit_prepared_file(&temp_path, &cached_clone, &display_dir)?;
+        Ok(Some(cached_clone.to_string_lossy().to_string()))
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+/// Transcode audio WebView2 cannot decode (WMA) to a cached AAC M4A rendition.
+#[tauri::command]
+pub async fn prepare_audio_display(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<Option<String>, String> {
+    let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
+
+    if !PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST.contains(&ext.as_str()) {
+        return Ok(None);
+    }
+
+    let display_dir = display_cache_dir(&app);
+
+    let input_path = Path::new(&path);
+    if let Some(cached) = check_cache(input_path, &display_dir, "m4a") {
+        return Ok(Some(cached.to_string_lossy().to_string()));
+    }
+
+    let hash = hash_path_xxh3(&path);
+    let cached_m4a = display_dir.join(format!("{hash}.m4a"));
+
+    let path_clone = path.clone();
+    let cached_clone = cached_m4a.clone();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let temp_path = display_dir.join(format!(
+            "{hash}.tmp-{}",
+            PREPARE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
         let status = ffmpeg_command()
             .args([
                 "-y",
@@ -296,26 +429,56 @@ pub async fn prepare_video_display(
                 "error",
                 "-i",
                 &path_clone,
-                "-c",
-                "copy",
+                "-vn",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
                 "-movflags",
                 "+faststart",
-                &cached_clone.to_string_lossy(),
+                "-f",
+                "mp4",
+                &temp_path.to_string_lossy(),
             ])
             .status()
-            .map_err(|e| format!("Failed to run ffmpeg for remux: {e}"))?;
+            .map_err(|e| format!("Failed to run ffmpeg for audio display: {e}"))?;
 
         if !status.success() {
-            let _ = fs::remove_file(&cached_clone);
-            return Err("ffmpeg remux failed".into());
+            let _ = fs::remove_file(&temp_path);
+            return Err("ffmpeg audio transcode failed".into());
         }
-        if let Ok(meta) = fs::metadata(&cached_clone) {
-            record_display_cache_write(meta.len(), &display_dir);
-        }
+
+        commit_prepared_file(&temp_path, &cached_clone, &display_dir)?;
         Ok(Some(cached_clone.to_string_lossy().to_string()))
     })
     .await
     .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn video_prepare_mode_matches_supported_containers() {
+        assert_eq!(video_prepare_mode("ts"), Some(VideoPrepareMode::Remux));
+        assert_eq!(video_prepare_mode("m2ts"), Some(VideoPrepareMode::Remux));
+        assert_eq!(video_prepare_mode("avi"), Some(VideoPrepareMode::Transcode));
+        assert_eq!(video_prepare_mode("wmv"), Some(VideoPrepareMode::Transcode));
+        assert_eq!(
+            video_prepare_mode("mpeg"),
+            Some(VideoPrepareMode::Transcode)
+        );
+        assert_eq!(video_prepare_mode("mpg"), Some(VideoPrepareMode::Transcode));
+        assert_eq!(video_prepare_mode("mp4"), None);
+        assert_eq!(video_prepare_mode("mkv"), None);
+    }
+
+    #[test]
+    fn audio_transcode_list_includes_wma() {
+        assert!(PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST.contains(&"wma"));
+        assert!(!PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST.contains(&"mp3"));
+    }
 }
 
 /// Extract cover art

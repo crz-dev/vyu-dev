@@ -13,6 +13,7 @@
     setWaveformPeaks,
     WAVEFORM_PEAK_COUNT,
   } from "$lib/features/media/waveformPeaks";
+  import { prepareDisplayPath } from "$lib/features/media/api";
 
   const t = locale.t;
 
@@ -115,6 +116,7 @@
   );
   let peaks = $state<Float32Array | null>(null);
   let decodeFailed = $state(false);
+  let loadGeneration = 0;
   let cachedCanvasW = 0;
   let cachedCanvasH = 0;
   let bgCanvas: OffscreenCanvas | null = null;
@@ -128,6 +130,7 @@
   }
 
   async function loadPeaks(path: string) {
+    const generation = ++loadGeneration;
     peaks = null;
     decodeFailed = false;
 
@@ -139,9 +142,15 @@
 
     try {
       const { readFile } = await import("@tauri-apps/plugin-fs");
-      const bytes = await readFile(path);
+      // WMA and other WebView2-unsupported audio is only decodable through the
+      // prepared playback rendition, so decode that instead of the source.
+      const decodePath = await prepareDisplayPath(path);
+      if (generation !== loadGeneration) return;
+      const bytes = await readFile(decodePath);
+      if (generation !== loadGeneration) return;
       const ctx = new OfflineAudioContext(1, 1, 44100);
       const audioBuffer = await ctx.decodeAudioData(bytes.buffer);
+      if (generation !== loadGeneration) return;
       const raw = audioBuffer.getChannelData(0);
       const samplesPerPeak = Math.floor(raw.length / NUM_PEAKS);
       if (samplesPerPeak <= 0) {
@@ -159,10 +168,11 @@
         }
         result[i] = max;
       }
+      if (generation !== loadGeneration) return;
       setWaveformPeaks(path, result);
       peaks = result;
     } catch {
-      decodeFailed = true;
+      if (generation === loadGeneration) decodeFailed = true;
     }
   }
 
@@ -212,6 +222,24 @@
     return getComputedStyle(canvasEl).getPropertyValue(name).trim() || fallback;
   }
 
+  // Waveform decoding can fail for containers WebView2 cannot decode even after
+  // playback preparation. Keep the seek surface usable with a plain bar.
+  function drawProgressFallback(
+    w: number,
+    h: number,
+    ctx: CanvasRenderingContext2D,
+  ) {
+    const barHeight = Math.max(3, Math.min(5, h * 0.16));
+    const y = (h - barHeight) / 2;
+    ctx.fillStyle = waveformColor("--waveform-bar", "rgba(255, 255, 255, 0.3)");
+    ctx.fillRect(0, y, w, barHeight);
+    const playedWidth = (renderedProgress / 100) * w;
+    if (playedWidth > 0) {
+      ctx.fillStyle = waveformColor("--waveform-bar-played", "#ffffff");
+      ctx.fillRect(0, y, playedWidth, barHeight);
+    }
+  }
+
   function draw() {
     const canvas = canvasEl;
     if (!canvas) return;
@@ -234,7 +262,11 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    if (!peaks || decodeFailed) return;
+    if (decodeFailed) {
+      drawProgressFallback(w, h, ctx);
+      return;
+    }
+    if (!peaks) return;
 
     if (!bgCanvas || !playedCanvas || bgW !== w || bgH !== h) {
       drawBackground(w, h, dpr);
@@ -319,6 +351,7 @@
 
   $effect(() => {
     peaks;
+    decodeFailed;
     renderedProgress;
     chapters;
     durationSecs;

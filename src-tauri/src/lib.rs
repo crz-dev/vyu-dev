@@ -120,6 +120,7 @@ pub fn run() {
             migrate_thumbnail_cache,
             prepare_display_image,
             prepare_video_display,
+            prepare_audio_display,
             list_comic_pages,
             extract_comic_page,
             ocr_comic_page,
