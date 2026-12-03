@@ -37,8 +37,6 @@
   "online.siteUnsupported": "Die Wiedergabe von dieser Website ist aus rechtlichen Gründen nicht verfügbar. Füge stattdessen einen direkten Medienlink ein.",
   "noFileOpen": "Keine Datei geöffnet",
   "pip.failed": "Bild-in-Bild konnte nicht geöffnet werden",
-  "sleep.cleared": "Sleep-Timer gelöscht",
-  "sleep.set": "Sleep-Timer auf {count} Min. gesetzt",
   "sleep.stoppedPlayback": "Sleep-Timer hat die Wiedergabe gestoppt",
   "subtitles.filter": "Untertiteldateien",
   "subtitles.openFailed": "Untertiteldatei konnte nicht geöffnet werden: {error}",

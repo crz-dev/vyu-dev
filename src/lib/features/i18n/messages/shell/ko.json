@@ -37,8 +37,6 @@
   "online.siteUnsupported": "이 사이트의 재생은 법적 이유로 제공되지 않습니다. 대신 직접 미디어 링크를 붙여넣으세요.",
   "noFileOpen": "열린 파일 없음",
   "pip.failed": "화면 속 화면을 시작할 수 없습니다",
-  "sleep.cleared": "수면 타이머를 해제했습니다",
-  "sleep.set": "수면 타이머를 {count}분으로 설정했습니다",
   "sleep.stoppedPlayback": "수면 타이머가 재생을 중지했습니다",
   "subtitles.filter": "자막 파일",
   "subtitles.openFailed": "자막 파일을 열지 못했습니다: {error}",

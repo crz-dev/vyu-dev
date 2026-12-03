@@ -37,8 +37,6 @@
   "online.notMedia": "That link doesn't point to a media file",
   "online.siteUnsupported": "Playback from this site isn't available for legal reasons. Paste a direct media link instead.",
   "pip.failed": "Could not enter picture in picture",
-  "sleep.cleared": "Sleep timer cleared",
-  "sleep.set": "Sleep timer set for {count} min",
   "sleep.stoppedPlayback": "Sleep timer stopped playback",
   "subtitles.filter": "Subtitle files",
   "subtitles.openFailed": "Could not open subtitle file: {error}",

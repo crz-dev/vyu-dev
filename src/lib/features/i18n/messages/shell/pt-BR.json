@@ -37,8 +37,6 @@
   "online.siteUnsupported": "A reprodução deste site não está disponível por motivos legais. Cole um link direto de mídia.",
   "noFileOpen": "Nenhum arquivo aberto",
   "pip.failed": "Não foi possível ativar imagem em imagem",
-  "sleep.cleared": "Temporizador limpo",
-  "sleep.set": "Temporizador definido para {count} min",
   "sleep.stoppedPlayback": "O temporizador parou a reprodução",
   "subtitles.filter": "Arquivos de legendas",
   "subtitles.openFailed": "Não foi possível abrir o arquivo de legendas: {error}",

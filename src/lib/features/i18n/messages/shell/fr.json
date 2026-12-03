@@ -37,8 +37,6 @@
   "online.siteUnsupported": "La lecture depuis ce site n'est pas disponible pour des raisons légales. Collez plutôt un lien direct vers un média.",
   "noFileOpen": "Aucun fichier ouvert",
   "pip.failed": "Impossible d'activer l'image dans l'image",
-  "sleep.cleared": "Minuteur d’arrêt effacé",
-  "sleep.set": "Minuteur réglé sur {count} min",
   "sleep.stoppedPlayback": "Le minuteur d’arrêt a arrêté la lecture",
   "subtitles.filter": "Fichiers de sous-titres",
   "subtitles.openFailed": "Impossible d’ouvrir le fichier de sous-titres : {error}",

@@ -406,8 +406,8 @@ export const KEYBIND_ACTIONS: readonly KeybindAction[] = [
   },
   {
     id: "toggle-slideshow",
-    label: "settings.keybinds.actions.toggleQueuePlayback.label",
-    description: "settings.keybinds.actions.toggleQueuePlayback.description",
+    label: "settings.keybinds.actions.toggleSlideshow.label",
+    description: "settings.keybinds.actions.toggleSlideshow.description",
     category: "slideshow",
     context: "viewer",
     defaultBinding: key("s"),

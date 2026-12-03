@@ -37,8 +37,6 @@
   "online.siteUnsupported": "このサイトからの再生は法的な理由により利用できません。代わりに直接のメディアリンクを貼り付けてください。",
   "noFileOpen": "ファイルが開かれていません",
   "pip.failed": "ピクチャーインピクチャーを開始できませんでした",
-  "sleep.cleared": "スリープタイマーを解除しました",
-  "sleep.set": "スリープタイマーを {count} 分に設定しました",
   "sleep.stoppedPlayback": "スリープタイマーにより再生を停止しました",
   "subtitles.filter": "字幕ファイル",
   "subtitles.openFailed": "字幕ファイルを開けませんでした: {error}",
