@@ -30,7 +30,7 @@
   import type { ComicStore } from "$lib/features/viewer/comic.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
-  import { isUncPath } from "$lib/shared/mediaKind";
+  import { isDiscPath, isUncPath } from "$lib/shared/mediaKind";
 
   let {
     fileSrc,
@@ -82,6 +82,7 @@
     navigate,
     openFileDialog,
     onOpenLink,
+    onOpenDisc,
     toggleThumbnailBar,
     handleFsPillContext,
     minimizeWindow,
@@ -187,6 +188,7 @@
     navigate: (d: number) => void;
     openFileDialog: () => void;
     onOpenLink: () => void;
+    onOpenDisc: () => void;
     toggleThumbnailBar: () => void;
     handleFsPillContext: (e: MouseEvent) => void;
     minimizeWindow: () => void;
@@ -703,6 +705,7 @@
       <VideoView
         {fileSrc}
         {isRemote}
+        crossOrigin={isDiscPath(filePath)}
         {tracks}
         bind:videoEl
         {onVideoLoad}
@@ -934,9 +937,15 @@
             <span class="empty-hint">Drag &amp; drop or paste a file</span>
           </span>
         </button>
-        <button class="empty-link-btn" onclick={onOpenLink}>
-          {locale.t("network.openFromEmpty")}
-        </button>
+        <div class="empty-links">
+          <button class="empty-link-btn" onclick={onOpenLink}>
+            {locale.t("network.openFromEmpty")}
+          </button>
+          <span class="empty-link-dot" aria-hidden="true">·</span>
+          <button class="empty-link-btn" onclick={onOpenDisc}>
+            {locale.t("media.disc.openFromEmpty")}
+          </button>
+        </div>
       </div>
     {/if}
     {#if staleFrameSrc}

@@ -8,7 +8,7 @@ pub const IMAGE_EXTS_RUST: &[&str] = &[
     "orf", "pef", "3fr", "fff", "iiq", "kdc", "mef", "mos", "x3f", "gpr",
 ];
 pub const VIDEO_EXTS_RUST: &[&str] = &[
-    "mp4", "webm", "mkv", "avi", "mov", "wmv", "mpeg", "mpg", "ts", "m2ts", "m4v",
+    "mp4", "webm", "mkv", "avi", "mov", "wmv", "mpeg", "mpg", "ts", "m2ts", "m4v", "vob",
 ];
 pub const AUDIO_EXTS_RUST: &[&str] = &[
     "mp3", "wav", "flac", "ogg", "aac", "wma", "m4a", "m4b", "opus", "aiff", "alac",
@@ -43,7 +43,7 @@ pub const REMUX_VIDEO_EXTS_RUST: &[&str] = &["ts", "m2ts"];
 
 /// Containers/codecs WebView2 cannot decode directly. These are transcoded to a
 /// cached H.264/AAC MP4 before playback.
-pub const PLAYBACK_TRANSCODE_VIDEO_EXTS_RUST: &[&str] = &["avi", "wmv", "mpeg", "mpg"];
+pub const PLAYBACK_TRANSCODE_VIDEO_EXTS_RUST: &[&str] = &["avi", "wmv", "mpeg", "mpg", "vob"];
 
 /// Audio formats WebView2 cannot decode directly. These are transcoded to a
 /// cached AAC M4A before playback.
@@ -51,7 +51,7 @@ pub const PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST: &[&str] = &["wma"];
 
 /// Re-encode video formats
 pub const BROWSER_UNSUPPORTED_VIDEO_EXTS_RUST: &[&str] =
-    &["mkv", "avi", "mov", "wmv", "mpeg", "mpg", "m4v"];
+    &["mkv", "avi", "mov", "wmv", "mpeg", "mpg", "m4v", "vob"];
 
 pub const THUMB_SHORT_SIDE: u32 = 120;
 pub const THUMB_JPEG_QUALITY: u8 = 55;

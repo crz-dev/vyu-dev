@@ -15,6 +15,7 @@
   let {
     fileSrc,
     isRemote,
+    crossOrigin = false,
     tracks,
     videoEl = $bindable(null),
     onVideoLoad,
@@ -38,6 +39,7 @@
   }: {
     fileSrc: string;
     isRemote: boolean;
+    crossOrigin?: boolean;
     tracks: TrackSelectionStore;
     videoEl: HTMLVideoElement | null;
     onVideoLoad: () => void;
@@ -118,7 +120,7 @@
         <video
           bind:this={videoEl}
           src={useHlsJs ? undefined : tracks.activeVideoSrc || fileSrc}
-          crossorigin={isRemote ? undefined : "anonymous"}
+          crossorigin={isRemote && !crossOrigin ? undefined : "anonymous"}
           preload="metadata"
           autoplay={playbackPrefs.autoplay || slideshowActive || isRemote}
           onloadedmetadata={onVideoLoad}

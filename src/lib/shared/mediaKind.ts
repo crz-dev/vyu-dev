@@ -30,6 +30,11 @@ export function isPagedDocument(path: string): boolean {
   return isPdf(path) || isComic(path);
 }
 
+/** Optical disc entries exposed by the backend as virtual media paths. */
+export function isDiscPath(path: string): boolean {
+  return path.startsWith("vyu-disc://");
+}
+
 export function isTimedMedia(path: string): boolean {
   return isVideo(path) || isAudio(path);
 }

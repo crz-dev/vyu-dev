@@ -51,6 +51,7 @@ export const VIDEO_EXTS = [
   "ts",
   "m2ts",
   "m4v",
+  "vob",
 ];
 
 export const AUDIO_EXTS = [
@@ -145,6 +146,7 @@ export const BROWSER_UNSUPPORTED_VIDEO_EXTS = new Set([
   "mpeg",
   "mpg",
   "m4v",
+  "vob",
 ]);
 
 // ── Playback preparation ──
@@ -156,6 +158,7 @@ export const PLAYBACK_TRANSCODE_VIDEO_EXTS = new Set([
   "wmv",
   "mpeg",
   "mpg",
+  "vob",
 ]);
 export const PLAYBACK_TRANSCODE_AUDIO_EXTS = new Set(["wma"]);
 

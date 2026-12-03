@@ -110,7 +110,8 @@
           "mpg",
           "ts",
           "m2ts",
-          "m4v"
+          "m4v",
+          "vob"
         ],
         "name": "Video",
         "description": "Video files",

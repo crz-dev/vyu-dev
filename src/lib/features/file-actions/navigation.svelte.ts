@@ -22,14 +22,17 @@ import {
   clearFolderCache,
   getParentFolder,
   getFileExt,
+  getFileName,
 } from "$lib/services/files";
 import {
   isAudio as pathIsAudio,
   isVideo as pathIsVideo,
+  isDiscPath,
   classifyMediaUrl,
   isUncPath,
   normalizeNetworkAddress,
 } from "$lib/shared/mediaKind";
+import type { OpticalEntry } from "$lib/features/media/discApi";
 import {
   resolveNetworkSource,
   stopNetworkStream,
@@ -169,6 +172,23 @@ export function createNavigation(deps: NavigationDeps) {
   let activeNetworkSessionId: string | null = null;
   // Discards a network open that was superseded while it was probing/starting.
   let networkOpenGen = 0;
+  // Friendly names for optical disc entries. The virtual paths themselves stay
+  // stable so queue, resume, and media-session keys do not change with locale.
+  const discNames = new Map<string, string>();
+
+  function discNameFor(path: string): string {
+    const named = discNames.get(path);
+    if (named) return named;
+    const track = /^vyu-disc:\/\/[A-Za-z]\/cd\/(\d+)\.wav$/.exec(path);
+    if (track) {
+      return locale.t("media.disc.trackN", { n: Number(track[1]) });
+    }
+    const title = /^vyu-disc:\/\/[A-Za-z]\/dvd\/(\d+)\.m2ts$/.exec(path);
+    if (title) {
+      return locale.t("media.disc.titleN", { n: Number(title[1]) });
+    }
+    return getFileName(path);
+  }
 
   async function stopActiveNetworkSession() {
     const sessionId = activeNetworkSessionId;
@@ -333,6 +353,15 @@ export function createNavigation(deps: NavigationDeps) {
     remoteErrorHandled = false;
     menuStore.networkOpen = false;
     await stopActiveNetworkSession();
+    if (isDiscPath(path)) {
+      const existing = deps.getFileList();
+      const index = existing.indexOf(path);
+      await openDiscPaths(
+        index >= 0 ? existing : [path],
+        index >= 0 ? index : 0,
+      );
+      return;
+    }
     if (isPlaylistPath(path)) {
       await openPlaylistFile(path);
       return;
@@ -367,6 +396,73 @@ export function createNavigation(deps: NavigationDeps) {
     }
   }
 
+  /** Display a disc entry while keeping the disc's own title/track list. */
+  async function openDiscPaths(
+    paths: string[],
+    index: number,
+  ): Promise<boolean> {
+    if (paths.length === 0) return false;
+    const safeIndex = Math.max(0, Math.min(index, paths.length - 1));
+    const path = paths[safeIndex];
+    if (!path) return false;
+
+    if (!isDiscPath(path)) {
+      // Data-disc files are regular local files; let loadFile own the list.
+      await loadFile(path);
+      return true;
+    }
+
+    deps.setFileName(discNameFor(path));
+    menuStore.libraryOpen = false;
+    prepareDiscSource();
+    const loaded = await media.displayFile(path, setMediaState);
+    if (!loaded) return false;
+    deps.setFileList(paths);
+    deps.setCurrentIndex(safeIndex);
+    // displayFile sets the virtual file name; replace it with the disc title.
+    deps.setFileName(discNameFor(path));
+    return true;
+  }
+
+  /** Open the whole disc so previous/next can move between titles or tracks. */
+  async function openDiscEntries(
+    entries: OpticalEntry[],
+    index = 0,
+  ): Promise<boolean> {
+    if (entries.length === 0) return false;
+    // Audio CDs behave like an album: queue the rest of the selected track list
+    // so playback continues when the current track ends.
+    const selected = entries[Math.max(0, Math.min(index, entries.length - 1))];
+    if (selected?.mediaKind === "audio" && isDiscPath(selected.path)) {
+      const remaining = entries
+        .slice(Math.max(0, Math.min(index, entries.length - 1)) + 1)
+        .filter((entry) => isDiscPath(entry.path))
+        .map((entry) => entry.path);
+      queue.clear();
+      if (remaining.length > 0) queue.enqueue(remaining);
+    }
+    // Disc content is read-only and has no sidecar metadata; drop any cover art
+    // or properties left over from the previous local file.
+    deps.setMediaProps(null);
+    deps.setMediaPropsLoading(false);
+    deps.setCoverArtSrc("");
+    deps.setCdColor("var(--green)");
+    deps.setCdColorIndex(0);
+    discNames.clear();
+    for (const entry of entries) {
+      const name = isDiscPath(entry.path)
+        ? entry.mediaKind === "audio"
+          ? locale.t("media.disc.trackN", { n: entry.number })
+          : locale.t("media.disc.titleN", { n: entry.number })
+        : getFileName(entry.path);
+      discNames.set(entry.path, name);
+    }
+    return openDiscPaths(
+      entries.map((entry) => entry.path),
+      index,
+    );
+  }
+
   function prepareForNewSource() {
     slideshow.stop();
     editing.exitCropMode();
@@ -379,6 +475,17 @@ export function createNavigation(deps: NavigationDeps) {
     deps.setCoverArtSrc("");
     deps.setCdColor("var(--green)");
     deps.setCdColorIndex(0);
+    corruption.reset();
+  }
+
+  /** Disc operations do not need to reset per-file presentation on every entry. */
+  function prepareDiscSource() {
+    slideshow.stop();
+    editing.exitCropMode();
+    if (!menuStore.effectsMenuVisible) closeVisualizers();
+    folderWatcher.stopWatching();
+    skipTimes = [];
+    remoteErrorHandled = false;
     corruption.reset();
   }
 
@@ -489,11 +596,18 @@ export function createNavigation(deps: NavigationDeps) {
   }
 
   async function handleRemoteError() {
-    if (
-      (!deps.getIsRemote() && !isUncPath(deps.getFilePath())) ||
-      remoteErrorHandled
-    )
+    if (remoteErrorHandled) return;
+    if (isDiscPath(deps.getFilePath())) {
+      remoteErrorHandled = true;
+      showToast({
+        message: locale.t("media.disc.readFailed"),
+        color: "red",
+        duration: 7000,
+      });
+      closeFile();
       return;
+    }
+    if (!deps.getIsRemote() && !isUncPath(deps.getFilePath())) return;
     remoteErrorHandled = true;
     showToast({
       message: locale.t("shell.online.loadFailed"),
@@ -530,7 +644,9 @@ export function createNavigation(deps: NavigationDeps) {
       );
       if (next === null) return false;
       deps.setCurrentIndex(next);
-      library.addRecent(deps.getFileList()[next]);
+      const nextPath = deps.getFileList()[next];
+      if (isDiscPath(nextPath)) deps.setFileName(discNameFor(nextPath));
+      else library.addRecent(nextPath);
       if (warmNeighbours) {
         media.prefetchAdjacent(deps.getFileList(), next);
       }
@@ -592,7 +708,9 @@ export function createNavigation(deps: NavigationDeps) {
     editing.exitCropMode();
     deps.setCurrentIndex(index);
     await media.displayFile(fileList[index], setMediaState);
-    library.addRecent(fileList[index]);
+    if (isDiscPath(fileList[index]))
+      deps.setFileName(discNameFor(fileList[index]));
+    else library.addRecent(fileList[index]);
     media.prefetchAdjacent(fileList, index);
   }
 
@@ -610,7 +728,9 @@ export function createNavigation(deps: NavigationDeps) {
     );
     if (next === null) return;
     deps.setCurrentIndex(next);
-    library.addRecent(deps.getFileList()[next]);
+    const nextPath = deps.getFileList()[next];
+    if (isDiscPath(nextPath)) deps.setFileName(discNameFor(nextPath));
+    else library.addRecent(nextPath);
     media.prefetchAdjacent(deps.getFileList(), next);
   }
 
@@ -630,6 +750,8 @@ export function createNavigation(deps: NavigationDeps) {
         editing.exitCropMode();
         deps.setCurrentIndex(idx);
         await media.displayFile(fileList[idx], setMediaState);
+        if (isDiscPath(fileList[idx]))
+          deps.setFileName(discNameFor(fileList[idx]));
         media.prefetchAdjacent(fileList, idx);
         return;
       }
@@ -802,6 +924,7 @@ export function createNavigation(deps: NavigationDeps) {
 
   return {
     loadFile,
+    openDiscEntries,
     openUrl,
     handleRemoteError,
     navigate,
