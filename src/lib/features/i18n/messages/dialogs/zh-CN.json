@@ -146,6 +146,7 @@
   "dialog.share.title": "分享",
   "dialog.share.toast.bluetoothOpened": "已打开蓝牙向导",
   "dialog.share.toast.browser": "已在浏览器中打开",
+  "dialog.share.toast.castOpened": "选择要投射到的设备",
   "dialog.share.toast.lockScreenSet": "已设置锁屏",
   "dialog.share.toast.openWithShown": "已显示“打开方式”对话框",
   "dialog.share.toast.paint": "已在画图中打开",

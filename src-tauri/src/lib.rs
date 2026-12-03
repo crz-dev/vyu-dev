@@ -130,6 +130,7 @@ pub fn run() {
             print_file,
             open_in_default_app,
             share_file,
+            cast_file,
             send_bluetooth,
             set_wallpaper,
             set_lock_screen,

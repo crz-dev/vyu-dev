@@ -21,6 +21,7 @@
     invokeOpenInVlc,
     invokeOpenInSpotify,
     invokeOpenInBrowser,
+    invokeCastFile,
     invokeExtractVideoFrame,
     invokeOpenWithDialog,
     invokeConvertMedia,
@@ -3248,7 +3249,11 @@
               <button
                 class="share-btn"
                 data-share-tip={t("dialogs.dialog.share.tooltip.cast")}
-                onclick={() => {}}
+                onclick={() =>
+                  shareAction(
+                    () => invokeCastFile(filePath),
+                    t("dialogs.dialog.share.toast.castOpened"),
+                  )}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   ><path

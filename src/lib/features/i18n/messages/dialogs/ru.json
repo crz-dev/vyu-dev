@@ -149,6 +149,7 @@
   "dialog.share.title": "Поделиться",
   "dialog.share.toast.bluetoothOpened": "Мастер Bluetooth открыт",
   "dialog.share.toast.browser": "Открыто в браузере",
+  "dialog.share.toast.castOpened": "Выберите устройство для трансляции",
   "dialog.share.toast.lockScreenSet": "Экран блокировки установлен",
   "dialog.share.toast.openWithShown": "Показан диалог «Открыть с помощью»",
   "dialog.share.toast.paint": "Открыто в Paint",

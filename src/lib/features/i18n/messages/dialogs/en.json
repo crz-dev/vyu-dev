@@ -147,6 +147,7 @@
   "dialog.share.title": "Export",
   "dialog.share.toast.bluetoothOpened": "Bluetooth wizard opened",
   "dialog.share.toast.browser": "Opened in browser",
+  "dialog.share.toast.castOpened": "Choose a device to cast to",
   "dialog.share.toast.lockScreenSet": "Lock screen set",
   "dialog.share.toast.openWithShown": "Open With dialog shown",
   "dialog.share.toast.paint": "Opened in Paint",
