@@ -2602,6 +2602,9 @@ main.fullscreen .pdf-page-panel {
   justify-content: center;
   flex-wrap: wrap;
 }
+.props-actions-fill .props-btn {
+  flex: 1 1 auto;
+}
 .props-btn {
   display: inline-flex;
   align-items: center;

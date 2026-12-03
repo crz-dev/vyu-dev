@@ -3113,7 +3113,7 @@
         </div>
       </div>
       <div class="props-actions-card">
-        <div class="props-actions">
+        <div class="props-actions props-actions-fill">
           <button class="props-btn" onclick={propsOpenFolder}>
             <svg
               width="13"
