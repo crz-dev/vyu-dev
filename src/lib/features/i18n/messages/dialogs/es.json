@@ -147,6 +147,7 @@
   "dialog.share.title": "Compartir",
   "dialog.share.toast.bluetoothOpened": "Asistente de Bluetooth abierto",
   "dialog.share.toast.browser": "Abierto en el navegador",
+  "dialog.share.toast.castOpened": "Elige un dispositivo para transmitir",
   "dialog.share.toast.lockScreenSet": "Pantalla de bloqueo establecida",
   "dialog.share.toast.openWithShown": "Diálogo «Abrir con» mostrado",
   "dialog.share.toast.paint": "Abierto en Paint",

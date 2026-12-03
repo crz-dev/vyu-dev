@@ -146,6 +146,7 @@
   "dialog.share.title": "공유",
   "dialog.share.toast.bluetoothOpened": "블루투스 마법사를 열었습니다",
   "dialog.share.toast.browser": "브라우저에서 열었습니다",
+  "dialog.share.toast.castOpened": "전송할 기기를 선택하세요",
   "dialog.share.toast.lockScreenSet": "잠금 화면을 설정했습니다",
   "dialog.share.toast.openWithShown": "“연결 프로그램” 대화상자를 표시했습니다",
   "dialog.share.toast.paint": "그림판에서 열었습니다",

@@ -11,11 +11,17 @@ use windows::core::Interface;
 #[cfg(target_os = "windows")]
 use windows::ApplicationModel::DataTransfer::{DataRequestedEventArgs, DataTransferManager};
 #[cfg(target_os = "windows")]
-use windows::Foundation::TypedEventHandler;
+use windows::Foundation::{Rect, TypedEventHandler};
+#[cfg(target_os = "windows")]
+use windows::Media::Casting::{
+    CastingConnection, CastingDevice, CastingDevicePicker, CastingDeviceSelectedEventArgs,
+};
+#[cfg(target_os = "windows")]
+use windows::Media::Playback::MediaPlayer;
 #[cfg(target_os = "windows")]
 use windows::Storage::{IStorageItem, StorageFile};
 #[cfg(target_os = "windows")]
-use windows::Win32::UI::Shell::IDataTransferManagerInterop;
+use windows::Win32::UI::Shell::{IDataTransferManagerInterop, IInitializeWithWindow};
 #[cfg(target_os = "windows")]
 use windows_collections::IIterable;
 
@@ -25,6 +31,105 @@ use crate::util::{canonicalize_path, ffprobe_command};
 #[cfg(target_os = "windows")]
 thread_local! {
     static SHARE_MANAGER: RefCell<Option<DataTransferManager>> = RefCell::new(None);
+}
+
+#[cfg(target_os = "windows")]
+struct CastSession {
+    player: MediaPlayer,
+    connection: CastingConnection,
+}
+
+// The casting picker and active connection must outlive the command call.
+#[cfg(target_os = "windows")]
+static CAST_PICKER: std::sync::Mutex<Option<CastingDevicePicker>> = std::sync::Mutex::new(None);
+#[cfg(target_os = "windows")]
+static CAST_SESSION: std::sync::Mutex<Option<CastSession>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "windows")]
+fn reset_cast_connection() {
+    let session = CAST_SESSION
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take());
+    if let Some(session) = session {
+        let _ = session.connection.DisconnectAsync();
+        let _ = session.player.Close();
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn reset_cast_session() {
+    reset_cast_connection();
+    if let Ok(mut slot) = CAST_PICKER.lock() {
+        *slot = None;
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn begin_cast(window: tauri::WebviewWindow, device: CastingDevice, path: String) {
+    std::thread::spawn(move || {
+        let winrt_ready = unsafe {
+            windows::Win32::System::WinRT::RoInitialize(
+                windows::Win32::System::WinRT::RO_INIT_MULTITHREADED,
+            )
+            .is_ok()
+        };
+        let result = (|| -> Result<(), String> {
+            let file = StorageFile::GetFileFromPathAsync(&windows::core::HSTRING::from(
+                path.as_str(),
+            ))
+            .map_err(|e| format!("Failed to open media for casting: {e}"))?
+            .join()
+            .map_err(|e| format!("Failed to open media for casting: {e}"))?;
+            let player =
+                MediaPlayer::new().map_err(|e| format!("Failed to create media player: {e}"))?;
+            // Rendering stays on the receiver; keep the local player silent.
+            player
+                .SetIsMuted(true)
+                .map_err(|e| format!("Failed to prepare media for casting: {e}"))?;
+            player
+                .SetAutoPlay(true)
+                .map_err(|e| format!("Failed to prepare media for casting: {e}"))?;
+            let media_source = windows::Media::Core::MediaSource::CreateFromStorageFile(&file)
+                .map_err(|e| format!("Failed to load media for casting: {e}"))?;
+            player
+                .SetSource(&media_source)
+                .map_err(|e| format!("Failed to load media for casting: {e}"))?;
+            let source = player
+                .GetAsCastingSource()
+                .map_err(|e| format!("Failed to create casting source: {e}"))?;
+
+            let (tx, rx) = std::sync::mpsc::channel();
+            window
+                .run_on_main_thread(move || {
+                    let result = (|| -> Result<(), String> {
+                        reset_cast_connection();
+                        let connection = device
+                            .CreateCastingConnection()
+                            .map_err(|e| format!("Failed to create casting connection: {e}"))?;
+                        let _operation = connection
+                            .RequestStartCastingAsync(&source)
+                            .map_err(|e| format!("Failed to start casting: {e}"))?;
+                        let mut slot = CAST_SESSION
+                            .lock()
+                            .map_err(|_| "Casting state is unavailable".to_string())?;
+                        *slot = Some(CastSession { player, connection });
+                        Ok(())
+                    })();
+                    let _ = tx.send(result);
+                })
+                .map_err(|e| format!("Failed to start casting: {e}"))?;
+            rx.recv()
+                .map_err(|e| format!("Failed to start casting: {e}"))??;
+            Ok(())
+        })();
+        if winrt_ready {
+            unsafe { windows::Win32::System::WinRT::RoUninitialize() };
+        }
+        if let Err(error) = result {
+            eprintln!("Casting failed: {error}");
+        }
+    });
 }
 
 #[derive(Serialize)]
@@ -256,6 +361,103 @@ pub async fn share_file(window: tauri::WebviewWindow, path: String) -> Result<()
     {
         let _ = window;
         return Err("Sharing is only supported on Windows.".into());
+    }
+}
+
+#[tauri::command]
+pub async fn cast_file(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err("File does not exist".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let window_for_ui = window.clone();
+        let path_for_event = path.clone();
+        window
+            .run_on_main_thread(move || {
+                let _ = unsafe {
+                    windows::Win32::System::WinRT::RoInitialize(
+                        windows::Win32::System::WinRT::RO_INIT_MULTITHREADED,
+                    )
+                };
+                let result = (|| -> Result<(), String> {
+                    reset_cast_session();
+                    let picker = CastingDevicePicker::new()
+                        .map_err(|e| format!("Failed to create cast picker: {e}"))?;
+                    let interop: IInitializeWithWindow = picker
+                        .cast()
+                        .map_err(|e| format!("Failed to initialize cast picker: {e}"))?;
+                    let hwnd = window_for_ui
+                        .hwnd()
+                        .map_err(|e| format!("Failed to get window handle: {e}"))?;
+                    unsafe {
+                        interop
+                            .Initialize(hwnd)
+                            .map_err(|e| format!("Failed to initialize cast picker: {e}"))?;
+                    }
+
+                    let filter = picker
+                        .Filter()
+                        .map_err(|e| format!("Failed to configure cast picker: {e}"))?;
+                    filter
+                        .SetSupportsAudio(true)
+                        .map_err(|e| format!("Failed to configure cast picker: {e}"))?;
+                    filter
+                        .SetSupportsVideo(true)
+                        .map_err(|e| format!("Failed to configure cast picker: {e}"))?;
+
+                    let window_for_event = window_for_ui.clone();
+                    let handler = TypedEventHandler::<
+                        CastingDevicePicker,
+                        CastingDeviceSelectedEventArgs,
+                    >::new(move |_, args| {
+                        let args = args.ok()?;
+                        let device = args.SelectedCastingDevice()?;
+                        begin_cast(window_for_event.clone(), device, path_for_event.clone());
+                        Ok(())
+                    });
+                    picker
+                        .CastingDeviceSelected(&handler)
+                        .map_err(|e| format!("Failed to listen for cast devices: {e}"))?;
+
+                    if let Ok(mut slot) = CAST_PICKER.lock() {
+                        *slot = Some(picker.clone());
+                    }
+
+                    let mut client = windows::Win32::Foundation::RECT::default();
+                    unsafe {
+                        windows::Win32::UI::WindowsAndMessaging::GetClientRect(
+                            hwnd, &mut client,
+                        )
+                        .map_err(|e| format!("Failed to get window bounds: {e}"))?;
+                    }
+                    let scale = window_for_ui.scale_factor().unwrap_or(1.0) as f32;
+                    let width = (client.right - client.left) as f32 / scale;
+                    let height = (client.bottom - client.top) as f32 / scale;
+                    let selection = Rect {
+                        X: width / 2.0,
+                        Y: height / 2.0,
+                        Width: 1.0,
+                        Height: 1.0,
+                    };
+                    picker
+                        .Show(selection)
+                        .map_err(|e| format!("Failed to open cast picker: {e}"))?;
+                    Ok(())
+                })();
+                let _ = tx.send(result);
+            })
+            .map_err(|e| format!("Failed to open cast picker: {e}"))?;
+        return rx
+            .await
+            .map_err(|e| format!("Cast picker did not open: {e}"))?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+        return Err("Casting is only supported on Windows.".into());
     }
 }
 

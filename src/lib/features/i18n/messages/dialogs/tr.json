@@ -147,6 +147,7 @@
   "dialog.share.title": "Paylaş",
   "dialog.share.toast.bluetoothOpened": "Bluetooth sihirbazı açıldı",
   "dialog.share.toast.browser": "Tarayıcıda açıldı",
+  "dialog.share.toast.castOpened": "Yayınlanacak bir cihaz seçin",
   "dialog.share.toast.lockScreenSet": "Kilit ekranı ayarlandı",
   "dialog.share.toast.openWithShown": "Birlikte aç iletişim kutusu gösterildi",
   "dialog.share.toast.paint": "Paint'te açıldı",

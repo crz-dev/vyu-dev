@@ -1186,6 +1186,10 @@ export async function invokeShareFile(path: string): Promise<void> {
   return invoke("share_file", { path });
 }
 
+export async function invokeCastFile(path: string): Promise<void> {
+  return invoke("cast_file", { path });
+}
+
 export async function invokeOpenInPhotos(path: string): Promise<void> {
   return invoke("open_in_photos", { path });
 }

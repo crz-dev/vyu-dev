@@ -146,6 +146,7 @@
   "dialog.share.title": "共有",
   "dialog.share.toast.bluetoothOpened": "Bluetooth ウィザードを開きました",
   "dialog.share.toast.browser": "ブラウザーで開きました",
+  "dialog.share.toast.castOpened": "キャスト先のデバイスを選択してください",
   "dialog.share.toast.lockScreenSet": "ロック画面を設定しました",
   "dialog.share.toast.openWithShown": "「プログラムから開く」ダイアログを表示しました",
   "dialog.share.toast.paint": "Paint で開きました",

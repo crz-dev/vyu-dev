@@ -147,6 +147,7 @@
   "dialog.share.title": "Teilen",
   "dialog.share.toast.bluetoothOpened": "Bluetooth-Assistent geöffnet",
   "dialog.share.toast.browser": "Im Browser geöffnet",
+  "dialog.share.toast.castOpened": "Gerät zum Streamen auswählen",
   "dialog.share.toast.lockScreenSet": "Sperrbildschirm festgelegt",
   "dialog.share.toast.openWithShown": "„Öffnen mit“-Dialog angezeigt",
   "dialog.share.toast.paint": "In Paint geöffnet",

@@ -146,6 +146,7 @@
   "dialog.share.title": "分享",
   "dialog.share.toast.bluetoothOpened": "已開啟藍牙精靈",
   "dialog.share.toast.browser": "已在瀏覽器中開啟",
+  "dialog.share.toast.castOpened": "選擇要投放的裝置",
   "dialog.share.toast.lockScreenSet": "已設定鎖定畫面",
   "dialog.share.toast.openWithShown": "已顯示「開啟方式」對話方塊",
   "dialog.share.toast.paint": "已在小畫家中開啟",
