@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { fly } from "svelte/transition";
   import CdVisual from "$lib/features/media/CdVisual.svelte";
   import AlbumCover from "$lib/features/media/AlbumCover.svelte";
   import WaveformBar from "$lib/features/media/WaveformBar.svelte";
@@ -354,7 +353,7 @@
               <button
                 class="retro-slider-btn tooltip-ctrl"
                 class:active={!(muted || volume === 0)}
-                data-tooltip={`${muted || volume === 0 ? t("media.playback.unmute") : t("media.playback.mute")}${shortcutSuffix("mute")}`}
+                data-tooltip={`${muted || volume === 0 ? t("media.playback.unmute") : t("media.playback.mute")}${shortcutSuffix("mute")}\n${playbackUI.volumeSliderMode ? t("media.playback.diamondOffHint") : t("media.playback.diamondOnHint")}`}
                 onclick={toggleMute}
                 aria-label={muted
                   ? t("media.playback.unmuteAria")
@@ -421,7 +420,6 @@
                 <div
                   class="retro-slider-container"
                   class:muted={muted || volume === 0}
-                  in:fly={{ y: 12, duration: 150, opacity: 0 }}
                   role="presentation"
                   onmouseenter={() => playbackUI.showVolumeOverlay()}
                 >
@@ -482,10 +480,7 @@
                   </div>
                 </div>
               {:else if playbackUI.volumeHovered || playbackUI.volumeDragging}
-                <div
-                  class="retro-diamonds-wrapper"
-                  in:fly={{ y: 12, duration: 150, opacity: 0 }}
-                >
+                <div class="retro-diamonds-wrapper">
                   <div
                     class="volume-diamonds"
                     onmousedown={(e) => playbackUI.startVolumeDrag(e, true)}
@@ -519,7 +514,7 @@
               <button
                 class="retro-slider-btn tooltip-ctrl"
                 class:active={playbackUI.playbackSpeed !== 1}
-                data-tooltip={t("media.playback.speed")}
+                data-tooltip={`${t("media.playback.speed")}\n${playbackUI.speedSliderMode ? t("media.playback.diamondOffHint") : t("media.playback.diamondOnHint")}`}
                 aria-label={t("media.playback.speedAria")}
                 onclick={() => playbackUI.setPlaybackSpeed(1)}
                 oncontextmenu={handleSpeedRightClick}
@@ -581,7 +576,6 @@
               {#if playbackUI.speedSliderMode && (playbackUI.speedHovered || playbackUI.speedDragging)}
                 <div
                   class="retro-slider-container"
-                  in:fly={{ y: 12, duration: 150, opacity: 0 }}
                   role="presentation"
                   onmouseenter={() => playbackUI.showSpeedOverlay()}
                 >
@@ -638,10 +632,7 @@
                   </div>
                 </div>
               {:else if playbackUI.speedHovered || playbackUI.speedDragging}
-                <div
-                  class="retro-diamonds-wrapper"
-                  in:fly={{ y: 12, duration: 150, opacity: 0 }}
-                >
+                <div class="retro-diamonds-wrapper">
                   <div
                     class="speed-diamonds"
                     onmousedown={(e) => playbackUI.startSpeedDrag(e, true)}

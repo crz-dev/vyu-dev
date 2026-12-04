@@ -436,21 +436,19 @@ body.marker-pulling .progress-bar {
   margin-inline: auto;
 }
 
-/* Compact video and fullscreen volume/speed popovers reuse the music layout's
-   vertical panels, so they open upward instead of widening the control row. */
-.video-controls .retro-slider-container,
-.fs-controls .retro-slider-container {
-  animation: uiOverlayFadeIn 140ms ease both;
-}
-
 /* Wide video overlay: sliders and diamond bars open inline to the sides and
    stay flat so they do not cover the video with a card. The compact layout
    keeps the vertical popovers, where there is no horizontal room. */
-.video-controls .overlay-slider {
-  width: 100px;
-}
 .video-controls .overlay-slider.muted {
   pointer-events: auto;
+}
+/* Match both wide sliders to the four left buttons (play through mute), so
+   volume and speed share one length and the row stays balanced. */
+.video-controls .volume-control > .overlay-slider,
+.video-controls .volume-control > .overlay-diamonds,
+.video-controls .speed-control > .overlay-slider,
+.video-controls .speed-control > .overlay-diamonds {
+  width: var(--video-slider-length, var(--playback-slider-length));
 }
 .video-controls .overlay-diamonds {
   padding: 0;
@@ -458,10 +456,6 @@ body.marker-pulling .progress-bar {
   border: 0;
   box-shadow: none;
   /* The overlay uses Svelte fly transitions for both opening and closing. */
-  animation: none;
-}
-.video-controls .overlay-vertical {
-  /* Svelte owns the popover motion, including the close. */
   animation: none;
 }
 /* Right-click swaps the slider for the diamond bar in place. Both forms share
@@ -629,7 +623,10 @@ body.marker-pulling .progress-bar {
 .volume-diamonds {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 4px;
+  width: var(--playback-slider-length);
+  box-sizing: border-box;
   padding: 4px 5px;
   background: var(--bg-elevated);
   border: 0.5px solid var(--bg-border);
@@ -1511,7 +1508,10 @@ body.marker-pulling .fs-progress {
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: space-between;
   gap: 4px;
+  width: var(--playback-slider-length);
+  box-sizing: border-box;
   padding: 4px 5px;
   background: var(--bg-elevated);
   border: 0.5px solid var(--bg-border);
@@ -1572,7 +1572,7 @@ body.marker-pulling .fs-progress {
 }
 
 .playback-slider-track {
-  width: 120px;
+  width: var(--playback-slider-length);
   position: relative;
   height: 22px;
   padding: 0 6px;
@@ -5049,6 +5049,7 @@ body.marker-pulling .audio-waveform-bar {
   gap: 6px;
 }
 .audio-modern-controls-row {
+  --audio-slider-length: 104px;
   display: flex;
   align-items: center;
   gap: 0;
@@ -5066,14 +5067,34 @@ body.marker-pulling .audio-waveform-bar {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  margin-left: auto;
 }
 .audio-modern-controls-row .controls-spacer {
   flex: 1;
 }
 .audio-modern-controls-row .playback-slider-track {
-  width: 100px;
+  width: var(--audio-slider-length);
   margin: 0 4px;
+  animation: audioSliderExtend 160ms cubic-bezier(0.22, 0.9, 0.3, 1) both;
+}
+/* The audio control cards are the slider surface, so the diamond variant does
+   not draw a second card inside them. A smaller diamond and gap keep the
+   shorter sliders fitting between the cards and the centered transport. */
+.audio-modern-controls-row .volume-diamonds,
+.audio-modern-controls-row .speed-diamonds {
+  width: var(--audio-slider-length);
+  margin: 0 4px;
+  padding: 4px;
+  gap: 3px;
+  overflow: hidden;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  animation: audioSliderExtend 160ms cubic-bezier(0.22, 0.9, 0.3, 1) both;
+}
+.audio-modern-controls-row .volume-diamond,
+.audio-modern-controls-row .speed-diamond {
+  width: 9px;
+  height: 9px;
 }
 .audio-transport-cards-container {
   display: flex;
@@ -5217,11 +5238,14 @@ body.marker-pulling .audio-waveform-bar {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: 102px;
+  height: var(--playback-slider-length);
+  box-sizing: border-box;
   width: 28px;
   z-index: 50;
+  overflow: hidden;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
   transform-origin: bottom center;
+  animation: verticalSliderExtend 160ms cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
 
 .retro-diamonds-wrapper {
@@ -5236,12 +5260,18 @@ body.marker-pulling .audio-waveform-bar {
 .retro-diamonds-wrapper .volume-diamonds,
 .retro-diamonds-wrapper .speed-diamonds {
   flex-direction: column-reverse;
+  width: auto;
+  height: var(--playback-slider-length);
+  overflow: hidden;
+  animation: verticalSliderExtend 160ms cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
 
 .retro-slider-track-vertical {
   position: relative;
   width: 4px;
-  height: 84px;
+  height: auto;
+  flex: 1;
+  min-height: 0;
   cursor: pointer;
   touch-action: none;
   flex-shrink: 0;

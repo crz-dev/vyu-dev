@@ -187,6 +187,8 @@
   let timeDisplayWidth = $state(0);
   let fsTimeDisplayWidth = $state(0);
   let playButtonEl = $state<HTMLButtonElement | null>(null);
+  let volumeButtonEl = $state<HTMLButtonElement | null>(null);
+  let videoSliderLength = $state(130);
   let compact = $state(false);
   let measureRaf = 0;
   let jumpValue = $state("");
@@ -330,11 +332,25 @@
     }
   }
 
+  // Wide overlays match the four left buttons (play through mute) so the
+  // volume and speed sliders stay the same length on both sides of the row.
+  function measureVideoSliderLength() {
+    if (compact) return;
+    const play = playButtonEl;
+    const volume = volumeButtonEl;
+    if (!play || !volume) return;
+    const length = Math.round(
+      volume.getBoundingClientRect().right - play.getBoundingClientRect().left,
+    );
+    if (length > 0) videoSliderLength = length;
+  }
+
   function scheduleCompactMeasure() {
     if (measureRaf) return;
     measureRaf = requestAnimationFrame(() => {
       measureRaf = 0;
       syncCompactLayout();
+      measureVideoSliderLength();
     });
   }
 
@@ -342,9 +358,13 @@
     const row = rowEl;
     if (!row) return;
     syncCompactLayout();
+    measureVideoSliderLength();
     // Measure synchronously on resize: it runs before paint, so the wide layout
     // never gets a frame to overflow the video.
-    const observer = new ResizeObserver(() => syncCompactLayout());
+    const observer = new ResizeObserver(() => {
+      syncCompactLayout();
+      measureVideoSliderLength();
+    });
     observer.observe(row);
     return () => {
       observer.disconnect();
@@ -439,6 +459,7 @@
     class:compact
     class:hide-for-gif={isGifVideo}
     bind:this={rowEl}
+    style="--video-slider-length: {videoSliderLength}px;"
   >
     <div class="controls-primary" bind:this={primaryGroupEl}>
       <button
@@ -680,7 +701,8 @@
         <button
           class="ctrl-btn volume-btn tooltip-ctrl"
           class:active={!(muted || volume === 0)}
-          data-tooltip={`${muted || volume === 0 ? t("media.playback.unmute") : t("media.playback.mute")}${shortcutSuffix("mute")}`}
+          bind:this={volumeButtonEl}
+          data-tooltip={`${muted || volume === 0 ? t("media.playback.unmute") : t("media.playback.mute")}${shortcutSuffix("mute")}\n${volumeSliderMode ? t("media.playback.diamondOffHint") : t("media.playback.diamondOnHint")}`}
           onclick={toggleMute}
           aria-label={muted
             ? t("media.playback.unmuteAria")
@@ -739,7 +761,6 @@
             <div
               class="retro-slider-container overlay-vertical"
               class:muted={muted || volume === 0}
-              in:fly|global={{ y: 8, duration: 150, opacity: 0 }}
               out:fly|global={{ y: 8, duration: 150, opacity: 0 }}
               role="presentation"
               onmouseenter={showVolumeOverlay}
@@ -850,7 +871,6 @@
           {#if compact}
             <div
               class="retro-diamonds-wrapper overlay-vertical"
-              in:fly|global={{ y: 8, duration: 150, opacity: 0 }}
               out:fly|global={{ y: 8, duration: 150, opacity: 0 }}
             >
               <div
@@ -911,7 +931,7 @@
         <button
           class="ctrl-btn speed-btn tooltip-ctrl"
           class:active={playbackSpeed !== 1}
-          data-tooltip={t("media.playback.speed")}
+          data-tooltip={`${t("media.playback.speed")}\n${speedSliderMode ? t("media.playback.diamondOffHint") : t("media.playback.diamondOnHint")}`}
           aria-label={t("media.playback.speedAria")}
           onclick={() => setPlaybackSpeed(1)}
           oncontextmenu={handleSpeedRightClick}
@@ -974,7 +994,6 @@
           {#if compact}
             <div
               class="retro-slider-container overlay-vertical"
-              in:fly|global={{ y: 8, duration: 150, opacity: 0 }}
               out:fly|global={{ y: 8, duration: 150, opacity: 0 }}
               role="presentation"
               onmouseenter={showSpeedOverlay}
@@ -1082,7 +1101,6 @@
           {#if compact}
             <div
               class="retro-diamonds-wrapper overlay-vertical"
-              in:fly|global={{ y: 8, duration: 150, opacity: 0 }}
               out:fly|global={{ y: 8, duration: 150, opacity: 0 }}
             >
               <div
@@ -1575,7 +1593,7 @@
       <button
         class="fs-ctrl-btn volume-btn tooltip-ctrl"
         class:active={!(muted || volume === 0)}
-        data-tooltip={`${muted || volume === 0 ? t("media.playback.unmute") : t("media.playback.mute")}${shortcutSuffix("mute")}`}
+        data-tooltip={`${muted || volume === 0 ? t("media.playback.unmute") : t("media.playback.mute")}${shortcutSuffix("mute")}\n${volumeSliderMode ? t("media.playback.diamondOffHint") : t("media.playback.diamondOnHint")}`}
         onclick={toggleMute}
         aria-label={muted
           ? t("media.playback.unmuteAria")
@@ -1716,7 +1734,7 @@
       <button
         class="fs-ctrl-btn speed-btn tooltip-ctrl"
         class:active={playbackSpeed !== 1}
-        data-tooltip={t("media.playback.speed")}
+        data-tooltip={`${t("media.playback.speed")}\n${speedSliderMode ? t("media.playback.diamondOffHint") : t("media.playback.diamondOnHint")}`}
         aria-label={t("media.playback.speedAria")}
         onclick={() => setPlaybackSpeed(1)}
         oncontextmenu={handleSpeedRightClick}

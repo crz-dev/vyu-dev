@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { fly } from "svelte/transition";
   import AlbumCover from "$lib/features/media/AlbumCover.svelte";
   import WaveformBar from "$lib/features/media/WaveformBar.svelte";
   import LoopDropdown from "$lib/features/media/LoopDropdown.svelte";
@@ -392,7 +391,7 @@
           <button
             class="ctrl-btn volume-btn tooltip-ctrl"
             class:active={!(muted || volume === 0)}
-            data-tooltip={`${muted || volume === 0 ? t("media.playback.unmute") : t("media.playback.mute")}${shortcutSuffix("mute")}`}
+            data-tooltip={`${muted || volume === 0 ? t("media.playback.unmute") : t("media.playback.mute")}${shortcutSuffix("mute")}\n${playbackUI.volumeSliderMode ? t("media.playback.diamondOffHint") : t("media.playback.diamondOnHint")}`}
             onclick={toggleMute}
             aria-label={muted
               ? t("media.playback.unmuteAria")
@@ -450,7 +449,6 @@
             <div
               class="playback-slider-track"
               class:muted={muted || volume === 0}
-              in:fly={{ x: -8, duration: 150, opacity: 0 }}
               bind:this={volumeTrackEl}
               role="slider"
               tabindex="0"
@@ -611,7 +609,7 @@
           <button
             class="ctrl-btn speed-btn tooltip-ctrl"
             class:active={playbackUI.playbackSpeed !== 1}
-            data-tooltip={t("media.playback.speed")}
+            data-tooltip={`${t("media.playback.speed")}\n${playbackUI.speedSliderMode ? t("media.playback.diamondOffHint") : t("media.playback.diamondOnHint")}`}
             aria-label={t("media.playback.speedAria")}
             onclick={() => playbackUI.setPlaybackSpeed(1)}
             oncontextmenu={handleSpeedRightClick}
@@ -673,7 +671,6 @@
           {#if playbackUI.speedSliderMode && (playbackUI.speedHovered || playbackUI.speedDragging)}
             <div
               class="playback-slider-track"
-              in:fly={{ x: 8, duration: 150, opacity: 0 }}
               bind:this={speedTrackEl}
               role="slider"
               tabindex="0"
@@ -688,7 +685,7 @@
               oncontextmenu={handleSpeedRightClick}
               onmouseenter={() =>
                 playbackUI.showSpeedSliderTooltip(speedTrackEl)}
-              onmouseleave={playbackUI.hideVolumeSliderTooltip}
+              onmouseleave={playbackUI.hideSpeedSliderTooltip}
             >
               <div class="playback-slider-rail">
                 <div

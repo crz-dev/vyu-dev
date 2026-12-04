@@ -127,6 +127,8 @@
   "markers.loopEndHint": "請先設定循環起點",
   "markers.loopEnd": "循環結束",
   "markers.loopStart": "循環開始",
+  "playback.diamondOffHint": "◇ (R-click)",
+  "playback.diamondOnHint": "◆ (R-click)",
   "playback.audioTrack": "音軌",
   "playback.exitFullscreen": "結束全螢幕",
   "playback.jumpAria": "跳轉到時間",

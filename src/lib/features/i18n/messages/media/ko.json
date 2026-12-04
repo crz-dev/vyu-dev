@@ -127,6 +127,8 @@
   "markers.loopEndHint": "먼저 반복 시작을 설정하세요",
   "markers.loopEnd": "반복 끝",
   "markers.loopStart": "반복 시작",
+  "playback.diamondOffHint": "◇ (R-click)",
+  "playback.diamondOnHint": "◆ (R-click)",
   "playback.audioTrack": "오디오 트랙",
   "playback.exitFullscreen": "전체 화면 종료",
   "playback.jumpAria": "시간으로 이동",

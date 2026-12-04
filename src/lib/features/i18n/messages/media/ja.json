@@ -127,6 +127,8 @@
   "markers.loopEndHint": "先にループ開始を設定してください",
   "markers.loopEnd": "ループ終了",
   "markers.loopStart": "ループ開始",
+  "playback.diamondOffHint": "◇ (R-click)",
+  "playback.diamondOnHint": "◆ (R-click)",
   "playback.audioTrack": "音声トラック",
   "playback.exitFullscreen": "全画面表示を終了",
   "playback.jumpAria": "時間へ移動",

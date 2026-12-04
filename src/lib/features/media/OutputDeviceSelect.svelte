@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { fly } from "svelte/transition";
+  import Marquee from "$lib/components/Marquee.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
 
   let {
@@ -24,8 +25,8 @@
   let wrapEl = $state<HTMLDivElement | null>(null);
   let triggerEl = $state<HTMLButtonElement | null>(null);
   let menuEl = $state<HTMLDivElement | null>(null);
-  let measureEl = $state<HTMLDivElement | null>(null);
-  let measuredWidth = $state(0);
+
+  const SELECT_WIDTH = 210;
 
   const selectedIndex = $derived(
     Math.max(
@@ -34,24 +35,6 @@
     ),
   );
   const selectedLabel = $derived(options[selectedIndex]?.label ?? "");
-  // Fit the longest endpoint name, but leave the settings label column room.
-  const selectWidth = $derived(
-    Math.min(210, Math.max(160, measuredWidth + 56)),
-  );
-
-  function measureWidth() {
-    const el = measureEl;
-    if (!el) return;
-    measuredWidth = Math.ceil(el.getBoundingClientRect().width);
-  }
-
-  $effect(() => {
-    options;
-    measureWidth();
-    if (typeof document !== "undefined" && document.fonts) {
-      void document.fonts.ready.then(measureWidth);
-    }
-  });
 
   $effect(() => {
     if (activeIndex >= options.length) {
@@ -77,7 +60,6 @@
 
   function openMenu() {
     if (disabled) return;
-    measureWidth();
     activeIndex = selectedIndex;
     open = true;
     void tick().then(() => {
@@ -166,14 +148,9 @@
 
 <div
   class="language-select-wrap audio-device-select"
-  style="--language-width: {selectWidth}px"
+  style="--language-width: {SELECT_WIDTH}px"
   bind:this={wrapEl}
 >
-  <div class="language-measure" aria-hidden="true" bind:this={measureEl}>
-    {#each options as option (option.value)}
-      <span>{option.label}</span>
-    {/each}
-  </div>
   <button
     bind:this={triggerEl}
     type="button"
@@ -182,12 +159,16 @@
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-label={ariaLabel}
-    title={selectedLabel}
     {disabled}
     onclick={toggleMenu}
     onkeydown={handleTriggerKeydown}
   >
-    <span class="language-trigger-label">{selectedLabel}</span>
+    <Marquee
+      class="language-trigger-label"
+      text={selectedLabel}
+      scrollOnHover
+      truncateMiddle
+    />
     <svg
       class="language-trigger-chevron"
       width="10"
@@ -221,11 +202,15 @@
           class="language-option"
           class:active={index === activeIndex}
           class:selected={option.value === value}
-          title={option.label}
           onmouseenter={() => (activeIndex = index)}
           onclick={() => choose(option.value)}
         >
-          <span>{option.label}</span>
+          <Marquee
+            class="language-option-label"
+            text={option.label}
+            scrollOnHover
+            truncateMiddle
+          />
           {#if option.value === value}
             <svg
               class="language-check"

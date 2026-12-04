@@ -130,6 +130,8 @@
   "markers.loopEndHint": "Primero establece el inicio del bucle",
   "markers.loopEnd": "Fin de bucle",
   "markers.loopStart": "Inicio de bucle",
+  "playback.diamondOffHint": "◇ (R-click)",
+  "playback.diamondOnHint": "◆ (R-click)",
   "playback.audioTrack": "Pista de audio",
   "playback.exitFullscreen": "salir de pantalla completa",
   "playback.jumpAria": "Ir a un tiempo",

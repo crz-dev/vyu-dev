@@ -177,6 +177,10 @@
 
   --thumb-bar-h: 0px;
 
+  /* Volume and playback-speed sliders share one visible length in every
+     layout, including the diamond variants and the vertical popovers. */
+  --playback-slider-length: 128px;
+
   --text-primary: #ffffff;
   --text-secondary: #cccccc;
   --text-mid: #aaaaaa;

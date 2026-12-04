@@ -38,6 +38,31 @@
   }
 }
 
+/* Horizontal audio sliders grow out of the control card instead of sliding
+   in, so the card width follows the same motion. */
+@keyframes audioSliderExtend {
+  from {
+    width: 0;
+    opacity: 0;
+  }
+  to {
+    width: var(--audio-slider-length);
+    opacity: 1;
+  }
+}
+
+/* Vertical popovers grow upward from the button that owns them. */
+@keyframes verticalSliderExtend {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--playback-slider-length);
+    opacity: 1;
+  }
+}
+
 @keyframes diamondSpin {
   from {
     opacity: 0;

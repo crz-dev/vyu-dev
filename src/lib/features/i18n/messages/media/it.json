@@ -130,6 +130,8 @@
   "markers.loopEndHint": "Imposta prima l'inizio del loop",
   "markers.loopEnd": "Fine loop",
   "markers.loopStart": "Inizio loop",
+  "playback.diamondOffHint": "◇ (R-click)",
+  "playback.diamondOnHint": "◆ (R-click)",
   "playback.audioTrack": "Traccia audio",
   "playback.exitFullscreen": "esci da schermo intero",
   "playback.jumpAria": "Vai a un orario",
