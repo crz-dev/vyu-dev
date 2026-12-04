@@ -2,7 +2,7 @@ import type { MediaProperties } from "$lib/shared/types";
 import {
   ctxCopyImage,
   ctxCopyFrame,
-  ctxCopyPath,
+  ctxCopyAudio,
   ctxCopyPdfPage,
   ctxSearchPdf,
   ctxSearchComic,
@@ -66,8 +66,8 @@ export function createContextActionFns(deps: ContextActionDeps) {
       openInViewer: deps.openFrameInViewer,
     });
   }
-  async function ctxCopyPathFn() {
-    await ctxCopyPath({
+  async function ctxCopyAudioFn() {
+    await ctxCopyAudio({
       filePath: deps.filePath(),
       closeContextMenu: deps.closeContextMenu,
     });
@@ -152,7 +152,7 @@ export function createContextActionFns(deps: ContextActionDeps) {
     ctxCopyPdfPageFn,
     ctxCopyImageFn,
     ctxCopyFrameFn,
-    ctxCopyPathFn,
+    ctxCopyAudioFn,
     ctxShowInExplorerFn,
     ctxRotateFn,
     ctxFlipFn,

@@ -1854,7 +1854,7 @@
     ctxCopyPdfPageFn,
     ctxCopyImageFn,
     ctxCopyFrameFn,
-    ctxCopyPathFn,
+    ctxCopyAudioFn,
     ctxShowInExplorerFn,
     ctxRotateFn,
     ctxFlipFn,
@@ -2550,7 +2550,7 @@
   ctxCopyPdfPage={ctxCopyPdfPageFn}
   ctxCopyImage={ctxCopyImageFn}
   ctxCopyFrame={ctxCopyFrameFn}
-  ctxCopyPath={ctxCopyPathFn}
+  ctxCopyAudio={ctxCopyAudioFn}
   ctxRotate={ctxRotateFn}
   ctxFlip={ctxFlipFn}
   ctxEdit={ctxEditFn}

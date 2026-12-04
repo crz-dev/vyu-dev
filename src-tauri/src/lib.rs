@@ -72,7 +72,6 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             delete_file,
@@ -131,7 +130,9 @@ pub fn run() {
             extract_comic_page,
             ocr_comic_page,
             extract_cover_art,
+            save_cover_art,
             copy_image_to_clipboard,
+            copy_file_to_clipboard,
             fix_media,
             print_file,
             open_in_default_app,
@@ -153,8 +154,9 @@ pub fn run() {
             convert_image_to_pdf,
             apply_markup_to_pdf,
             redact_pdf,
-            identify_song,
             get_files_total_size,
+            start_phone_share,
+            stop_phone_share,
             db_get_file_metadata,
             db_get_file_metadata_light,
             db_get_file_metadata_position,
@@ -243,6 +245,7 @@ pub fn run() {
             app.manage(state::window::PipActive::default());
             app.manage(state::window::WindowAnimation::default());
             app.manage(commands::network::NetworkState::default());
+            app.manage(commands::phone_share::PhoneShareState::default());
 
             util::cleanup_vyu_temp();
 

@@ -363,6 +363,10 @@ export async function invokeCopyImageToClipboard(path: string): Promise<void> {
   return invoke("copy_image_to_clipboard", { path });
 }
 
+export async function invokeCopyFileToClipboard(path: string): Promise<void> {
+  return invoke("copy_file_to_clipboard", { path });
+}
+
 export async function invokeCleanupTempFolder(): Promise<void> {
   return invoke("cleanup_temp_folder");
 }
@@ -485,6 +489,13 @@ export async function invokeExtractCoverArt(
   path: string,
 ): Promise<string | null> {
   return invoke("extract_cover_art", { path });
+}
+
+export async function invokeSaveCoverArt(
+  path: string,
+  outputPath: string,
+): Promise<void> {
+  return invoke("save_cover_art", { path, outputPath });
 }
 
 // ── Windows media session ──
@@ -1228,12 +1239,6 @@ export async function invokeExtractVideoFrame(
 
 export async function invokeOpenWithDialog(path: string): Promise<void> {
   return invoke("open_with_dialog", { path });
-}
-
-export async function invokeIdentifySong(
-  path: string,
-): Promise<{ title: string; artist: string } | null> {
-  return invoke("identify_song", { filePath: path });
 }
 
 export async function invokeGetFilesTotalSize(

@@ -1,5 +1,6 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import {
+  invokeCopyFileToClipboard,
   invokeShowInExplorer,
   writeBlobToFileAtomic,
   writeFrameBlobToTemp,
@@ -7,7 +8,6 @@ import {
 import {
   copyImageToClipboard,
   copyFrameToClipboard,
-  copyPathToClipboard,
 } from "$lib/services/clipboard";
 import { getFileName, getParentFolder, joinPath } from "$lib/services/files";
 import { dismissToast, showToast } from "$lib/components/toast.svelte";
@@ -182,20 +182,20 @@ export async function ctxCopyFrame(opts: {
   }
 }
 
-export async function ctxCopyPath(opts: {
+export async function ctxCopyAudio(opts: {
   filePath: string;
   closeContextMenu: () => void;
 }) {
   opts.closeContextMenu();
   try {
-    await copyPathToClipboard(opts.filePath);
+    await invokeCopyFileToClipboard(opts.filePath);
     showToast({
-      message: locale.t("shell.actions.copiedPath"),
+      message: locale.t("shell.actions.copiedAudio"),
       color: "yellow",
     });
   } catch {
     showToast({
-      message: locale.t("shell.actions.copyPathFailed"),
+      message: locale.t("shell.actions.copyAudioFailed"),
       color: "red",
     });
   }

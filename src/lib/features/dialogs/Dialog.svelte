@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fade, fly } from "svelte/transition";
+  import { onDestroy } from "svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import type {
     ClipBoundary,
@@ -30,10 +31,15 @@
     invokeCopyFile,
     invokeCopyFileUnique,
     invokeTrashFile,
-    invokeIdentifySong,
+    invokeSaveCoverArt,
     invokeBatchStat,
     invokeSetFileModifiedTime,
   } from "$lib/features/media/api";
+  import {
+    invokeStartPhoneShare,
+    invokeStopPhoneShare,
+    type PhoneShareInfo,
+  } from "$lib/features/dialogs/api";
   import { conversionPrefs } from "$lib/features/media/conversionPrefs.svelte";
   import { queue } from "$lib/features/media/queue.svelte";
   import { library } from "$lib/features/library/library.svelte";
@@ -43,7 +49,7 @@
   import { obscurePath } from "$lib/shared/privacy";
   import { listen } from "@tauri-apps/api/event";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { showToast, updateToast } from "$lib/components/toast.svelte";
+  import { showToast } from "$lib/components/toast.svelte";
   import {
     hideFloatingTooltip,
     showFloatingTooltip,
@@ -55,6 +61,7 @@
     GIF_MAX_DURATION_SECONDS,
   } from "$lib/shared/constants";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { copyTextToClipboard } from "$lib/services/clipboard";
   import Marquee from "$lib/components/Marquee.svelte";
 
   let {
@@ -82,7 +89,7 @@
     ctxCopyPdfPage,
     ctxCopyImage,
     ctxCopyFrame,
-    ctxCopyPath,
+    ctxCopyAudio,
     ctxRotate,
     ctxFlip,
     ctxShowInExplorer,
@@ -168,7 +175,7 @@
     ctxCopyPdfPage: () => void;
     ctxCopyImage: () => void;
     ctxCopyFrame: () => void;
-    ctxCopyPath: () => void;
+    ctxCopyAudio: () => void;
     ctxRotate: () => void;
     ctxFlip: () => void;
     ctxShowInExplorer: () => void;
@@ -523,43 +530,99 @@
     });
   }
 
-  async function handleShazam() {
-    closeShare();
-    const toastId = showToast({
-      message: t("dialogs.dialog.toast.identifying"),
-      color: "blue",
-      duration: 0,
+  let coverSaving = $state(false);
+  let phoneShare = $state<PhoneShareInfo | null>(null);
+  let phoneStarting = $state(false);
+
+  async function handleSaveCover() {
+    if (coverSaving) return;
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const stem = fileName.replace(/\.[^.]+$/, "");
+    const directory = conversionOutputDir();
+    const outputPath = await save({
+      defaultPath: directory
+        ? joinPath(directory, `${stem}-cover.png`)
+        : `${stem}-cover.png`,
+      filters: [{ name: "PNG", extensions: ["png"] }],
     });
+    if (!outputPath) return;
+
+    const target = /\.png$/i.test(outputPath)
+      ? outputPath
+      : `${outputPath.replace(/\.[^.\\/]+$/, "")}.png`;
+
+    coverSaving = true;
     try {
-      const result = await invokeIdentifySong(filePath);
-      if (result) {
-        updateToast(toastId, {
-          message: t("dialogs.dialog.toast.songIdentified", {
-            title: result.title,
-            artist: result.artist,
-          }),
-          color: "green",
-          duration: 3000,
-        });
-      } else {
-        updateToast(toastId, {
-          message: t("dialogs.dialog.toast.songUnknown"),
-          color: "yellow",
-          duration: 3000,
-        });
-      }
+      await invokeSaveCoverArt(filePath, target);
+      showToast({
+        message: t("dialogs.dialog.toast.coverSaved"),
+        color: "green",
+      });
+      closeShare();
     } catch (e) {
-      const message =
-        typeof e === "string" && e.toLowerCase().includes("sidecar")
-          ? t("dialogs.dialog.toast.songUnavailable")
-          : t("dialogs.dialog.toast.shazamFailed");
-      updateToast(toastId, {
-        message,
+      const text =
+        typeof e === "string" ? e : e instanceof Error ? e.message : "";
+      showToast({
+        message: text.includes("NO_COVER")
+          ? t("dialogs.dialog.toast.noCover")
+          : t("dialogs.dialog.toast.coverFailed"),
+        color: text.includes("NO_COVER") ? "yellow" : "red",
+      });
+    } finally {
+      coverSaving = false;
+    }
+  }
+
+  async function handlePhoneShare() {
+    closeShare();
+    phoneStarting = true;
+    try {
+      phoneShare = await invokeStartPhoneShare(filePath);
+    } catch (e) {
+      const text =
+        typeof e === "string" ? e : e instanceof Error ? e.message : "";
+      showToast({
+        message: text.includes("NO_LAN")
+          ? t("dialogs.dialog.toast.noLan")
+          : t("dialogs.dialog.toast.phoneFailed"),
         color: "red",
-        duration: 3000,
+      });
+    } finally {
+      phoneStarting = false;
+    }
+  }
+
+  function closePhoneShare() {
+    phoneShare = null;
+    void invokeStopPhoneShare().catch(() => {});
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (event.key === "Escape" && phoneShare) {
+      event.preventDefault();
+      closePhoneShare();
+    }
+  }
+
+  async function copyPhoneLink() {
+    if (!phoneShare) return;
+    try {
+      await copyTextToClipboard(phoneShare.url);
+      showToast({
+        message: t("dialogs.dialog.toast.copied"),
+        color: "green",
+      });
+    } catch {
+      showToast({
+        message: t("dialogs.dialog.toast.copyFailed"),
+        color: "red",
       });
     }
   }
+
+  onDestroy(() => {
+    if (phoneShare) void invokeStopPhoneShare().catch(() => {});
+  });
 
   async function shareAction(fn: () => Promise<void>, successMsg: string) {
     try {
@@ -1057,6 +1120,8 @@
   }
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 {#snippet queueMenuItem()}
   {#if !isRemote && filePath}
     <button
@@ -1376,24 +1441,27 @@
         {#if !isRemote}
           <button
             class="ctx-item green"
-            onclick={ctxCopyPath}
+            onclick={ctxCopyAudio}
             role="menuitem"
             style="animation-delay: 0ms"
           >
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-              ><path
-                d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
+              ><rect
+                x="8"
+                y="8"
+                width="12"
+                height="12"
+                rx="2"
                 stroke="currentColor"
                 stroke-width="2"
-                stroke-linecap="round"
               /><path
-                d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+                d="M4 16V5a1 1 0 011-1h10"
                 stroke="currentColor"
                 stroke-width="2"
                 stroke-linecap="round"
               /></svg
             >
-            {t("dialogs.dialog.menu.copyPath")}
+            {t("dialogs.dialog.menu.copyAudio")}
           </button>
           {@render queueMenuItem()}
         {/if}
@@ -3395,34 +3463,35 @@
               </button>
             {/if}
             {#if isAudio}
-              <button
-                class="share-btn"
-                data-share-tip={t("dialogs.dialog.share.tooltip.shazam")}
-                onclick={handleShazam}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                  ><path
-                    d="M9 18V5l12-2v13"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  /><circle
-                    cx="6"
-                    cy="18"
-                    r="3"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  /><circle
-                    cx="18"
-                    cy="16"
-                    r="3"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  /></svg
+              {#if !isRemote}
+                <button
+                  class="share-btn"
+                  data-share-tip={t("dialogs.dialog.share.tooltip.phone")}
+                  onclick={handlePhoneShare}
+                  disabled={phoneStarting}
                 >
-                Shazam
-              </button>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                    ><rect
+                      x="6"
+                      y="2"
+                      width="12"
+                      height="20"
+                      rx="2"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    /><line
+                      x1="10"
+                      y1="18"
+                      x2="14"
+                      y2="18"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                    /></svg
+                  >
+                  {t("dialogs.dialog.share.phone")}
+                </button>
+              {/if}
             {:else}
               <button
                 class="share-btn"
@@ -3875,9 +3944,9 @@
               >
               <button
                 class="share-btn-wide"
-                data-share-tip={saveAsTip("Opus")}
-                onclick={() => handleSaveAs("opus")}
-                disabled={shareConverting}>Opus</button
+                data-share-tip={t("dialogs.dialog.share.tooltip.cover")}
+                onclick={handleSaveCover}
+                disabled={coverSaving || shareConverting}>PNG</button
               >
               <button
                 class="share-btn-wide"
@@ -4120,4 +4189,90 @@
       </div>
     </div>
   {/if}
+{/if}
+
+{#if phoneShare}
+  <div
+    class="delete-overlay phone-share-overlay"
+    out:fade={{ duration: overlayFadeMs }}
+    role="presentation"
+    onmousedown={(event) => {
+      if (event.target === event.currentTarget) closePhoneShare();
+    }}
+  >
+    <div
+      class="delete-dialog share-dialog phone-share-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("dialogs.dialog.phone.title")}
+    >
+      <div class="share-header-bar">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          ><rect x="6" y="2" width="12" height="20" rx="2" /><line
+            x1="10"
+            y1="18"
+            x2="14"
+            y2="18"
+          /></svg
+        >
+        <div>
+          <p class="delete-title">{t("dialogs.dialog.phone.title")}</p>
+          <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
+        </div>
+        <button
+          class="dialog-close-x"
+          onclick={closePhoneShare}
+          aria-label={t("dialogs.dialog.share.close")}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12" /></svg
+          >
+        </button>
+      </div>
+
+      <div class="share-card phone-share-card">
+        <div class="phone-qr">{@html phoneShare.qrSvg}</div>
+        <p class="phone-share-instructions">
+          {t("dialogs.dialog.phone.instructions")}
+        </p>
+        <p class="phone-share-hint">
+          {t("dialogs.dialog.phone.keepOpen")}
+          {" "}
+          {t("dialogs.dialog.phone.firewall")}
+        </p>
+        <button class="share-btn-wide phone-share-copy" onclick={copyPhoneLink}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none"
+            ><rect
+              x="8"
+              y="8"
+              width="13"
+              height="13"
+              rx="2"
+              stroke="currentColor"
+              stroke-width="2"
+            /><path
+              d="M4 16V5a1 1 0 011-1h11"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            /></svg
+          >
+          {t("dialogs.dialog.phone.copyLink")}
+        </button>
+      </div>
+    </div>
+  </div>
 {/if}

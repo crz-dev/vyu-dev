@@ -1,6 +1,6 @@
 # Vyu — Agent Instructions
 
-Windows-only local media viewer: Tauri 2 + Rust backend, Svelte 5 runes + strict TypeScript frontend, pnpm. Local-first: no telemetry or accounts. Network access is limited to user-opened media links, Song ID, and an opt-in update check. Frontend paths are relative to `src/lib/`; Rust paths to `src-tauri/src/` unless prefixed.
+Windows-only local media viewer: Tauri 2 + Rust backend, Svelte 5 runes + strict TypeScript frontend, pnpm. Local-first: no telemetry or accounts. Network access is limited to user-opened media links, phone sharing on the local network, and an opt-in update check. Frontend paths are relative to `src/lib/`; Rust paths to `src-tauri/src/` unless prefixed.
 
 ## Before editing
 
@@ -18,7 +18,6 @@ Windows-only local media viewer: Tauri 2 + Rust backend, Svelte 5 runes + strict
 | Frontend-only dev | `pnpm dev`                                         | UI preview without Tauri IPC      |
 | Frontend check    | `pnpm check`                                       | Svelte/TS changes (required)      |
 | i18n check        | `pnpm check:i18n`                                  | messages or `t()` calls change    |
-| Sidecar check     | `pnpm check:sidecar`                               | sidecar or binary changes         |
 | Rust check        | `cargo check --manifest-path src-tauri/Cargo.toml` | Rust changes                      |
 | Rust tests        | `cargo test --manifest-path src-tauri/Cargo.toml`  | testable Rust logic changes       |
 | Frontend build    | `pnpm build`                                       | imports, build config, or bundle  |
@@ -69,8 +68,7 @@ Windows-only local media viewer: Tauri 2 + Rust backend, Svelte 5 runes + strict
 - `pnpm tauri dev` uses the real app data under `%APPDATA%` and `%LOCALAPPDATA%`. Back up `%APPDATA%/com.vyu.desktop` and `%LOCALAPPDATA%/com.vyu.desktop` before testing Danger Zone, factory reset, cache clearing, uninstall, or backup deletion.
 - Prefer `trash_file` (recycle bin) for user media. Use permanent deletion only when explicitly requested.
 - Do not edit generated output: `.svelte-kit/`, `build/`, `src-tauri/target/`, `src-tauri/gen/`, `src-tauri/resources/*.exe`.
-- `src-tauri/binaries/songrec-*.exe` is a tracked placeholder. The real SongRec binary may be placed locally for a build but must never be committed; `pnpm check:sidecar` enforces the placeholder.
-- Do not add telemetry, accounts, or background network calls; keep the local-first CSP boundary.
+- `commands/phone_share.rs` serves one audio file to a phone over LAN. Keep it on an ephemeral port, serve only the token path, restrict peers to private addresses, and stop it when the QR dialog closes. Do not add accounts, telemetry, or background network calls; keep the local-first CSP boundary.
 - Treat uncommitted changes as user work; never discard them.
 
 ## Finishing
