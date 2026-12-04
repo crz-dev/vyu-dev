@@ -1,7 +1,6 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
-  import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
   const t = locale.t;
@@ -70,28 +69,6 @@
         /></svg
       >
       {t("menus.dropdown.library")}
-    </button>
-    <button
-      class="app-dropdown-item"
-      onclick={() => {
-        menuStore.discOpen = true;
-        onClose();
-      }}
-    >
-      <svg
-        width="14"
-        height="14"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.8"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        ><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.4" /><path
-          d="M12 3a9 9 0 0 1 8.5 6"
-        /></svg
-      >
-      {t("menus.dropdown.playDisc")}
     </button>
     <div class="app-dropdown-separator"></div>
     <button

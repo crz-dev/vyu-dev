@@ -82,8 +82,6 @@
     navigate,
     openFileDialog,
     onOpenLink,
-    onOpenDisc,
-    showDiscAction = false,
     toggleThumbnailBar,
     handleFsPillContext,
     minimizeWindow,
@@ -189,8 +187,6 @@
     navigate: (d: number) => void;
     openFileDialog: () => void;
     onOpenLink: () => void;
-    onOpenDisc: () => void;
-    showDiscAction?: boolean;
     toggleThumbnailBar: () => void;
     handleFsPillContext: (e: MouseEvent) => void;
     minimizeWindow: () => void;
@@ -939,17 +935,9 @@
             <span class="empty-hint">Drag &amp; drop or paste a file</span>
           </span>
         </button>
-        <div class="empty-links">
-          <button class="empty-link-btn" onclick={onOpenLink}>
-            {locale.t("network.openFromEmpty")}
-          </button>
-          {#if showDiscAction}
-            <span class="empty-link-dot" aria-hidden="true">·</span>
-            <button class="empty-link-btn" onclick={onOpenDisc}>
-              {locale.t("media.disc.openFromEmpty")}
-            </button>
-          {/if}
-        </div>
+        <button class="empty-link-btn" onclick={onOpenLink}>
+          {locale.t("network.openFromEmpty")}
+        </button>
       </div>
     {/if}
     {#if staleFrameSrc}
