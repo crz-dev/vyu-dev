@@ -17,6 +17,7 @@
 
   interface FullscreenOverlayProps {
     isFullscreen: boolean;
+    hasFile: boolean;
     fsControlsVisible: boolean;
     tsEditMenuVisible: boolean;
     isAudio: boolean;
@@ -63,6 +64,7 @@
 
   let {
     isFullscreen,
+    hasFile,
     fsControlsVisible,
     tsEditMenuVisible,
     isAudio,
@@ -157,8 +159,40 @@
   });
 </script>
 
+{#snippet unfullscreenButton()}
+  <button
+    class="fs-ctrl-btn tooltip-ctrl"
+    data-tooltip={`Unfullscreen${shortcutSuffix("fullscreen")}`}
+    onclick={toggleFullscreen}
+    aria-label="exit fullscreen"
+    ><svg width="14" height="14" viewBox="0 0 12 12" fill="none"
+      ><path
+        d="M4 1v3h-3M8 1v3h3M8 11v-3h3M4 11v-3h-3"
+        stroke="currentColor"
+        stroke-width="1.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      /></svg
+    ></button
+  >
+{/snippet}
+
 {#if isFullscreen}
-  {#if isPdf || isComic}
+  {#if !hasFile}
+    <!-- Empty state: only the unfullscreen control -->
+    <div
+      class="fs-controls image-only"
+      style="position: fixed; left: 0; right: 0; z-index: 200; transition: opacity 0.25s ease; {fsControlsVisible
+        ? ''
+        : 'opacity: 0; pointer-events: none;'}"
+    >
+      <div class="fs-controls-row">
+        <div class="fs-right">
+          {@render unfullscreenButton()}
+        </div>
+      </div>
+    </div>
+  {:else if isPdf || isComic}
     <!-- PDF fullscreen: floating UI only, no blocking overlay -->
     <div
       class="fs-topbar fs-pdf-chrome"
@@ -301,21 +335,7 @@
     >
       <div class="fs-controls-row">
         <div class="fs-right">
-          <button
-            class="fs-ctrl-btn tooltip-ctrl"
-            data-tooltip={`Unfullscreen${shortcutSuffix("fullscreen")}`}
-            onclick={toggleFullscreen}
-            aria-label="exit fullscreen"
-            ><svg width="14" height="14" viewBox="0 0 12 12" fill="none"
-              ><path
-                d="M4 1v3h-3M8 1v3h3M8 11v-3h3M4 11v-3h-3"
-                stroke="currentColor"
-                stroke-width="1.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              /></svg
-            ></button
-          >
+          {@render unfullscreenButton()}
         </div>
       </div>
     </div>
@@ -462,21 +482,7 @@
         <div class="fs-controls image-only">
           <div class="fs-controls-row">
             <div class="fs-right">
-              <button
-                class="fs-ctrl-btn tooltip-ctrl"
-                data-tooltip={`Unfullscreen${shortcutSuffix("fullscreen")}`}
-                onclick={toggleFullscreen}
-                aria-label="exit fullscreen"
-                ><svg width="14" height="14" viewBox="0 0 12 12" fill="none"
-                  ><path
-                    d="M4 1v3h-3M8 1v3h3M8 11v-3h3M4 11v-3h-3"
-                    stroke="currentColor"
-                    stroke-width="1.2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  /></svg
-                ></button
-              >
+              {@render unfullscreenButton()}
             </div>
           </div>
         </div>

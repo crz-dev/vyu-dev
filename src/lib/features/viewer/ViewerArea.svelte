@@ -1009,7 +1009,8 @@
 </div>
 
 <FullscreenOverlay
-  isFullscreen={viewer.state.isFullscreen && !!fileSrc}
+  isFullscreen={viewer.state.isFullscreen}
+  hasFile={!!fileSrc}
   fsControlsVisible={viewer.state.fsControlsVisible}
   tsEditMenuVisible={markerStore.tsEditMenu.visible}
   {isAudio}
