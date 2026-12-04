@@ -205,24 +205,5 @@
         </div>
       {/snippet}
     </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.appearance.cursor.label")}
-      hint={t("settings.appearance.cursor.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            checked={appearance.cursorAutoHide}
-            onchange={(e) =>
-              appearance.setCursorAutoHide(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={appearance.cursorAutoHide}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
   </SettingsGroup>
 </div>

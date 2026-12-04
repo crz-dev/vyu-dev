@@ -673,9 +673,7 @@
     }}
     ontouchmove={isAudio ? undefined : viewer.handleTouchZoom}
     ontouchend={isAudio ? undefined : viewer.handleTouchEnd}
-    style="cursor: {pip.state.active &&
-    appearance.cursorAutoHide &&
-    !pip.state.controlsVisible
+    style="cursor: {pip.state.active && !pip.state.controlsVisible
       ? 'none'
       : markup.drawActive || markup.selectActive || markup.removeActive
         ? markup.cursorStyle

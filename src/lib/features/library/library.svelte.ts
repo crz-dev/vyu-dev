@@ -30,8 +30,6 @@ import {
   saveRecentsDisabled,
   loadShowFolders,
   saveShowFolders,
-  loadShowThumbnails,
-  saveShowThumbnails,
   loadCollections,
   saveCollections,
   loadFavorites,
@@ -186,7 +184,6 @@ function createLibrary() {
   });
 
   let showFolders = $state(loadShowFolders());
-  let showThumbnails = $state(loadShowThumbnails());
 
   let viewMode = $state<"grid" | "list" | "river" | "filmstrip">(
     loadViewMode(),
@@ -410,11 +407,6 @@ function createLibrary() {
   function setShowFolders(enabled: boolean) {
     showFolders = enabled;
     saveShowFolders(enabled);
-  }
-
-  function setShowThumbnails(enabled: boolean) {
-    showThumbnails = enabled;
-    saveShowThumbnails(enabled);
   }
 
   function setDividersOn(enabled: boolean) {
@@ -903,10 +895,6 @@ function createLibrary() {
       return showFolders;
     },
     setShowFolders,
-    get showThumbnails() {
-      return showThumbnails;
-    },
-    setShowThumbnails,
     get fileFilters() {
       return fileFilters;
     },

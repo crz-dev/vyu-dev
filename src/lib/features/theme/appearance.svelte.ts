@@ -2,7 +2,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
   loadCheckerboard,
-  loadCursorAutoHide,
   loadDensity,
   loadFileTransition,
   loadHideDangerZone,
@@ -12,7 +11,6 @@ import {
   loadUiScale,
   loadViewerBackground,
   saveCheckerboard,
-  saveCursorAutoHide,
   saveDensity,
   saveFileTransition,
   saveHideDangerZone,
@@ -44,7 +42,6 @@ function createAppearance() {
   let reducedMotion = $state(loadReducedMotion());
   let checkerboard = $state(loadCheckerboard());
   const showTooltips = true;
-  let cursorAutoHide = $state(loadCursorAutoHide());
   let highContrast = $state(loadHighContrast());
   let viewerBackground = $state<ViewerBackground>(loadViewerBackground());
   let fileTransition = $state<FileTransition>(loadFileTransition());
@@ -92,11 +89,6 @@ function createAppearance() {
     checkerboard = enabled;
     saveCheckerboard(enabled);
     applyRootAttributes();
-  }
-
-  function setCursorAutoHide(enabled: boolean) {
-    cursorAutoHide = enabled;
-    saveCursorAutoHide(enabled);
   }
 
   function setHighContrast(enabled: boolean) {
@@ -149,9 +141,6 @@ function createAppearance() {
     get showTooltips() {
       return showTooltips;
     },
-    get cursorAutoHide() {
-      return cursorAutoHide;
-    },
     get highContrast() {
       return highContrast;
     },
@@ -171,7 +160,6 @@ function createAppearance() {
     setDensity,
     setReducedMotion,
     setCheckerboard,
-    setCursorAutoHide,
     setHighContrast,
     setRememberLastTab,
     setHideDangerZone,

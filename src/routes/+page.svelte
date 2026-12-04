@@ -551,14 +551,12 @@
     () => volume,
     (v) => {
       volume = v;
-      if (playbackPrefs.rememberVolume) saveVolume(v);
+      saveVolume(v);
     },
     (speed) => {
-      if (playbackPrefs.rememberSpeed) savePlaybackSpeed(speed);
+      savePlaybackSpeed(speed);
     },
-    playbackPrefs.rememberSpeed
-      ? loadPlaybackSpeed()
-      : playbackPrefs.defaultSpeed,
+    loadPlaybackSpeed(),
   );
   effectsStore.setPlaybackSpeedFn((speed) =>
     playbackUI.setPlaybackSpeed(speed),
@@ -2190,8 +2188,7 @@
 
   let keepAwakeMode: "none" | "system" | "display" = "none";
   $effect(() => {
-    const active =
-      systemPrefs.keepAwake && (playing || backgroundAudio.playing);
+    const active = playing || backgroundAudio.playing;
     const mode: "none" | "system" | "display" = !active
       ? "none"
       : isVideo
@@ -2200,34 +2197,6 @@
     if (mode === keepAwakeMode) return;
     keepAwakeMode = mode;
     void invokeSetKeepAwake(mode);
-  });
-
-  $effect(() => {
-    if (playbackPrefs.rememberSpeed) return;
-    playbackUI.setPlaybackSpeed(playbackPrefs.defaultSpeed);
-  });
-
-  $effect(() => {
-    if (playbackPrefs.rememberVolume) return;
-    setVolume(playbackPrefs.defaultVolume);
-  });
-
-  let prevRememberSpeed = playbackPrefs.rememberSpeed;
-  $effect(() => {
-    const enabled = playbackPrefs.rememberSpeed;
-    if (enabled && !prevRememberSpeed) {
-      savePlaybackSpeed(playbackUI.playbackSpeed);
-    }
-    prevRememberSpeed = enabled;
-  });
-
-  let prevRememberVolume = playbackPrefs.rememberVolume;
-  $effect(() => {
-    const enabled = playbackPrefs.rememberVolume;
-    if (enabled && !prevRememberVolume) {
-      saveVolume(volume);
-    }
-    prevRememberVolume = enabled;
   });
 
   $effect(() => {
@@ -2312,7 +2281,6 @@
       volumeLimit: accessibility.volumeLimit,
       monoAudio: accessibility.monoAudio,
       balance: accessibility.balance,
-      normalizeVolume: accessibility.normalizeVolume,
       limitPeaks: accessibility.limitPeaks,
       boostDialogue: accessibility.boostDialogue,
     });
@@ -2554,7 +2522,6 @@
   onCloseDeleteConfirm={() => (deleteStore.deleteConfirm = false)}
   onCloseProperties={() => (propertiesOpen = false)}
   onCloseShare={() => (shareOpen = false)}
-  onOpenConverted={(path) => loadFile(path)}
   onUpdateDeleteNoAsk={(v: boolean) => (deleteStore.deleteNoAsk = v)}
   onUpdateDeletePermanently={(v: boolean) =>
     (deleteStore.deletePermanently = v)}

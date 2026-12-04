@@ -145,6 +145,46 @@
         </div>
       {/snippet}
     </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.process.gpu.label")}
+      hint={!ffmpegLoading && ffmpegInfo && detectedEncoders.length === 0
+        ? t("settings.process.gpu.hint.missing")
+        : t("settings.process.gpu.hint.available")}
+    >
+      {#snippet control()}
+        <label class="toggle-row">
+          <input
+            type="checkbox"
+            checked={conversionPrefs.gpuEncoding}
+            disabled={!conversionPrefs.gpuEncoding &&
+              !ffmpegLoading &&
+              ffmpegInfo !== null &&
+              detectedEncoders.length === 0}
+            onchange={(e) =>
+              conversionPrefs.setGpuEncoding(e.currentTarget.checked)}
+          />
+          <span class="toggle-track" class:on={conversionPrefs.gpuEncoding}
+            ><span class="toggle-thumb"></span></span
+          >
+        </label>
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.process.ffmpeg.label")}
+      hint={ffmpegStatus()}
+    >
+      {#snippet control()}
+        <button
+          class="settings-action-btn"
+          title={ffmpegInfo?.ffmpegPath ||
+            t("settings.process.ffmpeg.pathUnavailable")}
+          onclick={loadFfmpegInfo}
+          disabled={ffmpegLoading}>{t("settings.process.ffmpeg.check")}</button
+        >
+      {/snippet}
+    </SettingsRow>
   </SettingsGroup>
 
   <SettingsGroup label={t("settings.process.group.output")} icon="folder">
@@ -197,27 +237,6 @@
     </SettingsRow>
 
     <SettingsRow
-      label={t("settings.process.autoOpen.label")}
-      hint={t("settings.process.autoOpen.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            checked={conversionPrefs.autoOpenConverted}
-            onchange={(e) =>
-              conversionPrefs.setAutoOpenConverted(e.currentTarget.checked)}
-          />
-          <span
-            class="toggle-track"
-            class:on={conversionPrefs.autoOpenConverted}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
       label={t("settings.process.overwrite.label")}
       hint={t("settings.process.overwrite.hint")}
     >
@@ -258,7 +277,7 @@
     </SettingsRow>
   </SettingsGroup>
 
-  <SettingsGroup label={t("settings.process.group.advanced")} icon="cpu">
+  <SettingsGroup label={t("settings.process.group.metadata")} icon="image">
     <SettingsRow
       label={t("settings.process.coverArt.label")}
       hint={t("settings.process.coverArt.hint")}
@@ -297,46 +316,6 @@
             ><span class="toggle-thumb"></span></span
           >
         </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.process.gpu.label")}
-      hint={!ffmpegLoading && ffmpegInfo && detectedEncoders.length === 0
-        ? t("settings.process.gpu.hint.missing")
-        : t("settings.process.gpu.hint.available")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            checked={conversionPrefs.gpuEncoding}
-            disabled={!conversionPrefs.gpuEncoding &&
-              !ffmpegLoading &&
-              ffmpegInfo !== null &&
-              detectedEncoders.length === 0}
-            onchange={(e) =>
-              conversionPrefs.setGpuEncoding(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={conversionPrefs.gpuEncoding}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.process.ffmpeg.label")}
-      hint={ffmpegStatus()}
-    >
-      {#snippet control()}
-        <button
-          class="settings-action-btn"
-          title={ffmpegInfo?.ffmpegPath ||
-            t("settings.process.ffmpeg.pathUnavailable")}
-          onclick={loadFfmpegInfo}
-          disabled={ffmpegLoading}>{t("settings.process.ffmpeg.check")}</button
-        >
       {/snippet}
     </SettingsRow>
   </SettingsGroup>

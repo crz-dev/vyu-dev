@@ -2,8 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 
 export interface SystemConfig {
   hardwareAcceleration: boolean;
-  singleInstance: boolean;
-  thumbnailCacheLimitMb: number;
   launchMinimized: boolean;
   clearCacheOnExit: boolean;
   showTrayIcon: boolean;
@@ -29,7 +27,6 @@ export interface RuntimeInfo {
 
 export interface RestartStatus {
   hardwareAcceleration: boolean;
-  singleInstance: boolean;
 }
 
 export interface LoginStartState {
@@ -111,10 +108,6 @@ export function invokeSetHardwareAcceleration(enabled: boolean): Promise<void> {
   return invoke("set_hardware_acceleration", { enabled });
 }
 
-export function invokeSetSingleInstance(enabled: boolean): Promise<void> {
-  return invoke("set_single_instance", { enabled });
-}
-
 export function invokeSetLaunchMinimized(enabled: boolean): Promise<void> {
   return invoke("set_launch_minimized", { enabled });
 }
@@ -133,12 +126,6 @@ export function invokeSetCloseToTray(enabled: boolean): Promise<void> {
 
 export function invokeUpdateTrayMenu(labels: TrayMenuLabels): Promise<void> {
   return invoke("update_tray_menu", { labels });
-}
-
-export function invokeSetThumbnailCacheLimit(
-  megabytes: number,
-): Promise<number> {
-  return invoke("set_thumbnail_cache_limit", { megabytes });
 }
 
 export function invokeSetKeepAwake(

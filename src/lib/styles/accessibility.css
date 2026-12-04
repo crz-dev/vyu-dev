@@ -76,26 +76,22 @@ html[data-a11y-focus="true"] .settings-action-btn:focus-visible {
   box-shadow: 0 0 0 2px var(--bg-primary);
 }
 
-/* Keyboard focus highlight — off by default, opt in from Motor settings.
-   Strong focus rings stay opt-in and still render when enabled. */
-html:not([data-a11y-focus-highlight="true"]):not([data-a11y-focus="true"])
-  :focus-visible {
+/* Keyboard focus highlight — off by default, opt in from Vision settings.
+   Strong focus rings are opt-in and render when enabled. */
+html:not([data-a11y-focus="true"]) :focus-visible {
   outline: none !important;
   box-shadow: none !important;
 }
 
 /* Focus rings drawn on a wrapper or sibling of the focused control. */
-html:not([data-a11y-focus-highlight="true"]):not([data-a11y-focus="true"])
-  .pip-volume:focus-within,
-html:not([data-a11y-focus-highlight="true"]):not([data-a11y-focus="true"])
+html:not([data-a11y-focus="true"]) .pip-volume:focus-within,
+html:not([data-a11y-focus="true"])
   .delete-confirm-dialog
   .delete-toggles
   .toggle-row
   input:focus-visible
   + .toggle-track,
-html:not([data-a11y-focus-highlight="true"]):not([data-a11y-focus="true"])
-  .empty:focus-visible
-  .empty-icon-frame {
+html:not([data-a11y-focus="true"]) .empty:focus-visible .empty-icon-frame {
   box-shadow: none !important;
 }
 

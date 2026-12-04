@@ -5,11 +5,8 @@ import {
   loadA11yBalance,
   loadA11yBoldText,
   loadA11yBoostDialogue,
-  loadA11yFocusHighlight,
-  loadA11yFocusMode,
   loadA11yFocusRings,
   loadA11yGrayscale,
-  loadA11yHideMediaDetails,
   loadA11yInheritWindows,
   loadA11yLargeControls,
   loadA11yLargeScrollbars,
@@ -17,11 +14,9 @@ import {
   loadA11yLargeTimeline,
   loadA11yLimitPeaks,
   loadA11yMonoAudio,
-  loadA11yNormalizeVolume,
-  loadA11yReduceDistractions,
   loadA11yReducePanSensitivity,
   loadA11yReduceTransparency,
-  loadA11ySimplifiedMenus,
+  loadA11yReduceUi,
   loadA11yTextSpacing,
   loadA11yVisualAlerts,
   loadA11yVolumeLimit,
@@ -31,11 +26,8 @@ import {
   saveA11yBalance,
   saveA11yBoldText,
   saveA11yBoostDialogue,
-  saveA11yFocusHighlight,
-  saveA11yFocusMode,
   saveA11yFocusRings,
   saveA11yGrayscale,
-  saveA11yHideMediaDetails,
   saveA11yInheritWindows,
   saveA11yLargeControls,
   saveA11yLargeScrollbars,
@@ -43,11 +35,9 @@ import {
   saveA11yLargeTimeline,
   saveA11yLimitPeaks,
   saveA11yMonoAudio,
-  saveA11yNormalizeVolume,
-  saveA11yReduceDistractions,
   saveA11yReducePanSensitivity,
   saveA11yReduceTransparency,
-  saveA11ySimplifiedMenus,
+  saveA11yReduceUi,
   saveA11yTextSpacing,
   saveA11yVisualAlerts,
   saveA11yVolumeLimit,
@@ -79,7 +69,6 @@ function createAccessibility() {
   let colorBlindMode = $state<ColorBlindMode>(saved);
 
   let focusRings = $state(loadA11yFocusRings());
-  let focusHighlight = $state(loadA11yFocusHighlight());
   let boldText = $state(loadA11yBoldText());
   let textSpacing = $state(loadA11yTextSpacing());
   let reduceTransparency = $state(loadA11yReduceTransparency());
@@ -93,16 +82,12 @@ function createAccessibility() {
   let volumeLimit = $state(loadA11yVolumeLimit());
   let monoAudio = $state(loadA11yMonoAudio());
   let balance = $state(loadA11yBalance());
-  let normalizeVolume = $state(loadA11yNormalizeVolume());
   let limitPeaks = $state(loadA11yLimitPeaks());
   let boostDialogue = $state(loadA11yBoostDialogue());
   let visualAlerts = $state(loadA11yVisualAlerts());
   let audioCues = $state(loadA11yAudioCues());
 
-  let reduceDistractions = $state(loadA11yReduceDistractions());
-  let focusMode = $state(loadA11yFocusMode());
-  let simplifiedMenus = $state(loadA11ySimplifiedMenus());
-  let hideMediaDetails = $state(loadA11yHideMediaDetails());
+  let reduceUi = $state(loadA11yReduceUi());
   let grayscale = $state(loadA11yGrayscale());
   let inheritWindows = $state(loadA11yInheritWindows());
 
@@ -113,7 +98,6 @@ function createAccessibility() {
     if (typeof document === "undefined") return;
     const root = document.documentElement;
     root.dataset.a11yFocus = focusRings ? "true" : "false";
-    root.dataset.a11yFocusHighlight = focusHighlight ? "true" : "false";
     root.dataset.a11yBold = boldText ? "true" : "false";
     root.dataset.a11ySpacing = textSpacing ? "true" : "false";
     root.dataset.a11yOpaque = reduceTransparency ? "true" : "false";
@@ -123,8 +107,8 @@ function createAccessibility() {
     root.dataset.a11yLargeScrollbars = largeScrollbars ? "true" : "false";
     root.dataset.a11yAlwaysControls = alwaysShowControls ? "true" : "false";
     root.dataset.a11yGrayscale = grayscale ? "true" : "false";
-    root.dataset.a11yReduceDistractions = reduceDistractions ? "true" : "false";
-    root.dataset.a11yFocusMode = focusMode ? "true" : "false";
+    root.dataset.a11yReduceDistractions = reduceUi ? "true" : "false";
+    root.dataset.a11yFocusMode = reduceUi ? "true" : "false";
   }
 
   function setColorBlindMode(mode: ColorBlindMode) {
@@ -135,12 +119,6 @@ function createAccessibility() {
   function setFocusRings(enabled: boolean) {
     focusRings = enabled;
     saveA11yFocusRings(enabled);
-    applyRootAttributes();
-  }
-
-  function setFocusHighlight(enabled: boolean) {
-    focusHighlight = enabled;
-    saveA11yFocusHighlight(enabled);
     applyRootAttributes();
   }
 
@@ -212,11 +190,6 @@ function createAccessibility() {
     saveA11yBalance(balance);
   }
 
-  function setNormalizeVolume(enabled: boolean) {
-    normalizeVolume = enabled;
-    saveA11yNormalizeVolume(enabled);
-  }
-
   function setLimitPeaks(enabled: boolean) {
     limitPeaks = enabled;
     saveA11yLimitPeaks(enabled);
@@ -237,26 +210,10 @@ function createAccessibility() {
     saveA11yAudioCues(enabled);
   }
 
-  function setReduceDistractions(enabled: boolean) {
-    reduceDistractions = enabled;
-    saveA11yReduceDistractions(enabled);
+  function setReduceUi(enabled: boolean) {
+    reduceUi = enabled;
+    saveA11yReduceUi(enabled);
     applyRootAttributes();
-  }
-
-  function setFocusMode(enabled: boolean) {
-    focusMode = enabled;
-    saveA11yFocusMode(enabled);
-    applyRootAttributes();
-  }
-
-  function setSimplifiedMenus(enabled: boolean) {
-    simplifiedMenus = enabled;
-    saveA11ySimplifiedMenus(enabled);
-  }
-
-  function setHideMediaDetails(enabled: boolean) {
-    hideMediaDetails = enabled;
-    saveA11yHideMediaDetails(enabled);
   }
 
   function setGrayscale(enabled: boolean) {
@@ -325,7 +282,6 @@ function createAccessibility() {
   function reset() {
     setColorBlindMode("none");
     setFocusRings(false);
-    setFocusHighlight(false);
     setBoldText(false);
     setTextSpacing(false);
     setReduceTransparency(false);
@@ -338,15 +294,11 @@ function createAccessibility() {
     setVolumeLimit(1);
     setMonoAudio(false);
     setBalance(0);
-    setNormalizeVolume(false);
     setLimitPeaks(false);
     setBoostDialogue(false);
     setVisualAlerts(false);
     setAudioCues(false);
-    setReduceDistractions(false);
-    setFocusMode(false);
-    setSimplifiedMenus(false);
-    setHideMediaDetails(false);
+    setReduceUi(false);
     setGrayscale(false);
     setInheritWindows(false);
     applyRootAttributes();
@@ -360,9 +312,6 @@ function createAccessibility() {
     },
     get focusRings() {
       return focusRings;
-    },
-    get focusHighlight() {
-      return focusHighlight;
     },
     get boldText() {
       return boldText;
@@ -400,9 +349,6 @@ function createAccessibility() {
     get balance() {
       return balance;
     },
-    get normalizeVolume() {
-      return normalizeVolume;
-    },
     get limitPeaks() {
       return limitPeaks;
     },
@@ -415,17 +361,8 @@ function createAccessibility() {
     get audioCues() {
       return audioCues;
     },
-    get reduceDistractions() {
-      return reduceDistractions;
-    },
-    get focusMode() {
-      return focusMode;
-    },
-    get simplifiedMenus() {
-      return simplifiedMenus;
-    },
-    get hideMediaDetails() {
-      return hideMediaDetails;
+    get reduceUi() {
+      return reduceUi;
     },
     get grayscale() {
       return grayscale;
@@ -441,7 +378,6 @@ function createAccessibility() {
     },
     setColorBlindMode,
     setFocusRings,
-    setFocusHighlight,
     setBoldText,
     setTextSpacing,
     setReduceTransparency,
@@ -454,15 +390,11 @@ function createAccessibility() {
     setVolumeLimit,
     setMonoAudio,
     setBalance,
-    setNormalizeVolume,
     setLimitPeaks,
     setBoostDialogue,
     setVisualAlerts,
     setAudioCues,
-    setReduceDistractions,
-    setFocusMode,
-    setSimplifiedMenus,
-    setHideMediaDetails,
+    setReduceUi,
     setGrayscale,
     setInheritWindows,
     syncInheritedWindowsSettings,

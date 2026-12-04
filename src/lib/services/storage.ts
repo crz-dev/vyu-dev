@@ -108,7 +108,7 @@ export function cleanupStaleStorageEntries(): void {
 
 export function loadVolume(): number {
   const saved = localStorage.getItem("vyu-volume");
-  return saved !== null ? parseFloat(saved) : 0.5;
+  return saved !== null ? parseFloat(saved) : loadDefaultVolume();
 }
 
 export function saveVolume(volume: number): void {
@@ -117,7 +117,7 @@ export function saveVolume(volume: number): void {
 
 export function loadPlaybackSpeed(): number {
   const saved = localStorage.getItem("vyu-speed");
-  return saved !== null ? parseFloat(saved) : 1;
+  return saved !== null ? parseFloat(saved) : loadDefaultSpeed();
 }
 
 export function savePlaybackSpeed(speed: number): void {
@@ -573,14 +573,6 @@ export function saveDarkVariant(variant: DarkVariant): void {
   localStorage.setItem("vyu-dark-variant", variant);
 }
 
-export function loadCursorAutoHide(): boolean {
-  return localStorage.getItem("vyu-cursor-auto-hide") !== "false";
-}
-
-export function saveCursorAutoHide(enabled: boolean): void {
-  localStorage.setItem("vyu-cursor-auto-hide", String(enabled));
-}
-
 export function loadHighContrast(): boolean {
   return localStorage.getItem("vyu-high-contrast") === "true";
 }
@@ -760,22 +752,6 @@ export function loadAutoplay(): boolean {
 
 export function saveAutoplay(enabled: boolean): void {
   localStorage.setItem("vyu-autoplay", enabled ? "true" : "false");
-}
-
-export function loadRememberSpeed(): boolean {
-  return localStorage.getItem("vyu-remember-speed") !== "false";
-}
-
-export function saveRememberSpeed(enabled: boolean): void {
-  localStorage.setItem("vyu-remember-speed", enabled ? "true" : "false");
-}
-
-export function loadRememberVolume(): boolean {
-  return localStorage.getItem("vyu-remember-volume") !== "false";
-}
-
-export function saveRememberVolume(enabled: boolean): void {
-  localStorage.setItem("vyu-remember-volume", enabled ? "true" : "false");
 }
 
 export function loadDefaultSpeed(): number {
@@ -1034,14 +1010,6 @@ export function loadProcessGpuEncoding(): boolean {
 
 export function saveProcessGpuEncoding(enabled: boolean): void {
   localStorage.setItem("vyu-process-gpu", String(enabled));
-}
-
-export function loadProcessAutoOpen(): boolean {
-  return localStorage.getItem("vyu-process-auto-open") === "true";
-}
-
-export function saveProcessAutoOpen(enabled: boolean): void {
-  localStorage.setItem("vyu-process-auto-open", String(enabled));
 }
 
 export function loadProcessPreserveMetadata(): boolean {
@@ -1365,16 +1333,6 @@ export function saveShowFolders(enabled: boolean): void {
   localStorage.setItem("vyu-show-folders", String(enabled));
 }
 
-export function loadShowThumbnails(): boolean {
-  const v = localStorage.getItem("vyu-show-thumbnails");
-  if (v === null) return true;
-  return v === "true";
-}
-
-export function saveShowThumbnails(enabled: boolean): void {
-  localStorage.setItem("vyu-show-thumbnails", String(enabled));
-}
-
 // ── Library display ──
 
 export interface LibraryFileFilters {
@@ -1618,17 +1576,6 @@ export function saveCheckUpdatesOnLaunch(enabled: boolean): void {
   saveSystemBoolean("check-updates-on-launch", enabled);
 }
 
-export function loadConfirmCloseWhileEditing(): boolean {
-  return loadSystemBoolean(
-    "confirm-close-while-editing",
-    loadSystemBoolean("confirm-close-while-playing", false),
-  );
-}
-
-export function saveConfirmCloseWhileEditing(enabled: boolean): void {
-  saveSystemBoolean("confirm-close-while-editing", enabled);
-}
-
 export function loadReopenLastFile(): boolean {
   return loadSystemBoolean("reopen-last-file", false);
 }
@@ -1639,22 +1586,6 @@ export function loadAlwaysOnTop(): boolean {
 
 export function saveAlwaysOnTop(enabled: boolean): void {
   saveSystemBoolean("always-on-top", enabled);
-}
-
-export function loadKeepAwake(): boolean {
-  return loadSystemBoolean("keep-awake", true);
-}
-
-export function saveKeepAwake(enabled: boolean): void {
-  saveSystemBoolean("keep-awake", enabled);
-}
-
-export function loadPauseOnFocusLoss(): boolean {
-  return loadSystemBoolean("pause-on-focus-loss", false);
-}
-
-export function savePauseOnFocusLoss(enabled: boolean): void {
-  saveSystemBoolean("pause-on-focus-loss", enabled);
 }
 
 export function loadBatterySaverThumbnails(): boolean {
@@ -1739,19 +1670,12 @@ function saveA11yBoolean(key: string, value: boolean): void {
 }
 
 export function loadA11yFocusRings(): boolean {
-  return loadA11yBoolean("focus-rings");
+  return loadA11yBoolean("focus-rings") || loadA11yBoolean("focus-highlight");
 }
 
 export function saveA11yFocusRings(enabled: boolean): void {
   saveA11yBoolean("focus-rings", enabled);
-}
-
-export function loadA11yFocusHighlight(): boolean {
-  return loadA11yBoolean("focus-highlight");
-}
-
-export function saveA11yFocusHighlight(enabled: boolean): void {
-  saveA11yBoolean("focus-highlight", enabled);
+  localStorage.removeItem("vyu-a11y-focus-highlight");
 }
 
 export function loadA11yBoldText(): boolean {
@@ -1834,14 +1758,6 @@ export function saveA11yMonoAudio(enabled: boolean): void {
   saveA11yBoolean("mono-audio", enabled);
 }
 
-export function loadA11yNormalizeVolume(): boolean {
-  return loadA11yBoolean("normalize-volume");
-}
-
-export function saveA11yNormalizeVolume(enabled: boolean): void {
-  saveA11yBoolean("normalize-volume", enabled);
-}
-
 export function loadA11yLimitPeaks(): boolean {
   return loadA11yBoolean("limit-peaks");
 }
@@ -1874,36 +1790,21 @@ export function saveA11yAudioCues(enabled: boolean): void {
   saveA11yBoolean("audio-cues", enabled);
 }
 
-export function loadA11yReduceDistractions(): boolean {
-  return loadA11yBoolean("reduce-distractions");
+export function loadA11yReduceUi(): boolean {
+  const value = localStorage.getItem("vyu-a11y-reduce-ui");
+  if (value !== null) return value === "true";
+  return (
+    loadA11yBoolean("reduce-distractions") ||
+    loadA11yBoolean("focus-mode") ||
+    loadA11yBoolean("hide-media-details")
+  );
 }
 
-export function saveA11yReduceDistractions(enabled: boolean): void {
-  saveA11yBoolean("reduce-distractions", enabled);
-}
-
-export function loadA11yFocusMode(): boolean {
-  return loadA11yBoolean("focus-mode");
-}
-
-export function saveA11yFocusMode(enabled: boolean): void {
-  saveA11yBoolean("focus-mode", enabled);
-}
-
-export function loadA11ySimplifiedMenus(): boolean {
-  return loadA11yBoolean("simplified-menus");
-}
-
-export function saveA11ySimplifiedMenus(enabled: boolean): void {
-  saveA11yBoolean("simplified-menus", enabled);
-}
-
-export function loadA11yHideMediaDetails(): boolean {
-  return loadA11yBoolean("hide-media-details");
-}
-
-export function saveA11yHideMediaDetails(enabled: boolean): void {
-  saveA11yBoolean("hide-media-details", enabled);
+export function saveA11yReduceUi(enabled: boolean): void {
+  saveA11yBoolean("reduce-ui", enabled);
+  localStorage.removeItem("vyu-a11y-reduce-distractions");
+  localStorage.removeItem("vyu-a11y-focus-mode");
+  localStorage.removeItem("vyu-a11y-hide-media-details");
 }
 
 export function loadA11yGrayscale(): boolean {
@@ -2028,7 +1929,6 @@ export const PROFILE_ICONS: readonly ProfileIcon[] = [
 // windows, overwrite external app paths, or change GPU behavior.
 const PROFILE_SHARED_KEYS = new Set([
   "vyu-system-always-on-top",
-  "vyu-system-keep-awake",
   "vyu-system-check-updates-on-launch",
   "vyu-system-battery-saver-thumbnails",
   "vyu-system-audio-output",
@@ -2052,7 +1952,6 @@ const PROFILE_LIBRARY_KEYS = new Set([
   "vyu-sort-mode",
   "vyu-sort-desc",
   "vyu-show-folders",
-  "vyu-show-thumbnails",
   "vyu-dividers-on",
   "vyu-names-on",
   "vyu-privacy-mode",
@@ -2081,8 +1980,6 @@ const PROFILE_ACCESSIBILITY_KEYS = new Set([
   "vyu-privacy-hide-names",
   "vyu-privacy-reveal-hover",
   "vyu-recents-disabled",
-  "vyu-show-thumbnails",
-  "vyu-system-pause-on-focus-loss",
   "vyu-seek-step",
   "vyu-relative-seek",
   "vyu-relative-seek-step",

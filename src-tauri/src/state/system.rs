@@ -7,16 +7,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const CONFIG_FILE: &str = "system.json";
-pub const DEFAULT_CACHE_LIMIT_MB: u64 = 500;
-pub const MIN_CACHE_LIMIT_MB: u64 = 100;
-pub const MAX_CACHE_LIMIT_MB: u64 = 4096;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SystemConfig {
     pub hardware_acceleration: bool,
-    pub single_instance: bool,
-    pub thumbnail_cache_limit_mb: u64,
     pub launch_minimized: bool,
     pub clear_cache_on_exit: bool,
     pub show_tray_icon: bool,
@@ -27,8 +22,6 @@ impl Default for SystemConfig {
     fn default() -> Self {
         Self {
             hardware_acceleration: true,
-            single_instance: true,
-            thumbnail_cache_limit_mb: DEFAULT_CACHE_LIMIT_MB,
             launch_minimized: false,
             clear_cache_on_exit: false,
             show_tray_icon: true,
@@ -39,9 +32,6 @@ impl Default for SystemConfig {
 
 impl SystemConfig {
     pub fn sanitized(mut self) -> Self {
-        self.thumbnail_cache_limit_mb = self
-            .thumbnail_cache_limit_mb
-            .clamp(MIN_CACHE_LIMIT_MB, MAX_CACHE_LIMIT_MB);
         if !self.show_tray_icon {
             self.close_to_tray = false;
         }
@@ -139,28 +129,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_keep_gpu_and_single_instance() {
+    fn defaults_keep_gpu_acceleration() {
         let config = SystemConfig::default();
         assert!(config.hardware_acceleration);
-        assert!(config.single_instance);
-        assert_eq!(config.thumbnail_cache_limit_mb, DEFAULT_CACHE_LIMIT_MB);
-    }
-
-    #[test]
-    fn cache_limit_is_clamped() {
-        let config = SystemConfig {
-            thumbnail_cache_limit_mb: 10,
-            ..SystemConfig::default()
-        }
-        .sanitized();
-        assert_eq!(config.thumbnail_cache_limit_mb, MIN_CACHE_LIMIT_MB);
-
-        let config = SystemConfig {
-            thumbnail_cache_limit_mb: 9000,
-            ..SystemConfig::default()
-        }
-        .sanitized();
-        assert_eq!(config.thumbnail_cache_limit_mb, MAX_CACHE_LIMIT_MB);
     }
 
     #[test]

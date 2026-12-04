@@ -1,5 +1,4 @@
 import {
-  loadProcessAutoOpen,
   loadProcessCoverArtMode,
   loadProcessDeleteOriginal,
   loadProcessGpuEncoding,
@@ -9,7 +8,6 @@ import {
   loadProcessOverwrite,
   loadProcessPreserveMetadata,
   loadProcessQuality,
-  saveProcessAutoOpen,
   saveProcessCoverArtMode,
   saveProcessDeleteOriginal,
   saveProcessGpuEncoding,
@@ -28,7 +26,6 @@ function createConversionPrefs() {
   let deleteOriginal = $state(loadProcessDeleteOriginal());
   let overwriteExisting = $state(loadProcessOverwrite());
   let gpuEncoding = $state(loadProcessGpuEncoding());
-  let autoOpenConverted = $state(loadProcessAutoOpen());
   let preserveMetadata = $state(loadProcessPreserveMetadata());
   let coverArtMode = $state<CoverArtMode>(loadProcessCoverArtMode());
   let outputDir = $state(loadProcessOutputDir());
@@ -53,11 +50,6 @@ function createConversionPrefs() {
   function setGpuEncoding(enabled: boolean) {
     gpuEncoding = enabled;
     saveProcessGpuEncoding(enabled);
-  }
-
-  function setAutoOpenConverted(enabled: boolean) {
-    autoOpenConverted = enabled;
-    saveProcessAutoOpen(enabled);
   }
 
   function setPreserveMetadata(enabled: boolean) {
@@ -98,9 +90,6 @@ function createConversionPrefs() {
     get gpuEncoding() {
       return gpuEncoding;
     },
-    get autoOpenConverted() {
-      return autoOpenConverted;
-    },
     get preserveMetadata() {
       return preserveMetadata;
     },
@@ -120,7 +109,6 @@ function createConversionPrefs() {
     setDeleteOriginal,
     setOverwriteExisting,
     setGpuEncoding,
-    setAutoOpenConverted,
     setPreserveMetadata,
     setCoverArtMode,
     setOutputDir,

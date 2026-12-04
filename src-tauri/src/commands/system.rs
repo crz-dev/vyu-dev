@@ -4,10 +4,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, State};
 
-use crate::state::system::{
-    save_config, SystemConfig, SystemState, DEFAULT_CACHE_LIMIT_MB, MAX_CACHE_LIMIT_MB,
-    MIN_CACHE_LIMIT_MB,
-};
+use crate::state::system::{save_config, SystemConfig, SystemState};
 use crate::state::tray::TrayMenuLabels;
 use crate::state::window::{PipActive, WindowAnimation};
 
@@ -43,7 +40,6 @@ pub struct UninstallResult {
 #[serde(rename_all = "camelCase")]
 pub struct RestartStatus {
     pub hardware_acceleration: bool,
-    pub single_instance: bool,
 }
 
 #[derive(Serialize)]
@@ -380,7 +376,6 @@ pub fn get_system_restart_status(state: State<'_, SystemState>) -> Result<Restar
     Ok(RestartStatus {
         hardware_acceleration: config.hardware_acceleration
             != state.startup_config.hardware_acceleration,
-        single_instance: config.single_instance != state.startup_config.single_instance,
     })
 }
 
@@ -390,12 +385,6 @@ pub fn set_hardware_acceleration(
     enabled: bool,
 ) -> Result<(), String> {
     update_config(&state, |config| config.hardware_acceleration = enabled)?;
-    Ok(())
-}
-
-#[tauri::command]
-pub fn set_single_instance(state: State<'_, SystemState>, enabled: bool) -> Result<(), String> {
-    update_config(&state, |config| config.single_instance = enabled)?;
     Ok(())
 }
 
@@ -439,20 +428,6 @@ pub fn set_close_to_tray(
 #[tauri::command]
 pub fn update_tray_menu(app: AppHandle, labels: TrayMenuLabels) {
     crate::state::tray::set_menu(&app, labels);
-}
-
-#[tauri::command]
-pub fn set_thumbnail_cache_limit(
-    app: AppHandle,
-    state: State<'_, SystemState>,
-    megabytes: u64,
-) -> Result<u64, String> {
-    let clamped = megabytes.clamp(MIN_CACHE_LIMIT_MB, MAX_CACHE_LIMIT_MB);
-    update_config(&state, |config| {
-        config.thumbnail_cache_limit_mb = clamped;
-    })?;
-    crate::commands::thumbnail::set_cache_limit_bytes(clamped * 1024 * 1024);
-    Ok(crate::commands::thumbnail::enforce_cache_limit(&app))
 }
 
 #[tauri::command]
@@ -806,7 +781,6 @@ pub fn reset_system_integrations(
         *config = defaults.clone();
     }
     crate::state::tray::apply(&app, &defaults);
-    crate::commands::thumbnail::set_cache_limit_bytes(DEFAULT_CACHE_LIMIT_MB * 1024 * 1024);
     state.keep_awake.store(0, Ordering::Relaxed);
     Ok(())
 }

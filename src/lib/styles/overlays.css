@@ -4871,12 +4871,13 @@ main.fullscreen .pdf-page-panel {
   color: var(--text-secondary);
 }
 
-/* Slider controls in accessibility settings */
+/* Slider controls in settings */
 .settings-slider-control {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 160px;
+  width: 194px;
+  min-width: 194px;
 }
 
 .settings-control-stack {
@@ -4935,8 +4936,10 @@ main.fullscreen .pdf-page-panel {
   font-size: 11px;
   color: var(--text-muted);
   font-family: var(--font-family);
-  min-width: 32px;
+  flex: 0 0 64px;
+  min-width: 64px;
   text-align: right;
+  white-space: nowrap;
 }
 
 /* Help dialog */

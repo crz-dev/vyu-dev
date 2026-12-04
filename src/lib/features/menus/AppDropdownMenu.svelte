@@ -1,6 +1,5 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
-  import { accessibility } from "$lib/features/menus/accessibility.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
   const t = locale.t;
@@ -117,30 +116,28 @@
       >
       {t("menus.dropdown.accessibility")}
     </button>
-    {#if !accessibility.simplifiedMenus}
-      <button
-        class="app-dropdown-item"
-        onclick={() => {
-          onOpenFeedback();
-          onClose();
-        }}
+    <button
+      class="app-dropdown-item"
+      onclick={() => {
+        onOpenFeedback();
+        onClose();
+      }}
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><path
+          d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"
+        /></svg
       >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          ><path
-            d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"
-          /></svg
-        >
-        {t("menus.dropdown.feedback")}
-      </button>
-    {/if}
+      {t("menus.dropdown.feedback")}
+    </button>
     <button
       class="app-dropdown-item"
       onclick={() => {
@@ -163,33 +160,31 @@
       >
       {t("menus.dropdown.help")}
     </button>
-    {#if !accessibility.simplifiedMenus}
-      <div class="app-dropdown-separator"></div>
-      <button
-        class="app-dropdown-item"
-        onclick={() => {
-          onOpenAbout();
-          onClose();
-        }}
+    <div class="app-dropdown-separator"></div>
+    <button
+      class="app-dropdown-item"
+      onclick={() => {
+        onOpenAbout();
+        onClose();
+      }}
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><circle cx="12" cy="12" r="10" /><line
+          x1="12"
+          y1="16"
+          x2="12"
+          y2="12"
+        /><line x1="12" y1="8" x2="12.01" y2="8" /></svg
       >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          ><circle cx="12" cy="12" r="10" /><line
-            x1="12"
-            y1="16"
-            x2="12"
-            y2="12"
-          /><line x1="12" y1="8" x2="12.01" y2="8" /></svg
-        >
-        {t("menus.dropdown.about")}
-      </button>
-    {/if}
+      {t("menus.dropdown.about")}
+    </button>
   </div>
 {/if}

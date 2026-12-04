@@ -700,7 +700,7 @@
           {/if}
         </button>
       {/if}
-    {:else if !accessibility.hideMediaDetails}
+    {:else if !accessibility.reduceUi}
       {#if fileSrc}
         {#if paged && pagedPageCount > 0}
           <div

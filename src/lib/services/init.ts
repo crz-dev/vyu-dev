@@ -15,10 +15,8 @@ import { locale } from "$lib/features/i18n/locale.svelte";
 import {
   cleanupStaleStorageEntries,
   loadVolume,
-  loadDefaultVolume,
   loadLoopMode,
   loadSliderMode,
-  loadRememberVolume,
 } from "$lib/services/storage";
 import { migrateFromLocalStorage } from "$lib/services/database";
 import type { LoopMode } from "$lib/shared/constants";
@@ -61,8 +59,7 @@ export interface InitState {
 
 export function setupInit(s: InitState) {
   onMount(() => {
-    const rememberVolume = loadRememberVolume();
-    s.volume.set(rememberVolume ? loadVolume() : loadDefaultVolume());
+    s.volume.set(loadVolume());
     s.loopMode.set(loadLoopMode());
     const sliderPrefs = loadSliderMode();
     s.volumeSliderMode.set(sliderPrefs.volume ?? false);
@@ -181,22 +178,11 @@ export function setupInit(s: InitState) {
         console.error("Failed to register second-instance listener:", e);
       });
 
-    let focusTimer: ReturnType<typeof setTimeout> | null = null;
     let unlistenFocus: () => void = () => {};
     getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
-        if (focusTimer) {
-          clearTimeout(focusTimer);
-          focusTimer = null;
-        }
         if (focused) return;
         s.setDragDropActive(false);
-        focusTimer = setTimeout(() => {
-          focusTimer = null;
-          if (systemPrefs.pauseOnFocusLoss && s.hasPlayback()) {
-            s.pausePlayback();
-          }
-        }, 400);
       })
       .then((fn) => {
         unlistenFocus = fn;
@@ -223,7 +209,7 @@ export function setupInit(s: InitState) {
 
     async function shutdown(): Promise<boolean> {
       if (closing) return true;
-      if (systemPrefs.confirmCloseWhileEditing && s.hasOpenEdits()) {
+      if (s.hasOpenEdits()) {
         const quit = await confirm(locale.t("shell.app.closeWhileEditing"), {
           title: locale.t("shell.app.closeTitle"),
           kind: "warning",
@@ -281,7 +267,6 @@ export function setupInit(s: InitState) {
       window.removeEventListener("paste", handlePaste);
       window.removeEventListener("beforeunload", saveResumeBeforeUnload);
       clearInterval(resumeInterval);
-      if (focusTimer) clearTimeout(focusTimer);
       unlistenDragDrop();
       unlistenOpenFile();
       unlistenFocus();

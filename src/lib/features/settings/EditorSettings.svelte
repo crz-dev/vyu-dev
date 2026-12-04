@@ -4,7 +4,6 @@
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import { editing } from "$lib/features/editing/editing.svelte";
   import { conversionPrefs } from "$lib/features/media/conversionPrefs.svelte";
-  import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
   import { settingsSearchState } from "$lib/features/settings/settingsSearchState.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
@@ -123,26 +122,6 @@
       {/snippet}
     </SettingsRow>
     <SettingsRow
-      label={t("settings.editor.confirmClose.label")}
-      hint={t("settings.editor.confirmClose.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            checked={systemPrefs.confirmCloseWhileEditing}
-            onchange={(e) =>
-              systemPrefs.setConfirmCloseWhileEditing(e.currentTarget.checked)}
-          />
-          <span
-            class="toggle-track"
-            class:on={systemPrefs.confirmCloseWhileEditing}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-    <SettingsRow
       label={t("settings.editor.backup.label")}
       hint={t("settings.editor.backup.hint")}
     >
@@ -199,6 +178,30 @@
         {/snippet}
       </SettingsRow>
     {/if}
+
+    <SettingsRow
+      label={t("settings.editor.keepDate.label")}
+      hint={t("settings.editor.keepDate.hint")}
+    >
+      {#snippet control()}
+        <label class="toggle-row">
+          <input
+            type="checkbox"
+            checked={editing.keepImageOriginalDate &&
+              editing.keepVideoOriginalDate &&
+              conversionPrefs.keepOriginalDate}
+            onchange={(e) => setKeepOriginalDate(e.currentTarget.checked)}
+          />
+          <span
+            class="toggle-track"
+            class:on={editing.keepImageOriginalDate &&
+              editing.keepVideoOriginalDate &&
+              conversionPrefs.keepOriginalDate}
+            ><span class="toggle-thumb"></span></span
+          >
+        </label>
+      {/snippet}
+    </SettingsRow>
   </SettingsGroup>
 
   <SettingsGroup label={t("settings.editor.group.exportDefaults")} icon="image">
@@ -328,32 +331,6 @@
             >{exportQualityLabel(exportQualityPreview)}</span
           >
         </div>
-      {/snippet}
-    </SettingsRow>
-  </SettingsGroup>
-
-  <SettingsGroup label={t("settings.editor.group.behavior")} icon="refresh">
-    <SettingsRow
-      label={t("settings.editor.keepDate.label")}
-      hint={t("settings.editor.keepDate.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            checked={editing.keepImageOriginalDate &&
-              editing.keepVideoOriginalDate &&
-              conversionPrefs.keepOriginalDate}
-            onchange={(e) => setKeepOriginalDate(e.currentTarget.checked)}
-          />
-          <span
-            class="toggle-track"
-            class:on={editing.keepImageOriginalDate &&
-              editing.keepVideoOriginalDate &&
-              conversionPrefs.keepOriginalDate}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
       {/snippet}
     </SettingsRow>
   </SettingsGroup>

@@ -57,18 +57,16 @@ pub fn run() {
     let config_for_setup = system_config.clone();
     let launch_minimized = config_for_setup.launch_minimized;
     let mut builder = tauri::Builder::default();
-    if system_config.single_instance {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
-            if let Some(file) = argv.iter().skip(1).find(|arg| Path::new(arg).is_file()) {
-                let _ = app.emit("system:open-file", file.clone());
-            }
-        }));
-    }
+    builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        if let Some(file) = argv.iter().skip(1).find(|arg| Path::new(arg).is_file()) {
+            let _ = app.emit("system:open-file", file.clone());
+        }
+    }));
 
     builder
         .plugin(tauri_plugin_fs::init())
@@ -188,10 +186,8 @@ pub fn run() {
             get_runtime_info,
             get_windows_accessibility,
             set_hardware_acceleration,
-            set_single_instance,
             set_launch_minimized,
             set_clear_cache_on_exit,
-            set_thumbnail_cache_limit,
             set_keep_awake,
             get_power_status,
             get_start_on_login,
@@ -220,9 +216,6 @@ pub fn run() {
                 .path()
                 .app_config_dir()
                 .unwrap_or_else(|_| std::env::temp_dir());
-            crate::commands::thumbnail::set_cache_limit_bytes(
-                config_for_setup.thumbnail_cache_limit_mb * 1024 * 1024,
-            );
             let system_state = state::system::SystemState::new(config_for_setup, config_dir);
             let keep_awake = system_state.keep_awake.clone();
             app.manage(system_state);

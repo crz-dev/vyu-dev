@@ -21,7 +21,7 @@ use crate::util::{
     canonicalize_path, format_data_url, hash_path_xxh3, open_image_auto, run_ffmpeg,
 };
 
-const DEFAULT_MAX_CACHE_BYTES: u64 = 500 * 1024 * 1024;
+const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const EVICTION_MARGIN: u64 = 10 * 1024 * 1024;
 const PREVIEW_WIDTH: u32 = 128;
 const PREVIEW_MIN_WIDTH: u32 = 64;
@@ -883,22 +883,6 @@ fn compute_cache_size(cache_dir: &Path) -> u64 {
 
 pub fn cache_limit_bytes() -> u64 {
     CACHE_LIMIT_BYTES.load(Ordering::Relaxed)
-}
-
-pub fn set_cache_limit_bytes(bytes: u64) {
-    CACHE_LIMIT_BYTES.store(bytes.max(1), Ordering::Relaxed);
-}
-
-/// Trim the cache immediately to the current limit. Returns bytes freed.
-pub fn enforce_cache_limit(app: &tauri::AppHandle) -> u64 {
-    let cache_dir = thumb_cache_dir(app);
-    let before = compute_cache_size(cache_dir);
-    CACHE_USED.store(before, Ordering::Relaxed);
-    if before <= cache_limit_bytes() {
-        return 0;
-    }
-    let after = try_evict_cache(cache_dir);
-    after
 }
 
 // Evict oldest entries

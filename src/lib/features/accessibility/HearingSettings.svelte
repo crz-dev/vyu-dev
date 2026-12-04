@@ -123,26 +123,6 @@
         </div>
       {/snippet}
     </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.accessibility.hearing.normalize.label")}
-      hint={t("settings.accessibility.hearing.normalize.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            aria-label={t("settings.accessibility.hearing.normalize.aria")}
-            checked={accessibility.normalizeVolume}
-            onchange={(e) =>
-              accessibility.setNormalizeVolume(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={accessibility.normalizeVolume}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
   </SettingsGroup>
 
   <SettingsGroup
