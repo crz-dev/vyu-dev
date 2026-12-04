@@ -770,7 +770,6 @@
                   <div
                     class="retro-slider-marker-vertical"
                     style="bottom: {pct}%"
-                    onpointerdown={(e) => e.stopPropagation()}
                     onclick={(e) => {
                       e.stopPropagation();
                       handleVolumeSliderChange(pct / 100);
@@ -814,36 +813,37 @@
               onmouseenter={() => showVolumeSliderTooltip(volumeTrackEl)}
               onmouseleave={hideVolumeSliderTooltip}
             >
-              <div
-                class="playback-slider-fill"
-                style="width: {volumeSliderValue * 100}%"
-              ></div>
-              {#each [0, 50, 100] as pct}
+              <div class="playback-slider-rail">
                 <div
-                  class="playback-slider-marker"
-                  style="left: {pct}%"
-                  onpointerdown={(e) => e.stopPropagation()}
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    handleVolumeSliderChange(pct / 100);
-                  }}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      handleVolumeSliderChange(pct / 100);
-                    }
-                  }}
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("media.playback.setVolumeTo", {
-                    percent: pct,
-                  })}
+                  class="playback-slider-fill"
+                  style="width: {volumeSliderValue * 100}%"
                 ></div>
-              {/each}
-              <div
-                class="playback-slider-scrubber"
-                style="left: {volumeSliderValue * 100}%"
-              ></div>
+                {#each [0, 50, 100] as pct}
+                  <div
+                    class="playback-slider-marker"
+                    style="left: {pct}%"
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      handleVolumeSliderChange(pct / 100);
+                    }}
+                    onkeydown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleVolumeSliderChange(pct / 100);
+                      }
+                    }}
+                    role="button"
+                    tabindex="0"
+                    aria-label={t("media.playback.setVolumeTo", {
+                      percent: pct,
+                    })}
+                  ></div>
+                {/each}
+                <div
+                  class="playback-slider-scrubber"
+                  style="left: {volumeSliderValue * 100}%"
+                ></div>
+              </div>
             </div>
           {/if}
         {:else if volumeHovered || volumeDragging}
@@ -1003,7 +1003,6 @@
                   <div
                     class="retro-slider-marker-vertical"
                     style="bottom: {marker.pct}%"
-                    onpointerdown={(e) => e.stopPropagation()}
                     onclick={(e) => {
                       e.stopPropagation();
                       setPlaybackSpeed(marker.step);
@@ -1046,36 +1045,37 @@
               onmouseenter={() => showSpeedSliderTooltip(speedTrackEl)}
               onmouseleave={hideSpeedSliderTooltip}
             >
-              <div
-                class="playback-slider-fill"
-                style="width: {speedSliderValue * 100}%"
-              ></div>
-              {#each speedStepMarkers as marker}
+              <div class="playback-slider-rail">
                 <div
-                  class="playback-slider-marker"
-                  style="left: {marker.pct}%"
-                  onpointerdown={(e) => e.stopPropagation()}
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    setPlaybackSpeed(marker.step);
-                  }}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      setPlaybackSpeed(marker.step);
-                    }
-                  }}
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("media.playback.setSpeedTo", {
-                    speed: marker.step,
-                  })}
+                  class="playback-slider-fill"
+                  style="width: {speedSliderValue * 100}%"
                 ></div>
-              {/each}
-              <div
-                class="playback-slider-scrubber"
-                style="left: {speedSliderValue * 100}%"
-              ></div>
+                {#each speedStepMarkers as marker}
+                  <div
+                    class="playback-slider-marker"
+                    style="left: {marker.pct}%"
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      setPlaybackSpeed(marker.step);
+                    }}
+                    onkeydown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setPlaybackSpeed(marker.step);
+                      }
+                    }}
+                    role="button"
+                    tabindex="0"
+                    aria-label={t("media.playback.setSpeedTo", {
+                      speed: marker.step,
+                    })}
+                  ></div>
+                {/each}
+                <div
+                  class="playback-slider-scrubber"
+                  style="left: {speedSliderValue * 100}%"
+                ></div>
+              </div>
             </div>
           {/if}
         {:else if speedHovered || speedDragging}
@@ -1660,7 +1660,6 @@
               <div
                 class="retro-slider-marker-vertical"
                 style="bottom: {pct}%"
-                onpointerdown={(e) => e.stopPropagation()}
                 onclick={(e) => {
                   e.stopPropagation();
                   handleVolumeSliderChange(pct / 100);
@@ -1806,7 +1805,6 @@
               <div
                 class="retro-slider-marker-vertical"
                 style="bottom: {marker.pct}%"
-                onpointerdown={(e) => e.stopPropagation()}
                 onclick={(e) => {
                   e.stopPropagation();
                   setPlaybackSpeed(marker.step);

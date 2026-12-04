@@ -5010,66 +5010,6 @@ main.fullscreen .pdf-page-panel {
   gap: 4px;
 }
 
-.settings-slider-control input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 120px;
-  height: 4px;
-  background: var(--bg-border);
-  border-radius: 2px;
-  outline: none;
-}
-
-.settings-slider-control input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 1.5px;
-  background: var(--text-primary);
-  cursor: pointer;
-  border: none;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.25);
-  transform: rotate(45deg) scale(0.95);
-  transition:
-    background 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
-}
-
-.settings-slider-control input[type="range"]::-webkit-slider-thumb:hover {
-  background: var(--text-primary);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.4);
-  transform: rotate(45deg) scale(1.2);
-}
-
-.settings-slider-control input[type="range"]:active::-webkit-slider-thumb {
-  transform: rotate(45deg) scale(1.05);
-}
-
-.settings-slider-control input[type="range"]:focus-visible {
-  box-shadow: 0 0 0 1px var(--text-muted);
-}
-
-.settings-slider-control input[type="range"].slider-locked {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.settings-slider-control
-  input[type="range"].slider-locked::-webkit-slider-thumb {
-  background: var(--text-hint);
-  box-shadow: none;
-  cursor: not-allowed;
-  transform: rotate(45deg) scale(0.95);
-}
-
-.settings-slider-control
-  input[type="range"].slider-locked::-webkit-slider-thumb:hover {
-  background: var(--text-hint);
-  transform: rotate(45deg) scale(0.95);
-}
-
 .settings-slider-value {
   font-size: 11px;
   color: var(--text-muted);

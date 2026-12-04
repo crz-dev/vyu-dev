@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
 
@@ -54,9 +55,7 @@
     },
   ];
 
-  let trackEl: HTMLDivElement | null = $state(null);
   let menuElement = $state<HTMLDivElement | null>(null);
-  let dragging = false;
   const menuTransitionMs = $derived(appearance.reducedMotion ? 0 : 170);
 
   function positionMenu() {
@@ -85,48 +84,6 @@
     const frame = requestAnimationFrame(positionMenu);
     return () => cancelAnimationFrame(frame);
   });
-
-  function handleTrackKeydown(e: KeyboardEvent) {
-    let next: number | null = null;
-    if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
-      next = Math.max(0, density - 0.05);
-    } else if (e.key === "ArrowRight" || e.key === "ArrowUp") {
-      next = Math.min(1, density + 0.05);
-    } else if (e.key === "Home") {
-      next = 0;
-    } else if (e.key === "End") {
-      next = 1;
-    }
-    if (next === null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onDensityChange(next);
-  }
-
-  function densityFromPointer(clientX: number) {
-    if (!trackEl) return density;
-    const rect = trackEl.getBoundingClientRect();
-    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  }
-
-  function handleTrackPointerDown(e: PointerEvent) {
-    e.stopPropagation();
-    dragging = true;
-    trackEl?.setPointerCapture(e.pointerId);
-    onDensityChange(densityFromPointer(e.clientX));
-  }
-
-  function handleTrackPointerMove(e: PointerEvent) {
-    if (!dragging) return;
-    e.stopPropagation();
-    onDensityChange(densityFromPointer(e.clientX));
-  }
-
-  function handleTrackPointerUp(e: PointerEvent) {
-    if (!dragging) return;
-    dragging = false;
-    trackEl?.releasePointerCapture(e.pointerId);
-  }
 
   function handleWindowMouseDown(e: MouseEvent) {
     if (
@@ -180,51 +137,22 @@
       style="animation-delay: {VIEW_OPTIONS.length * 35}ms"
     >
       <div class="view-density-row">
-        <div
-          class="view-density-track"
-          bind:this={trackEl}
-          onpointerdown={handleTrackPointerDown}
-          onpointermove={handleTrackPointerMove}
-          onpointerup={handleTrackPointerUp}
-          onkeydown={handleTrackKeydown}
-          role="slider"
-          tabindex="0"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(density * 100)}
-          aria-orientation="horizontal"
-          aria-label={t("menus.view.thumbnailSize")}
-        >
-          <div class="view-density-fill" style="width: {density * 100}%"></div>
-          {#each [0, 0.5, 1] as pct}
-            <div
-              class="view-density-marker"
-              style="left: {pct * 100}%"
-              onpointerdown={(e) => e.stopPropagation()}
-              onclick={(e) => {
-                e.stopPropagation();
-                onDensityChange(pct);
-              }}
-              onkeydown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onDensityChange(pct);
-                }
-              }}
-              role="button"
-              tabindex="0"
-              aria-label={pct === 0
-                ? t("menus.view.setLarge")
-                : pct === 0.5
-                  ? t("menus.view.setMedium")
-                  : t("menus.view.setSmall")}
-            ></div>
-          {/each}
-          <div
-            class="view-density-scrubber"
-            style="left: {density * 100}%"
-          ></div>
-        </div>
+        <RangeSlider
+          min={0}
+          max={1}
+          step={0.05}
+          value={density}
+          ariaLabel={t("menus.view.thumbnailSize")}
+          ariaValueText={`${Math.round(density * 100)}%`}
+          showTooltip
+          formatValue={(v) => `${Math.round(v * 100)}%`}
+          presets={[
+            { value: 0, ariaLabel: t("menus.view.setLarge") },
+            { value: 0.5, ariaLabel: t("menus.view.setMedium") },
+            { value: 1, ariaLabel: t("menus.view.setSmall") },
+          ]}
+          oninput={onDensityChange}
+        />
         <div class="view-density-icon">
           <svg
             width="14"
@@ -266,102 +194,6 @@
     display: flex;
     align-items: center;
     gap: 8px;
-  }
-
-  .view-density-track {
-    position: relative;
-    flex: 1;
-    height: 16px;
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    touch-action: none;
-  }
-
-  .view-density-track::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    height: 4px;
-    border-radius: 2px;
-    background: var(--bg-border);
-    pointer-events: none;
-    z-index: 0;
-  }
-
-  .view-density-fill {
-    position: absolute;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    height: 4px;
-    border-radius: 2px;
-    background: var(--text-primary);
-    pointer-events: none;
-    z-index: 1;
-  }
-
-  .view-density-marker {
-    position: absolute;
-    top: 50%;
-    width: 9px;
-    height: 9px;
-    background: var(--text-primary);
-    opacity: 0.5;
-    transform: translate(-50%, -50%) rotate(45deg) scale(0.85);
-    pointer-events: auto;
-    cursor: pointer;
-    z-index: 3;
-    transition:
-      opacity 0.2s ease,
-      transform 0.15s ease;
-  }
-
-  .view-density-track:hover .view-density-marker {
-    opacity: 0.7;
-  }
-
-  .view-density-marker:hover {
-    opacity: 1;
-    transform: translate(-50%, -50%) rotate(45deg) scale(1.4);
-  }
-
-  .view-density-scrubber {
-    position: absolute;
-    top: 50%;
-    width: 12px;
-    height: 12px;
-    background: var(--text-primary);
-    transform: translate(-50%, -50%) rotate(45deg) scale(0.95);
-    pointer-events: auto;
-    cursor: pointer;
-    z-index: 5;
-    transition:
-      opacity 0.2s,
-      transform 0.15s ease;
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.4);
-  }
-
-  .view-density-track:hover .view-density-scrubber {
-    transform: translate(-50%, -50%) rotate(45deg) scale(1);
-  }
-
-  .view-density-scrubber:hover {
-    transform: translate(-50%, -50%) rotate(45deg) scale(1.28);
-  }
-
-  :global(.slider-click-anim) .view-density-fill {
-    transition: width 180ms cubic-bezier(0.22, 0.9, 0.3, 1);
-  }
-
-  :global(.slider-click-anim) .view-density-scrubber {
-    transition:
-      left 180ms cubic-bezier(0.22, 0.9, 0.3, 1),
-      opacity 0.2s,
-      transform 0.15s ease;
   }
 
   .view-density-icon {

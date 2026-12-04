@@ -524,11 +524,14 @@ main.pip.pip-moving .pip-audio-stage {
 .pip-volume-knob {
   position: absolute;
   left: 50%;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 1px;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 0 7px rgba(255, 255, 255, 0.38),
+    0 1px 3px rgba(0, 0, 0, 0.4);
   transform: translate(-50%, 50%) rotate(45deg);
   pointer-events: none;
 }
@@ -692,11 +695,14 @@ main.pip.pip-moving .pip-audio-stage {
 .pip-progress-knob {
   position: absolute;
   top: 50%;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 1px;
   background: #fff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 0 7px rgba(255, 255, 255, 0.38),
+    0 1px 4px rgba(0, 0, 0, 0.4);
   transform: translate(-50%, -50%) rotate(45deg) scale(0.7);
   opacity: 0;
   pointer-events: none;

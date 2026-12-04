@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import { eqEngine } from "$lib/features/equalizer/equalizer-engine";
   import { effectsStore } from "$lib/features/effects/effects-store.svelte";
   import { visualizerStore } from "$lib/features/visualizer/visualizer-store.svelte";
@@ -59,10 +60,6 @@
   });
 
   // Tune slider (markup-style)
-  let tuneTrackEl: HTMLDivElement | null = $state(null);
-  let isTuneDragging = $state(false);
-  let isTuneHovered = $state(false);
-
   function getTuneRange() {
     if (activeTuneItem === "pitch") return { min: -12, max: 12 };
     return { min: 0, max: 100 };
@@ -93,47 +90,11 @@
     else if (item === "distortion") effectsStore.setDistortion(val);
   }
 
-  function updateTuneFromX(clientX: number) {
-    if (!tuneTrackEl || !activeTuneItem) return;
-    const rect = tuneTrackEl.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = Math.max(0, Math.min(1, x / rect.width));
-    const { min, max } = getTuneRange();
-    const val = Math.round(min + pct * (max - min));
-    tuneValues[activeTuneItem] = val;
-    applyTuneToStore(activeTuneItem, val);
-  }
-
-  function handleTunePointerDown(e: PointerEvent) {
-    if (!tuneTrackEl) return;
-    isTuneDragging = true;
-    tuneTrackEl.setPointerCapture(e.pointerId);
-    updateTuneFromX(e.clientX);
-  }
-
-  function handleTunePointerMove(e: PointerEvent) {
-    if (!isTuneDragging || !tuneTrackEl) return;
-    e.preventDefault();
-    updateTuneFromX(e.clientX);
-  }
-
-  function handleTunePointerUp(e: PointerEvent) {
-    if (!isTuneDragging || !tuneTrackEl) return;
-    isTuneDragging = false;
-    tuneTrackEl.releasePointerCapture(e.pointerId);
-  }
-
-  function jumpToTune(val: number) {
+  function handleTuneInput(val: number) {
     if (!activeTuneItem) return;
     tuneValues[activeTuneItem] = val;
     applyTuneToStore(activeTuneItem, val);
   }
-
-  const tuneScrubberPct = $derived.by(() => {
-    if (!activeTuneItem) return 0;
-    const { min, max } = getTuneRange();
-    return ((tuneValues[activeTuneItem] - min) / (max - min)) * 100;
-  });
 
   function formatPitch(v: number): string {
     if (v === 0) return "0 st";
@@ -592,76 +553,30 @@
             {@const max = item === "pitch" ? 12 : 100}
             {@const min = item === "pitch" ? -12 : 0}
             {@const val = tuneValues[item]}
-            {@const display =
-              item === "pitch" ? formatPitch(val) : formatPct(val)}
             <div
               class="markup-slider-panel"
               in:fly={{ y: -10, duration: 150, opacity: 0.05 }}
               out:fly={{ y: -10, duration: 100, opacity: 0.05 }}
             >
-              <div
-                class="color-slider-track"
-                bind:this={tuneTrackEl}
-                role="slider"
-                tabindex="0"
-                aria-valuemin={min}
-                aria-valuemax={max}
-                aria-valuenow={val}
-                aria-label={label}
-                onmouseenter={() => (isTuneHovered = true)}
-                onmouseleave={() => (isTuneHovered = false)}
-                onpointerdown={handleTunePointerDown}
-                onpointermove={handleTunePointerMove}
-                onpointerup={handleTunePointerUp}
-                onpointercancel={handleTunePointerUp}
-              >
-                <div
-                  class="color-slider-fill"
-                  style="width: {tuneScrubberPct}%"
-                ></div>
-                {#each getTuneMarkers() as marker}
-                  <div
-                    class="color-slider-marker"
-                    class:center-marker={marker.val === 0}
-                    style="left: {marker.pct}%"
-                    onpointerdown={(e) => e.stopPropagation()}
-                    onclick={() => jumpToTune(marker.val)}
-                    onkeydown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        jumpToTune(marker.val);
-                      }
-                    }}
-                    role="button"
-                    tabindex="0"
-                    aria-label={t("menus.effects.setValue", {
-                      label,
-                      value: marker.val,
-                    })}
-                  ></div>
-                {/each}
-                <div
-                  class="color-slider-scrubber"
-                  style="left: {tuneScrubberPct}%"
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("menus.common.scrubber")}
-                  onpointerdown={(e) => {
-                    e.stopPropagation();
-                    if (!tuneTrackEl) return;
-                    isTuneDragging = true;
-                    tuneTrackEl.setPointerCapture(e.pointerId);
-                  }}
-                ></div>
-              </div>
-              {#if isTuneHovered || isTuneDragging}
-                <div
-                  class="color-scrubber-tooltip"
-                  style="left: {tuneScrubberPct}%"
-                >
-                  <span>{display}</span>
-                </div>
-              {/if}
+              <RangeSlider
+                value={val}
+                {min}
+                {max}
+                step={1}
+                origin={item === "pitch" ? "center" : "start"}
+                showTooltip
+                formatValue={(v) =>
+                  item === "pitch" ? formatPitch(v) : formatPct(v)}
+                ariaLabel={label}
+                presets={getTuneMarkers().map((marker) => ({
+                  value: marker.val,
+                  ariaLabel: t("menus.effects.setValue", {
+                    label,
+                    value: marker.val,
+                  }),
+                }))}
+                oninput={handleTuneInput}
+              />
             </div>
           {/if}
         {/if}

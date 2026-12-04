@@ -2,6 +2,13 @@ import { VOLUME_SEGMENTS } from "$lib/shared/constants";
 
 const SPEED_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 2, 3];
 
+// Horizontal sliders inset their rail so the diamond never clips the panel.
+// Measure the rail, not the padded hit area, for value/tooltip math.
+function sliderValueRect(track: HTMLDivElement): DOMRect {
+  const rail = track.querySelector<HTMLElement>(".playback-slider-rail");
+  return (rail ?? track).getBoundingClientRect();
+}
+
 export function nearestSpeedStepIndex(speed: number): number {
   return SPEED_STEPS.reduce(
     (nearestIndex, step, index) =>
@@ -402,7 +409,7 @@ export function createPlaybackUI(
     vertical = false,
   ) {
     if (!trackEl) return;
-    const rect = trackEl.getBoundingClientRect();
+    const rect = sliderValueRect(trackEl);
     if (vertical) {
       volumeTooltipVertical = true;
       volumeTooltipX = rect.right + 8;
@@ -422,7 +429,7 @@ export function createPlaybackUI(
     vertical = false,
   ) {
     if (!trackEl) return;
-    const rect = trackEl.getBoundingClientRect();
+    const rect = sliderValueRect(trackEl);
     if (vertical) {
       speedTooltipVertical = true;
       speedTooltipX = rect.right + 8;
@@ -464,7 +471,7 @@ export function createPlaybackUI(
     volumeTooltipVisible = true;
 
     function update(clientX: number, clientY: number) {
-      const rect = track.getBoundingClientRect();
+      const rect = sliderValueRect(track);
       let pct: number;
       if (vertical) {
         volumeTooltipVertical = true;
@@ -521,7 +528,7 @@ export function createPlaybackUI(
     speedTooltipVisible = true;
 
     function update(clientX: number, clientY: number) {
-      const rect = track.getBoundingClientRect();
+      const rect = sliderValueRect(track);
       let pct: number;
       if (vertical) {
         speedTooltipVertical = true;

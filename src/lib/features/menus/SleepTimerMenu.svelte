@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import { sleepTimer } from "$lib/features/media/sleepTimer.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
@@ -125,14 +126,14 @@
     </div>
 
     <div class="sleep-timer-slider">
-      <input
-        type="range"
-        min="5"
-        max="120"
-        step="5"
-        aria-label={t("menus.sleep.lengthAria")}
+      <RangeSlider
+        min={5}
+        max={120}
+        step={5}
+        ariaLabel={t("menus.sleep.lengthAria")}
+        ariaValueText={formatMinutes(minutesPreview)}
         value={minutesPreview}
-        oninput={(e) => (minutesPreview = Number(e.currentTarget.value))}
+        oninput={(v) => (minutesPreview = v)}
       />
       <span class="sleep-timer-minutes">{formatMinutes(minutesPreview)}</span>
     </div>

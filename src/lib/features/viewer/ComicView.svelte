@@ -5,6 +5,7 @@
   import { markup } from "$lib/features/markup/markup.svelte";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import {
     deletePdfBookmarks,
@@ -46,15 +47,8 @@
   let autoScrollSpeed = $state(40);
   let autoScrollTimer: ReturnType<typeof setInterval> | null = null;
   let autoScrollPos = 0;
-  let speedDragging = false;
-  let speedTrackEl = $state<HTMLDivElement | null>(null);
   let editingBookmarkPage = $state<number | null>(null);
   let bookmarkTitleDraft = $state("");
-  const autoScrollPct = $derived(
-    ((autoScrollSpeed - AUTO_SCROLL_MIN) /
-      (AUTO_SCROLL_MAX - AUTO_SCROLL_MIN)) *
-      100,
-  );
   let scrollFrame = 0;
   let lastSinglePageWheel = 0;
   let didInitialScroll = false;
@@ -297,15 +291,6 @@
   function toggleAutoScrollMenu(): void {
     autoScrollOpen = !autoScrollOpen;
     if (!autoScrollOpen) stopAutoScroll();
-  }
-
-  function updateAutoScrollSpeed(e: PointerEvent): void {
-    const el = speedTrackEl;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    autoScrollSpeed =
-      AUTO_SCROLL_MIN + pct * (AUTO_SCROLL_MAX - AUTO_SCROLL_MIN);
   }
 
   function updateCurrentPage(): void {
@@ -935,51 +920,16 @@
                   autoScrollSpeed - 5,
                 ))}>−</button
             >
-            <div
-              class="color-slider-track pdf-autoscroll-track"
-              bind:this={speedTrackEl}
-              role="slider"
-              tabindex="0"
-              aria-label={t("shell.viewer.pdf.autoScrollSpeed")}
-              aria-valuemin={AUTO_SCROLL_MIN}
-              aria-valuemax={AUTO_SCROLL_MAX}
-              aria-valuenow={Math.round(autoScrollSpeed)}
-              onpointerdown={(e) => {
-                e.preventDefault();
-                speedDragging = true;
-                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                updateAutoScrollSpeed(e);
-              }}
-              onpointermove={(e) => {
-                if (speedDragging) updateAutoScrollSpeed(e);
-              }}
-              onpointerup={(e) => {
-                speedDragging = false;
-                (e.currentTarget as HTMLElement).releasePointerCapture(
-                  e.pointerId,
-                );
-              }}
-              onpointercancel={() => (speedDragging = false)}
-              onkeydown={(e) => {
-                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-                  e.preventDefault();
-                  const delta = e.key === "ArrowLeft" ? -5 : 5;
-                  autoScrollSpeed = Math.max(
-                    AUTO_SCROLL_MIN,
-                    Math.min(AUTO_SCROLL_MAX, autoScrollSpeed + delta),
-                  );
-                }
-              }}
-            >
-              <div
-                class="color-slider-fill"
-                style:width="{autoScrollPct}%"
-              ></div>
-              <div
-                class="color-slider-scrubber"
-                style:left="{autoScrollPct}%"
-              ></div>
-            </div>
+            <RangeSlider
+              min={AUTO_SCROLL_MIN}
+              max={AUTO_SCROLL_MAX}
+              step={5}
+              value={autoScrollSpeed}
+              ariaLabel={t("shell.viewer.pdf.autoScrollSpeed")}
+              showTooltip
+              formatValue={(v) => `${Math.round(v)} px/s`}
+              oninput={(v) => (autoScrollSpeed = v)}
+            />
             <button
               class="pdf-autoscroll-step"
               onclick={() =>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import { showToast } from "$lib/components/toast.svelte";
   import {
     markup,
@@ -56,20 +57,6 @@
   let clearAllConfirmTimeout: ReturnType<typeof setTimeout> | null =
     $state(null);
   let menuWrapper = $state<HTMLElement | null>(null);
-  type MarkupSliderId =
-    | "highlightThickness"
-    | "highlightOpacity"
-    | "thickness"
-    | "opacity";
-  let hoveredSlider: MarkupSliderId | null = $state(null);
-
-  function handleSliderMouseEnter(slider: MarkupSliderId) {
-    hoveredSlider = slider;
-  }
-
-  function handleSliderMouseLeave(slider: MarkupSliderId) {
-    if (hoveredSlider === slider) hoveredSlider = null;
-  }
 
   function clampMenuPosition() {
     const menu = menuWrapper;
@@ -121,20 +108,12 @@
   ];
 
   let activeDrawTool: "color" | "thickness" | "opacity" | null = $state(null);
-  let thicknessTrackEl: HTMLDivElement | null = $state(null);
-  let isThicknessDragging = $state(false);
   let localThickness = $state(3);
-  let opacityTrackEl: HTMLDivElement | null = $state(null);
-  let isOpacityDragging = $state(false);
   let localOpacity = $state(1);
 
   let activeHighlightTool: "color" | "thickness" | "opacity" | null =
     $state(null);
-  let highlightThicknessTrackEl: HTMLDivElement | null = $state(null);
-  let isHighlightThicknessDragging = $state(false);
   let localHighlightThickness = $state(20);
-  let highlightOpacityTrackEl: HTMLDivElement | null = $state(null);
-  let isHighlightOpacityDragging = $state(false);
   let localHighlightOpacity = $state(0.4);
 
   $effect(() => {
@@ -169,7 +148,6 @@
       markup.setPathMode(false);
       markup.textActive = false;
       markup.selectShape(null);
-      hoveredSlider = null;
     }
   });
 
@@ -361,179 +339,34 @@
     }
   }
 
-  function updateThicknessFromX(clientX: number) {
-    if (!thicknessTrackEl) return;
-    const rect = thicknessTrackEl.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = Math.max(0, Math.min(1, x / rect.width));
-    const val = Math.round(1 + pct * 19);
+  function handleDrawThickness(val: number) {
     localThickness = val;
     markup.setDrawThickness(val);
   }
 
-  function handleThicknessPointerDown(e: PointerEvent) {
-    if (!thicknessTrackEl) return;
-    isThicknessDragging = true;
-    thicknessTrackEl.setPointerCapture(e.pointerId);
-    updateThicknessFromX(e.clientX);
+  function handleDrawOpacity(val: number) {
+    localOpacity = val;
+    markup.setDrawOpacity(val);
   }
 
-  function handleThicknessPointerMove(e: PointerEvent) {
-    if (!isThicknessDragging || !thicknessTrackEl) return;
-    e.preventDefault();
-    updateThicknessFromX(e.clientX);
-  }
-
-  function handleThicknessPointerUp(e: PointerEvent) {
-    if (!isThicknessDragging || !thicknessTrackEl) return;
-    isThicknessDragging = false;
-    thicknessTrackEl.releasePointerCapture(e.pointerId);
-  }
-
-  const thicknessScrubberPct = $derived(((localThickness - 1) / 19) * 100);
-
-  function updateOpacityFromX(clientX: number) {
-    if (!opacityTrackEl) return;
-    const rect = opacityTrackEl.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = Math.max(0, Math.min(1, x / rect.width));
-    const val = Math.round(pct * 100) / 100;
-    const clamped = Math.max(0, Math.min(1, val));
-    localOpacity = clamped;
-    markup.setDrawOpacity(clamped);
-  }
-
-  function handleOpacityPointerDown(e: PointerEvent) {
-    if (!opacityTrackEl) return;
-    isOpacityDragging = true;
-    opacityTrackEl.setPointerCapture(e.pointerId);
-    updateOpacityFromX(e.clientX);
-  }
-
-  function handleOpacityPointerMove(e: PointerEvent) {
-    if (!isOpacityDragging || !opacityTrackEl) return;
-    e.preventDefault();
-    updateOpacityFromX(e.clientX);
-  }
-
-  function handleOpacityPointerUp(e: PointerEvent) {
-    if (!isOpacityDragging || !opacityTrackEl) return;
-    isOpacityDragging = false;
-    opacityTrackEl.releasePointerCapture(e.pointerId);
-  }
-
-  const opacityScrubberPct = $derived((localOpacity / 1) * 100);
-
-  function updateHighlightThicknessFromX(clientX: number) {
-    if (!highlightThicknessTrackEl) return;
-    const rect = highlightThicknessTrackEl.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = Math.max(0, Math.min(1, x / rect.width));
-    const val = Math.round(pct * 40);
+  function handleHighlightThickness(val: number) {
     localHighlightThickness = val;
     markup.setHighlightThickness(val);
   }
 
-  function handleHighlightThicknessPointerDown(e: PointerEvent) {
-    if (!highlightThicknessTrackEl) return;
-    isHighlightThicknessDragging = true;
-    highlightThicknessTrackEl.setPointerCapture(e.pointerId);
-    updateHighlightThicknessFromX(e.clientX);
-  }
-
-  function handleHighlightThicknessPointerMove(e: PointerEvent) {
-    if (!isHighlightThicknessDragging || !highlightThicknessTrackEl) return;
-    e.preventDefault();
-    updateHighlightThicknessFromX(e.clientX);
-  }
-
-  function handleHighlightThicknessPointerUp(e: PointerEvent) {
-    if (!isHighlightThicknessDragging || !highlightThicknessTrackEl) return;
-    isHighlightThicknessDragging = false;
-    highlightThicknessTrackEl.releasePointerCapture(e.pointerId);
-  }
-
-  const highlightThicknessScrubberPct = $derived(
-    (localHighlightThickness / 40) * 100,
-  );
-
-  function updateHighlightOpacityFromX(clientX: number) {
-    if (!highlightOpacityTrackEl) return;
-    const rect = highlightOpacityTrackEl.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = Math.max(0, Math.min(1, x / rect.width));
-    const val = Math.round(pct * 100) / 100;
-    const clamped = Math.max(0, Math.min(0.8, val));
-    localHighlightOpacity = clamped;
-    markup.setHighlightOpacity(clamped);
-  }
-
-  function handleHighlightOpacityPointerDown(e: PointerEvent) {
-    if (!highlightOpacityTrackEl) return;
-    isHighlightOpacityDragging = true;
-    highlightOpacityTrackEl.setPointerCapture(e.pointerId);
-    updateHighlightOpacityFromX(e.clientX);
-  }
-
-  function handleHighlightOpacityPointerMove(e: PointerEvent) {
-    if (!isHighlightOpacityDragging || !highlightOpacityTrackEl) return;
-    e.preventDefault();
-    updateHighlightOpacityFromX(e.clientX);
-  }
-
-  function handleHighlightOpacityPointerUp(e: PointerEvent) {
-    if (!isHighlightOpacityDragging || !highlightOpacityTrackEl) return;
-    isHighlightOpacityDragging = false;
-    highlightOpacityTrackEl.releasePointerCapture(e.pointerId);
-  }
-
-  const highlightOpacityScrubberPct = $derived(
-    (localHighlightOpacity / 0.8) * 100,
-  );
-
-  const highlightThicknessMarkers = [
-    { val: 0, pct: 0 },
-    { val: 20, pct: 50 },
-    { val: 40, pct: 100 },
-  ];
-
-  const highlightOpacityMarkers = [
-    { val: 0, pct: 0 },
-    { val: 0.4, pct: 50 },
-    { val: 0.8, pct: 100 },
-  ];
-
-  function jumpToHighlightThickness(val: number) {
-    localHighlightThickness = val;
-    markup.setHighlightThickness(val);
-  }
-
-  function jumpToHighlightOpacity(val: number) {
+  function handleHighlightOpacity(val: number) {
     localHighlightOpacity = val;
     markup.setHighlightOpacity(val);
   }
 
-  const thicknessMarkers = [
-    { val: 1, pct: 0 },
-    { val: 10, pct: ((10 - 1) / 19) * 100 },
-    { val: 20, pct: 100 },
-  ];
-
-  const opacityMarkers = [
-    { val: 0, pct: 0 },
-    { val: 0.5, pct: 50 },
-    { val: 1, pct: 100 },
-  ];
-
-  function jumpToThickness(val: number) {
-    localThickness = val;
-    markup.setDrawThickness(val);
+  function formatPercent(val: number): string {
+    return `${Math.round(val * 100)}%`;
   }
 
-  function jumpToOpacity(val: number) {
-    localOpacity = val;
-    markup.setDrawOpacity(val);
-  }
+  const highlightThicknessMarkers = [0, 20, 40];
+  const highlightOpacityMarkers = [0, 0.4, 0.8];
+  const thicknessMarkers = [1, 10, 20];
+  const opacityMarkers = [0, 0.5, 1];
 
   const canUndo = $derived(
     redactActive ? redactionCount > 0 : markup.strokes.length > 0,
@@ -1235,74 +1068,20 @@
               in:fly={{ y: -10, duration: 150, opacity: 0.05 }}
               out:fly={{ y: -10, duration: 100, opacity: 0.05 }}
             >
-              <div
-                class="color-slider-track"
-                bind:this={highlightThicknessTrackEl}
-                style="--track-thickness: {Math.max(
-                  2,
-                  localHighlightThickness,
-                )}px"
-                role="slider"
-                tabindex="0"
-                aria-valuemin={0}
-                aria-valuemax={40}
-                aria-valuenow={localHighlightThickness}
-                aria-label={t("menus.markup.highlightThickness")}
-                onmouseenter={() =>
-                  handleSliderMouseEnter("highlightThickness")}
-                onmouseleave={() =>
-                  handleSliderMouseLeave("highlightThickness")}
-                onpointerdown={handleHighlightThicknessPointerDown}
-                onpointermove={handleHighlightThicknessPointerMove}
-                onpointerup={handleHighlightThicknessPointerUp}
-                onpointercancel={handleHighlightThicknessPointerUp}
-              >
-                <div
-                  class="color-slider-fill"
-                  style="width: {highlightThicknessScrubberPct}%"
-                ></div>
-                {#each highlightThicknessMarkers as marker}
-                  <div
-                    class="color-slider-marker"
-                    class:center-marker={marker.val === 24}
-                    style="left: {marker.pct}%"
-                    onpointerdown={(e) => e.stopPropagation()}
-                    onclick={() => jumpToHighlightThickness(marker.val)}
-                    onkeydown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        jumpToHighlightThickness(marker.val);
-                      }
-                    }}
-                    role="button"
-                    tabindex="0"
-                    aria-label={t("menus.markup.setThickness", {
-                      value: marker.val,
-                    })}
-                  ></div>
-                {/each}
-                <div
-                  class="color-slider-scrubber"
-                  style="left: {highlightThicknessScrubberPct}%"
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("menus.common.scrubber")}
-                  onpointerdown={(e) => {
-                    e.stopPropagation();
-                    if (!highlightThicknessTrackEl) return;
-                    isHighlightThicknessDragging = true;
-                    highlightThicknessTrackEl.setPointerCapture(e.pointerId);
-                  }}
-                ></div>
-              </div>
-              {#if hoveredSlider === "highlightThickness" || isHighlightThicknessDragging}
-                <div
-                  class="color-scrubber-tooltip"
-                  style="left: {highlightThicknessScrubberPct}%"
-                >
-                  <span>{localHighlightThickness}px</span>
-                </div>
-              {/if}
+              <RangeSlider
+                min={0}
+                max={40}
+                step={1}
+                value={localHighlightThickness}
+                ariaLabel={t("menus.markup.highlightThickness")}
+                showTooltip
+                formatValue={(v) => `${v}px`}
+                presets={highlightThicknessMarkers.map((value) => ({
+                  value,
+                  ariaLabel: t("menus.markup.setThickness", { value }),
+                }))}
+                oninput={handleHighlightThickness}
+              />
             </div>
           {/if}
 
@@ -1312,69 +1091,22 @@
               in:fly={{ y: -10, duration: 150, opacity: 0.05 }}
               out:fly={{ y: -10, duration: 100, opacity: 0.05 }}
             >
-              <div
-                class="color-slider-track"
-                bind:this={highlightOpacityTrackEl}
-                style="--track-opacity: {Math.max(0.1, localHighlightOpacity)}"
-                role="slider"
-                tabindex="0"
-                aria-valuemin={0}
-                aria-valuemax={0.8}
-                aria-valuenow={localHighlightOpacity}
-                aria-label={t("menus.markup.highlightOpacity")}
-                onmouseenter={() => handleSliderMouseEnter("highlightOpacity")}
-                onmouseleave={() => handleSliderMouseLeave("highlightOpacity")}
-                onpointerdown={handleHighlightOpacityPointerDown}
-                onpointermove={handleHighlightOpacityPointerMove}
-                onpointerup={handleHighlightOpacityPointerUp}
-                onpointercancel={handleHighlightOpacityPointerUp}
-              >
-                <div
-                  class="color-slider-fill"
-                  style="width: {highlightOpacityScrubberPct}%"
-                ></div>
-                {#each highlightOpacityMarkers as marker}
-                  <div
-                    class="color-slider-marker"
-                    class:center-marker={marker.val === 0.4}
-                    style="left: {marker.pct}%"
-                    onpointerdown={(e) => e.stopPropagation()}
-                    onclick={() => jumpToHighlightOpacity(marker.val)}
-                    onkeydown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        jumpToHighlightOpacity(marker.val);
-                      }
-                    }}
-                    role="button"
-                    tabindex="0"
-                    aria-label={t("menus.markup.setOpacity", {
-                      value: Math.round(marker.val * 100),
-                    })}
-                  ></div>
-                {/each}
-                <div
-                  class="color-slider-scrubber"
-                  style="left: {highlightOpacityScrubberPct}%"
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("menus.common.scrubber")}
-                  onpointerdown={(e) => {
-                    e.stopPropagation();
-                    if (!highlightOpacityTrackEl) return;
-                    isHighlightOpacityDragging = true;
-                    highlightOpacityTrackEl.setPointerCapture(e.pointerId);
-                  }}
-                ></div>
-              </div>
-              {#if hoveredSlider === "highlightOpacity" || isHighlightOpacityDragging}
-                <div
-                  class="color-scrubber-tooltip"
-                  style="left: {highlightOpacityScrubberPct}%"
-                >
-                  <span>{Math.round(localHighlightOpacity * 100)}%</span>
-                </div>
-              {/if}
+              <RangeSlider
+                min={0}
+                max={0.8}
+                step={0.01}
+                value={localHighlightOpacity}
+                ariaLabel={t("menus.markup.highlightOpacity")}
+                showTooltip
+                formatValue={formatPercent}
+                presets={highlightOpacityMarkers.map((value) => ({
+                  value,
+                  ariaLabel: t("menus.markup.setOpacity", {
+                    value: Math.round(value * 100),
+                  }),
+                }))}
+                oninput={handleHighlightOpacity}
+              />
             </div>
           {/if}
         {/if}
@@ -1747,69 +1479,20 @@
               in:fly={{ y: -10, duration: 150, opacity: 0.05 }}
               out:fly={{ y: -10, duration: 100, opacity: 0.05 }}
             >
-              <div
-                class="color-slider-track"
-                bind:this={thicknessTrackEl}
-                style="--track-thickness: {Math.max(2, localThickness)}px"
-                role="slider"
-                tabindex="0"
-                aria-valuemin={1}
-                aria-valuemax={20}
-                aria-valuenow={localThickness}
-                aria-label={t("menus.markup.thickness")}
-                onmouseenter={() => handleSliderMouseEnter("thickness")}
-                onmouseleave={() => handleSliderMouseLeave("thickness")}
-                onpointerdown={handleThicknessPointerDown}
-                onpointermove={handleThicknessPointerMove}
-                onpointerup={handleThicknessPointerUp}
-                onpointercancel={handleThicknessPointerUp}
-              >
-                <div
-                  class="color-slider-fill"
-                  style="width: {thicknessScrubberPct}%"
-                ></div>
-                {#each thicknessMarkers as marker}
-                  <div
-                    class="color-slider-marker"
-                    class:center-marker={marker.val === 10}
-                    style="left: {marker.pct}%"
-                    onpointerdown={(e) => e.stopPropagation()}
-                    onclick={() => jumpToThickness(marker.val)}
-                    onkeydown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        jumpToThickness(marker.val);
-                      }
-                    }}
-                    role="button"
-                    tabindex="0"
-                    aria-label={t("menus.markup.setThickness", {
-                      value: marker.val,
-                    })}
-                  ></div>
-                {/each}
-                <div
-                  class="color-slider-scrubber"
-                  style="left: {thicknessScrubberPct}%"
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("menus.common.scrubber")}
-                  onpointerdown={(e) => {
-                    e.stopPropagation();
-                    if (!thicknessTrackEl) return;
-                    isThicknessDragging = true;
-                    thicknessTrackEl.setPointerCapture(e.pointerId);
-                  }}
-                ></div>
-              </div>
-              {#if hoveredSlider === "thickness" || isThicknessDragging}
-                <div
-                  class="color-scrubber-tooltip"
-                  style="left: {thicknessScrubberPct}%"
-                >
-                  <span>{localThickness}px</span>
-                </div>
-              {/if}
+              <RangeSlider
+                min={1}
+                max={20}
+                step={1}
+                value={localThickness}
+                ariaLabel={t("menus.markup.thickness")}
+                showTooltip
+                formatValue={(v) => `${v}px`}
+                presets={thicknessMarkers.map((value) => ({
+                  value,
+                  ariaLabel: t("menus.markup.setThickness", { value }),
+                }))}
+                oninput={handleDrawThickness}
+              />
             </div>
           {/if}
 
@@ -1819,69 +1502,22 @@
               in:fly={{ y: -10, duration: 150, opacity: 0.05 }}
               out:fly={{ y: -10, duration: 100, opacity: 0.05 }}
             >
-              <div
-                class="color-slider-track"
-                bind:this={opacityTrackEl}
-                style="--track-opacity: {Math.max(0.1, localOpacity)}"
-                role="slider"
-                tabindex="0"
-                aria-valuemin={0.1}
-                aria-valuemax={1}
-                aria-valuenow={localOpacity}
-                aria-label={t("menus.markup.opacity")}
-                onmouseenter={() => handleSliderMouseEnter("opacity")}
-                onmouseleave={() => handleSliderMouseLeave("opacity")}
-                onpointerdown={handleOpacityPointerDown}
-                onpointermove={handleOpacityPointerMove}
-                onpointerup={handleOpacityPointerUp}
-                onpointercancel={handleOpacityPointerUp}
-              >
-                <div
-                  class="color-slider-fill"
-                  style="width: {opacityScrubberPct}%"
-                ></div>
-                {#each opacityMarkers as marker}
-                  <div
-                    class="color-slider-marker"
-                    class:center-marker={marker.val === 0.5}
-                    style="left: {marker.pct}%"
-                    onpointerdown={(e) => e.stopPropagation()}
-                    onclick={() => jumpToOpacity(marker.val)}
-                    onkeydown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        jumpToOpacity(marker.val);
-                      }
-                    }}
-                    role="button"
-                    tabindex="0"
-                    aria-label={t("menus.markup.setOpacity", {
-                      value: Math.round(marker.val * 100),
-                    })}
-                  ></div>
-                {/each}
-                <div
-                  class="color-slider-scrubber"
-                  style="left: {opacityScrubberPct}%"
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("menus.common.scrubber")}
-                  onpointerdown={(e) => {
-                    e.stopPropagation();
-                    if (!opacityTrackEl) return;
-                    isOpacityDragging = true;
-                    opacityTrackEl.setPointerCapture(e.pointerId);
-                  }}
-                ></div>
-              </div>
-              {#if hoveredSlider === "opacity" || isOpacityDragging}
-                <div
-                  class="color-scrubber-tooltip"
-                  style="left: {opacityScrubberPct}%"
-                >
-                  <span>{Math.round(localOpacity * 100)}%</span>
-                </div>
-              {/if}
+              <RangeSlider
+                min={0}
+                max={1}
+                step={0.01}
+                value={localOpacity}
+                ariaLabel={t("menus.markup.opacity")}
+                showTooltip
+                formatValue={formatPercent}
+                presets={opacityMarkers.map((value) => ({
+                  value,
+                  ariaLabel: t("menus.markup.setOpacity", {
+                    value: Math.round(value * 100),
+                  }),
+                }))}
+                oninput={handleDrawOpacity}
+              />
             </div>
           {/if}
         {/if}

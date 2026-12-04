@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
@@ -62,17 +63,17 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="20"
-            max="100"
-            step="5"
-            aria-label={t("settings.accessibility.hearing.volumeLimit.aria")}
+          <RangeSlider
+            min={20}
+            max={100}
+            step={5}
+            ariaLabel={t("settings.accessibility.hearing.volumeLimit.aria")}
+            ariaValueText={`${volumeLimitPreview}%`}
+            formatValue={(v) => `${v}%`}
             value={volumeLimitPreview}
-            oninput={(e) =>
-              (volumeLimitPreview = Number(e.currentTarget.value))}
-            onchange={(e) =>
-              accessibility.setVolumeLimit(Number(e.currentTarget.value) / 100)}
+            presets={[{ value: 100, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (volumeLimitPreview = v)}
+            onchange={(v) => accessibility.setVolumeLimit(v / 100)}
           />
           <span class="settings-slider-value">{volumeLimitPreview}%</span>
         </div>
@@ -105,17 +106,18 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="-100"
-            max="100"
-            step="5"
-            aria-label={t("settings.accessibility.hearing.balance.aria")}
+          <RangeSlider
+            min={-100}
+            max={100}
+            step={5}
+            origin="center"
+            ariaLabel={t("settings.accessibility.hearing.balance.aria")}
+            ariaValueText={balanceLabel(balancePreview)}
+            formatValue={(v) => balanceLabel(v / 100)}
             value={Math.round(balancePreview * 100)}
-            oninput={(e) =>
-              (balancePreview = Number(e.currentTarget.value) / 100)}
-            onchange={(e) =>
-              accessibility.setBalance(Number(e.currentTarget.value) / 100)}
+            presets={[{ value: 0, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (balancePreview = v / 100)}
+            onchange={(v) => accessibility.setBalance(v / 100)}
           />
           <span class="settings-slider-value" style="min-width: 62px"
             >{balanceLabel(balancePreview)}</span

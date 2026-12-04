@@ -1,5 +1,6 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import { editing } from "$lib/features/editing/editing.svelte";
@@ -254,19 +255,20 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="60"
+          <RangeSlider
+            min={60}
             max={editing.imageQualityMax}
-            step="1"
-            aria-label={t("settings.editor.imageQuality.aria")}
+            step={1}
+            ariaLabel={t("settings.editor.imageQuality.aria")}
+            ariaValueText={`${imageQualityPreview}%`}
+            formatValue={(v) => `${v}%`}
             value={imageQualityPreview}
+            presets={[
+              { value: editing.imageQualityMax, ariaLabel: t("common.reset") },
+            ]}
             disabled={editing.imageFormat === "png"}
-            class:slider-locked={editing.imageFormat === "png"}
-            oninput={(e) =>
-              (imageQualityPreview = Number(e.currentTarget.value))}
-            onchange={(e) =>
-              editing.setImageQuality(Number(e.currentTarget.value))}
+            oninput={(v) => (imageQualityPreview = v)}
+            onchange={(v) => editing.setImageQuality(v)}
           />
           <span class="settings-slider-value">{imageQualityPreview}%</span>
         </div>
@@ -314,18 +316,18 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="0"
-            max="3"
-            step="1"
-            aria-label={t("settings.editor.videoQuality.aria")}
-            aria-valuetext={exportQualityLabel(exportQualityPreview)}
+          <RangeSlider
+            min={0}
+            max={3}
+            step={1}
+            ariaLabel={t("settings.editor.videoQuality.aria")}
+            ariaValueText={exportQualityLabel(exportQualityPreview)}
+            formatValue={exportQualityLabel}
             value={exportQualityPreview}
-            oninput={(e) =>
-              (exportQualityPreview = Number(e.currentTarget.value))}
-            onchange={(e) => {
-              const level = exportQualityLevels[Number(e.currentTarget.value)];
+            presets={[{ value: 1, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (exportQualityPreview = v)}
+            onchange={(v) => {
+              const level = exportQualityLevels[v];
               if (level) editing.setExportQuality(level);
             }}
           />

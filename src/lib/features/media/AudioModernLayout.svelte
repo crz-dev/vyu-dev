@@ -467,34 +467,37 @@
                 playbackUI.showVolumeSliderTooltip(volumeTrackEl)}
               onmouseleave={playbackUI.hideVolumeSliderTooltip}
             >
-              <div
-                class="playback-slider-fill"
-                style="width: {playbackUI.volumeSliderValue * 100}%"
-              ></div>
-              {#each [0, 50, 100] as pct}
+              <div class="playback-slider-rail">
                 <div
-                  class="playback-slider-marker"
-                  style="left: {pct}%"
-                  onpointerdown={(e) => e.stopPropagation()}
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    playbackUI.handleVolumeSliderChange(pct / 100);
-                  }}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      playbackUI.handleVolumeSliderChange(pct / 100);
-                    }
-                  }}
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("media.playback.setVolumeTo", { percent: pct })}
+                  class="playback-slider-fill"
+                  style="width: {playbackUI.volumeSliderValue * 100}%"
                 ></div>
-              {/each}
-              <div
-                class="playback-slider-scrubber"
-                style="left: {playbackUI.volumeSliderValue * 100}%"
-              ></div>
+                {#each [0, 50, 100] as pct}
+                  <div
+                    class="playback-slider-marker"
+                    style="left: {pct}%"
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      playbackUI.handleVolumeSliderChange(pct / 100);
+                    }}
+                    onkeydown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        playbackUI.handleVolumeSliderChange(pct / 100);
+                      }
+                    }}
+                    role="button"
+                    tabindex="0"
+                    aria-label={t("media.playback.setVolumeTo", {
+                      percent: pct,
+                    })}
+                  ></div>
+                {/each}
+                <div
+                  class="playback-slider-scrubber"
+                  style="left: {playbackUI.volumeSliderValue * 100}%"
+                ></div>
+              </div>
             </div>
           {:else if playbackUI.volumeHovered || playbackUI.volumeDragging}
             <div
@@ -687,36 +690,37 @@
                 playbackUI.showSpeedSliderTooltip(speedTrackEl)}
               onmouseleave={playbackUI.hideVolumeSliderTooltip}
             >
-              <div
-                class="playback-slider-fill"
-                style="width: {playbackUI.speedSliderValue * 100}%"
-              ></div>
-              {#each [{ step: 0.1, pct: 0 }, { step: 1, pct: 50 }, { step: 3, pct: 100 }] as marker}
+              <div class="playback-slider-rail">
                 <div
-                  class="playback-slider-marker"
-                  style="left: {marker.pct}%"
-                  onpointerdown={(e) => e.stopPropagation()}
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    playbackUI.setPlaybackSpeed(marker.step);
-                  }}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      playbackUI.setPlaybackSpeed(marker.step);
-                    }
-                  }}
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("media.playback.setSpeedTo", {
-                    speed: marker.step,
-                  })}
+                  class="playback-slider-fill"
+                  style="width: {playbackUI.speedSliderValue * 100}%"
                 ></div>
-              {/each}
-              <div
-                class="playback-slider-scrubber"
-                style="left: {playbackUI.speedSliderValue * 100}%"
-              ></div>
+                {#each [{ step: 0.1, pct: 0 }, { step: 1, pct: 50 }, { step: 3, pct: 100 }] as marker}
+                  <div
+                    class="playback-slider-marker"
+                    style="left: {marker.pct}%"
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      playbackUI.setPlaybackSpeed(marker.step);
+                    }}
+                    onkeydown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        playbackUI.setPlaybackSpeed(marker.step);
+                      }
+                    }}
+                    role="button"
+                    tabindex="0"
+                    aria-label={t("media.playback.setSpeedTo", {
+                      speed: marker.step,
+                    })}
+                  ></div>
+                {/each}
+                <div
+                  class="playback-slider-scrubber"
+                  style="left: {playbackUI.speedSliderValue * 100}%"
+                ></div>
+              </div>
             </div>
           {:else if playbackUI.speedHovered || playbackUI.speedDragging}
             <div
