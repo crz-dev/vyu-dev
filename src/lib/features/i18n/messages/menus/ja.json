@@ -157,7 +157,7 @@
   "markup.toggleTextBackground": "テキストの背景を切り替え",
   "markup.triangle": "三角形",
   "markup.underline": "下線",
-  "queue.addCurrent": "キューに追加",
+  "queue.addCurrent": "キュー",
   "queue.addFolder": "フォルダーをキューに追加",
   "queue.added_other": "{count} 件のファイルをキューに追加しました",
   "queue.addedOne": "キューに追加しました",

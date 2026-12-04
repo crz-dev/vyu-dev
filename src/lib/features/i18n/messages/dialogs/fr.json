@@ -105,6 +105,7 @@
   "dialog.properties.modified": "Modifié",
   "dialog.properties.openAria": "Ouvrir les propriétés",
   "dialog.properties.openFolder": "Ouvrir le dossier",
+  "dialog.properties.openInFolder": "Afficher dans le dossier",
   "dialog.properties.pageSize": "Taille de page",
   "dialog.properties.pages": "Pages",
   "dialog.properties.size": "Taille",

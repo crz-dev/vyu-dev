@@ -145,12 +145,10 @@
     pdfSetScale,
     pdfCurrentPage = 1,
     pdfPageCount = 0,
-    pdfPageSize = "",
     pdfGoToPage = () => {},
     isComic = false,
     comicCurrentPage = 1,
     comicPageCount = 0,
-    comicPageSize = "",
     comicGoToPage = () => {},
     adjustZoom,
     durationDisplay,
@@ -231,12 +229,10 @@
     pdfSetScale: (scale: number) => void;
     pdfCurrentPage?: number;
     pdfPageCount?: number;
-    pdfPageSize?: string;
     pdfGoToPage?: (page: number) => void;
     isComic?: boolean;
     comicCurrentPage?: number;
     comicPageCount?: number;
-    comicPageSize?: string;
     comicGoToPage?: (page: number) => void;
     adjustZoom: (delta: number) => void;
     durationDisplay: string;
@@ -363,7 +359,6 @@
     isComic ? comicCurrentPage : pdfCurrentPage,
   );
   const pagedPageCount = $derived(isComic ? comicPageCount : pdfPageCount);
-  const pagedPageSize = $derived(isComic ? comicPageSize : pdfPageSize);
 
   let zoomMenuVisible = $state(false);
   let zoomTooltipVisible = $state(true);
@@ -738,18 +733,6 @@
                 })}
               </button>
             {/if}
-            <span class="pdf-info-divider"></span>
-            <button
-              class="pdf-info-segment pdf-info-size tooltip-above"
-              data-tooltip={pagedPageSize
-                ? `${t("dialogs.dialog.properties.pageSize")} · ${t("media.bar.fileSize")}`
-                : t("media.bar.fileSize")}
-              aria-label={t("media.bar.fileSize")}
-              onclick={onOpenProperties}
-            >
-              {#if pagedPageSize}{pagedPageSize} ·
-              {/if}{fileSize || "—"}
-            </button>
           </div>
         {:else}
           <button

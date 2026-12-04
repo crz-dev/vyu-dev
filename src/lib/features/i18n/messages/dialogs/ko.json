@@ -103,6 +103,7 @@
   "dialog.properties.modified": "수정일",
   "dialog.properties.openAria": "속성 열기",
   "dialog.properties.openFolder": "폴더 열기",
+  "dialog.properties.openInFolder": "폴더에서 보기",
   "dialog.properties.pageSize": "페이지 크기",
   "dialog.properties.pages": "페이지",
   "dialog.properties.size": "크기",

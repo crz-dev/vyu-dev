@@ -103,6 +103,7 @@
   "dialog.properties.modified": "修改时间",
   "dialog.properties.openAria": "打开属性",
   "dialog.properties.openFolder": "打开文件夹",
+  "dialog.properties.openInFolder": "在文件夹中显示",
   "dialog.properties.pageSize": "页面大小",
   "dialog.properties.pages": "页数",
   "dialog.properties.size": "大小",

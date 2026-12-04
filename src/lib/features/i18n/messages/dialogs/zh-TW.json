@@ -103,6 +103,7 @@
   "dialog.properties.modified": "修改時間",
   "dialog.properties.openAria": "開啟屬性",
   "dialog.properties.openFolder": "開啟資料夾",
+  "dialog.properties.openInFolder": "在資料夾中顯示",
   "dialog.properties.pageSize": "頁面大小",
   "dialog.properties.pages": "頁數",
   "dialog.properties.size": "大小",

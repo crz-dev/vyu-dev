@@ -106,6 +106,7 @@
   "dialog.properties.modified": "Изменён",
   "dialog.properties.openAria": "Открыть свойства",
   "dialog.properties.openFolder": "Открыть папку",
+  "dialog.properties.openInFolder": "Показать в папке",
   "dialog.properties.pageSize": "Размер страницы",
   "dialog.properties.pages": "Страницы",
   "dialog.properties.size": "Размер",
