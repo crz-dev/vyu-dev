@@ -7019,16 +7019,6 @@ main.fullscreen .pdf-page-panel {
   color: var(--blue-lighter);
 }
 
-.feedback-section-header.grey {
-  color: #d1d5db;
-  background: rgba(156, 163, 175, 0.08);
-  border-bottom-color: rgba(156, 163, 175, 0.15);
-}
-
-.feedback-section-header.grey svg {
-  color: #d1d5db;
-}
-
 .feedback-section-header.red {
   color: var(--red);
   background: var(--red-bg-subtle);
@@ -7390,117 +7380,6 @@ main.fullscreen .pdf-page-panel {
   opacity: 0.35;
   pointer-events: none;
   cursor: not-allowed;
-}
-
-/* User info */
-.feedback-user-info {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 12px;
-  gap: 6px;
-}
-
-.feedback-select-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.feedback-os-toggle {
-  display: inline-flex;
-  overflow: hidden;
-  border-radius: 5px;
-  border: 0.5px solid var(--bg-shimmer);
-}
-
-.feedback-os-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border: none;
-  background: var(--bg-secondary);
-  color: var(--text-muted);
-  font-size: 10px;
-  font-family: var(--font-family);
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s;
-  border-right: 0.5px solid var(--bg-elevated);
-}
-
-.feedback-os-btn:last-child {
-  border-right: none;
-}
-
-.feedback-os-btn:hover {
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-}
-
-.feedback-os-btn.active {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-primary);
-}
-
-.feedback-version-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 200px;
-}
-
-.feedback-version-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  color: var(--text-muted);
-  font-family: var(--font-family);
-}
-
-.feedback-version-text u {
-  color: var(--text-mid);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.feedback-version-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 4px 10px;
-  min-width: 135px;
-  border-radius: 5px;
-  border: 0.5px solid transparent;
-  background: var(--bg-secondary);
-  color: var(--text-muted);
-  font-size: 10px;
-  font-family: var(--font-family);
-  cursor: pointer;
-  white-space: nowrap;
-  transition:
-    background 0.15s,
-    color 0.15s;
-}
-
-.feedback-version-btn:hover {
-  background: var(--bg-elevated);
-  color: var(--text-mid);
-}
-
-.feedback-version-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.feedback-version-btn:disabled:hover {
-  background: var(--bg-secondary);
-  color: var(--text-muted);
 }
 
 /* Frequency toggle */
@@ -7981,16 +7860,6 @@ main.fullscreen .pdf-page-panel {
   svg,
 [data-theme="light"] #accessibility-section-profiles .pill-btn.active {
   color: #6b21a8;
-}
-
-[data-theme="light"] .feedback-section-header.grey,
-[data-theme="light"] .feedback-section-header.grey svg {
-  color: #4b5563;
-}
-
-[data-theme="light"] .feedback-os-btn.active {
-  background: rgba(0, 0, 0, 0.08);
-  color: var(--text-primary);
 }
 
 [data-theme="light"] .toast-grey .toast-actions {

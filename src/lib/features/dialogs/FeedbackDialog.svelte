@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import { fade } from "svelte/transition";
   import { menuOut } from "$lib/features/menus/menuTransition";
   import { openUrl } from "@tauri-apps/plugin-opener";
@@ -7,10 +6,6 @@
   import { showToast } from "$lib/components/toast.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
-  import {
-    invokeCheckForUpdates,
-    invokeGetRuntimeInfo,
-  } from "$lib/features/system/api";
 
   const MAX_CHARS = 200;
   const ISSUE_URL = "https://github.com/crz-dev/vyu-dev/issues/new";
@@ -26,7 +21,6 @@
   const t = locale.t;
   const tp = locale.tp;
 
-  type Os = "windows" | "linux" | "macos" | "other" | "";
   type Usefulness = "useful" | "neutral" | "not-used";
   type FeatureRating = Usefulness | "";
   type Frequency = "low" | "medium" | "high" | "";
@@ -105,13 +99,9 @@
   let frequency = $state<Frequency>("");
   let retention = $state<Retention>("");
 
-  let os = $state<Os>("");
-  let osTouched = false;
-
   let hoveredRow = $state("");
   let hoveredStar = $state(0);
 
-  let checkingUpdates = $state(false);
   let sending = $state(false);
 
   const hasInput = $derived(
@@ -125,29 +115,6 @@
       frequency !== "" ||
       retention !== "",
   );
-
-  onMount(() => {
-    let cancelled = false;
-    void invokeGetRuntimeInfo()
-      .then((info) => {
-        if (cancelled || osTouched) return;
-        os =
-          info.os === "windows" || info.os === "linux" || info.os === "macos"
-            ? (info.os as Os)
-            : "other";
-      })
-      .catch(() => {
-        // OS detection is a convenience; the buttons still work without it.
-      });
-    return () => {
-      cancelled = true;
-    };
-  });
-
-  function setOs(value: Os) {
-    osTouched = true;
-    os = os === value ? "" : value;
-  }
 
   function setFeature(id: string, value: Usefulness) {
     featureRatings = { ...featureRatings, [id]: value };
@@ -165,18 +132,8 @@
     improvement = "";
     frequency = "";
     retention = "";
-    os = "";
-    osTouched = false;
     hoveredRow = "";
     hoveredStar = 0;
-  }
-
-  function osLabel(): string {
-    if (os === "windows") return "Windows";
-    if (os === "linux") return "Linux";
-    if (os === "macos") return "macOS";
-    if (os === "other") return t("dialogs.feedback.system.osOther");
-    return "—";
   }
 
   function ratingLine(label: string, value: number): string {
@@ -217,11 +174,6 @@
       improvement.trim() || "—",
       "",
       `${t("dialogs.feedback.retention.label")} ${retention ? t(retentionKeys[retention]) : "—"}`,
-      "",
-      `### ${t("dialogs.feedback.system.title")}`,
-      "",
-      `- **${t("dialogs.feedback.system.os")}:** ${osLabel()}`,
-      `- **${t("dialogs.feedback.system.version")}:** v${__APP_VERSION__}`,
     ];
 
     const summary = issueSummary();
@@ -246,37 +198,6 @@
       });
     } finally {
       sending = false;
-    }
-  }
-
-  async function checkForUpdates() {
-    if (checkingUpdates) return;
-    checkingUpdates = true;
-    try {
-      const result = await invokeCheckForUpdates();
-      const url = result.status === "update" ? result.releaseUrl : null;
-      showToast({
-        message: result.message,
-        color: "grey",
-        duration: url ? 7000 : 4000,
-        actions: url
-          ? [
-              {
-                label: t("dialogs.feedback.toast.open"),
-                variant: "accent",
-                onClick: () => {
-                  void openUrl(url).catch((e) =>
-                    showToast({ message: String(e), color: "red" }),
-                  );
-                },
-              },
-            ]
-          : [],
-      });
-    } catch (e) {
-      showToast({ message: String(e), color: "red" });
-    } finally {
-      checkingUpdates = false;
     }
   }
 </script>
@@ -394,134 +315,6 @@
       </div>
 
       <div class="feedback-content">
-        <div class="feedback-section">
-          <div class="feedback-section-header grey">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              ><rect x="2" y="3" width="20" height="14" rx="2" ry="2" /><line
-                x1="8"
-                y1="21"
-                x2="16"
-                y2="21"
-              /><line x1="12" y1="17" x2="12" y2="21" /></svg
-            >
-            {t("dialogs.feedback.system.title")}
-          </div>
-          <div class="feedback-user-info">
-            <div class="feedback-select-row">
-              <span class="feedback-label">
-                <svg
-                  width="11"
-                  height="11"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  ><rect
-                    x="2"
-                    y="3"
-                    width="20"
-                    height="14"
-                    rx="2"
-                    ry="2"
-                  /><line x1="8" y1="21" x2="16" y2="21" /><line
-                    x1="12"
-                    y1="17"
-                    x2="12"
-                    y2="21"
-                  /></svg
-                >
-                {t("dialogs.feedback.system.os")}
-              </span>
-              <div class="feedback-os-toggle">
-                <button
-                  class="feedback-os-btn"
-                  class:active={os === "windows"}
-                  onclick={() => setOs("windows")}
-                >
-                  Windows
-                </button>
-                <button
-                  class="feedback-os-btn"
-                  class:active={os === "linux"}
-                  onclick={() => setOs("linux")}
-                >
-                  Linux
-                </button>
-                <button
-                  class="feedback-os-btn"
-                  class:active={os === "macos"}
-                  onclick={() => setOs("macos")}
-                >
-                  macOS
-                </button>
-                <button
-                  class="feedback-os-btn"
-                  class:active={os === "other"}
-                  onclick={() => setOs("other")}
-                >
-                  {t("dialogs.feedback.system.osOther")}
-                </button>
-              </div>
-            </div>
-            <div class="feedback-select-row">
-              <span class="feedback-label">
-                <svg
-                  width="11"
-                  height="11"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  ><path
-                    d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"
-                  /><line x1="7" y1="7" x2="7.01" y2="7" /></svg
-                >
-                {t("dialogs.feedback.system.version")}
-              </span>
-              <div class="feedback-version-actions">
-                <span class="feedback-version-text">
-                  {t("dialogs.feedback.system.currentVersion")}
-                  <u>v{__APP_VERSION__}</u>
-                </span>
-                <button
-                  class="feedback-version-btn"
-                  disabled={checkingUpdates}
-                  onclick={checkForUpdates}
-                >
-                  <svg
-                    width="10"
-                    height="10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    ><polyline points="23 4 23 10 17 10" /><polyline
-                      points="1 20 1 14 7 14"
-                    /><path
-                      d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
-                    /></svg
-                  >
-                  {t("dialogs.feedback.system.checkUpdates")}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
         <div class="feedback-section">
           <div class="feedback-section-header yellow">
             <svg
