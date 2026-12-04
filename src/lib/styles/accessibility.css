@@ -86,8 +86,6 @@ html:not([data-a11y-focus="true"]) :focus-visible {
 /* Focus rings drawn on a wrapper or sibling of the focused control. */
 html:not([data-a11y-focus="true"]) .pip-volume:focus-within,
 html:not([data-a11y-focus="true"])
-  .delete-confirm-dialog
-  .delete-toggles
   .toggle-row
   input:focus-visible
   + .toggle-track,
