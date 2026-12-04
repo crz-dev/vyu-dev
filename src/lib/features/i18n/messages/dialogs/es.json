@@ -104,6 +104,7 @@
   "dialog.properties.modified": "Modificado",
   "dialog.properties.openAria": "Abrir propiedades",
   "dialog.properties.openFolder": "Abrir carpeta",
+  "dialog.properties.openInFolder": "Mostrar en la carpeta",
   "dialog.properties.pageSize": "Tamaño de página",
   "dialog.properties.pages": "Páginas",
   "dialog.properties.size": "Tamaño",

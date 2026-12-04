@@ -3,7 +3,10 @@ import {
   copyAllPropertiesToClipboard,
   copyViewPropertiesToClipboard,
 } from "$lib/services/clipboard";
-import { invokeOpenDirectory } from "$lib/features/media/api";
+import {
+  invokeOpenDirectory,
+  invokeShowInExplorer,
+} from "$lib/features/media/api";
 import { getFileExt } from "$lib/services/files";
 import type { LibraryViewInfo, MediaProperties } from "$lib/shared/types";
 import { showToast } from "$lib/components/toast.svelte";
@@ -48,8 +51,10 @@ export function createPropertiesActions(deps: PropertiesActionsDeps) {
   }
 
   async function propsOpenFolder() {
+    const filePath = deps.getFile().filePath;
+    if (!filePath) return;
     try {
-      await invokeOpenDirectory(deps.getFile().filePath);
+      await invokeShowInExplorer(filePath);
     } catch {}
   }
 

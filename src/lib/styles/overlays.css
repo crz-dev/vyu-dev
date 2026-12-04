@@ -18,6 +18,19 @@
   flex-direction: column;
   gap: 2px;
 }
+
+/* Viewer menus hug their longest label so short menus do not float in empty
+   space. The 180px floor keeps them from looking thin; long localized labels
+   grow the menu up to the 320px cap. */
+.context-menu.media-ctx {
+  width: max-content;
+  min-width: 180px;
+  max-width: min(320px, calc(100vw - 16px));
+}
+.context-menu.media-ctx .edit-menu-card {
+  box-sizing: border-box;
+}
+
 .ctx-drag {
   display: grid;
   grid-template-columns: auto 1fr auto;

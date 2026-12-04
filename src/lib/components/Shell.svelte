@@ -232,7 +232,6 @@
     ctxMarkup,
     ctxEffects,
     ctxEqualizer,
-    ctxShowInExplorer,
     ctxProperties,
     ctxSearchPdf,
     ctxSearchComic,
@@ -462,7 +461,6 @@
     ctxMarkup: () => void;
     ctxEffects: () => void;
     ctxEqualizer: () => void;
-    ctxShowInExplorer: () => void;
     ctxProperties: () => void;
     ctxSearchPdf: () => void;
     ctxSearchComic: () => void;
@@ -960,12 +958,10 @@
     {pdfSetScale}
     {pdfCurrentPage}
     {pdfPageCount}
-    {pdfPageSize}
     {pdfGoToPage}
     {isComic}
     {comicCurrentPage}
     {comicPageCount}
-    {comicPageSize}
     {comicGoToPage}
     {durationDisplay}
     {audioBitrateDisplay}
@@ -1087,7 +1083,7 @@
     {ctxMarkup}
     {ctxEffects}
     {ctxEqualizer}
-    {ctxShowInExplorer}
+    {ctxProperties}
     {ctxSearchPdf}
     {ctxSearchComic}
     {ctxShare}

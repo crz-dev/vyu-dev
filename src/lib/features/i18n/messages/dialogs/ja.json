@@ -103,6 +103,7 @@
   "dialog.properties.modified": "更新日時",
   "dialog.properties.openAria": "プロパティを開く",
   "dialog.properties.openFolder": "フォルダーを開く",
+  "dialog.properties.openInFolder": "フォルダーで表示",
   "dialog.properties.pageSize": "ページサイズ",
   "dialog.properties.pages": "ページ数",
   "dialog.properties.size": "サイズ",

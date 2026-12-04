@@ -673,12 +673,6 @@ main:not(.fullscreen).thumbnail-bar-open {
 .pdf-info-page {
   cursor: text;
 }
-.pdf-info-divider {
-  width: 1px;
-  height: 12px;
-  margin: 0 2px;
-  background: var(--bg-border);
-}
 .pdf-info-input {
   width: 44px;
   height: 24px;

@@ -157,7 +157,7 @@
   "markup.toggleTextBackground": "Alternar fondo del texto",
   "markup.triangle": "Triángulo",
   "markup.underline": "Subrayado",
-  "queue.addCurrent": "Añadir a la cola",
+  "queue.addCurrent": "Cola",
   "queue.addFolder": "Añadir carpeta a la cola",
   "queue.added_one": "{count} archivo añadido a la cola",
   "queue.added_other": "{count} archivos añadidos a la cola",

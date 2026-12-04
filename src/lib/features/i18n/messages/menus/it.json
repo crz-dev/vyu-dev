@@ -157,7 +157,7 @@
   "markup.toggleTextBackground": "Attiva/disattiva sfondo testo",
   "markup.triangle": "Triangolo",
   "markup.underline": "Sottolineato",
-  "queue.addCurrent": "Aggiungi alla coda",
+  "queue.addCurrent": "Coda",
   "queue.addFolder": "Aggiungi cartella alla coda",
   "queue.added_one": "{count} file aggiunto alla coda",
   "queue.added_other": "{count} file aggiunti alla coda",

@@ -2557,7 +2557,6 @@
   ctxMarkup={ctxMarkupFn}
   ctxEffects={ctxEffectsFn}
   ctxEqualizer={ctxEqualizerFn}
-  ctxShowInExplorer={ctxShowInExplorerFn}
   ctxProperties={ctxPropertiesFn}
   ctxShare={ctxShareFn}
   ctxSearchPdf={ctxSearchPdfFn}

@@ -92,7 +92,7 @@
     ctxCopyAudio,
     ctxRotate,
     ctxFlip,
-    ctxShowInExplorer,
+    ctxProperties,
     ctxShare,
     ctxSearchPdf,
     ctxSearchComic,
@@ -178,7 +178,7 @@
     ctxCopyAudio: () => void;
     ctxRotate: () => void;
     ctxFlip: () => void;
-    ctxShowInExplorer: () => void;
+    ctxProperties: () => void;
     ctxShare: () => void;
     ctxSearchPdf: () => void;
     ctxSearchComic: () => void;
@@ -1169,9 +1169,35 @@
   {/if}
 {/snippet}
 
+{#snippet propertiesMenuItem()}
+  {#if !isRemote}
+    <button
+      class="ctx-item yellow"
+      onclick={ctxProperties}
+      role="menuitem"
+      style="animation-delay: 220ms"
+    >
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 10.5V16" stroke-linecap="round" />
+        <circle cx="12" cy="7.5" r="1" fill="currentColor" />
+      </svg>
+      {t("dialogs.dialog.menu.properties")}
+    </button>
+  {/if}
+{/snippet}
+
 {#if contextMenu.visible}
   <div
-    class="context-menu"
+    class="context-menu media-ctx"
     class:pinned
     bind:this={contextMenuElement}
     style="left: {contextMenu.x}px; top: {contextMenu.y}px;"
@@ -1386,23 +1412,7 @@
             {t("dialogs.dialog.menu.share")}
           </button>
         {/if}
-        {#if !isRemote}
-          <button
-            class="ctx-item yellow"
-            onclick={ctxShowInExplorer}
-            role="menuitem"
-            style="animation-delay: 220ms"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-              ><path
-                d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
-                stroke="currentColor"
-                stroke-width="2"
-              /></svg
-            >
-            {t("dialogs.dialog.menu.showInExplorer")}
-          </button>
-        {/if}
+        {@render propertiesMenuItem()}
         <div class="ctx-sep"></div>
         {#if !isRemote}
           <button
@@ -1542,23 +1552,7 @@
             {t("dialogs.dialog.menu.share")}
           </button>
         {/if}
-        {#if !isRemote}
-          <button
-            class="ctx-item yellow"
-            onclick={ctxShowInExplorer}
-            role="menuitem"
-            style="animation-delay: 220ms"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-              ><path
-                d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
-                stroke="currentColor"
-                stroke-width="2"
-              /></svg
-            >
-            {t("dialogs.dialog.menu.showInExplorer")}
-          </button>
-        {/if}
+        {@render propertiesMenuItem()}
         <div class="ctx-sep"></div>
         {#if !isRemote}
           <button
@@ -1702,21 +1696,7 @@
           >
           {t("dialogs.dialog.menu.share")}
         </button>
-        <button
-          class="ctx-item yellow"
-          onclick={ctxShowInExplorer}
-          role="menuitem"
-          style="animation-delay: 220ms"
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-            ><path
-              d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
-              stroke="currentColor"
-              stroke-width="2"
-            /></svg
-          >
-          {t("dialogs.dialog.menu.showInExplorer")}
-        </button>
+        {@render propertiesMenuItem()}
         <div class="ctx-sep"></div>
         <button
           class="ctx-item red"
@@ -1876,23 +1856,7 @@
             {t("dialogs.dialog.menu.share")}
           </button>
         {/if}
-        {#if !isRemote}
-          <button
-            class="ctx-item yellow"
-            onclick={ctxShowInExplorer}
-            role="menuitem"
-            style="animation-delay: 220ms"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-              ><path
-                d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
-                stroke="currentColor"
-                stroke-width="2"
-              /></svg
-            >
-            {t("dialogs.dialog.menu.showInExplorer")}
-          </button>
-        {/if}
+        {@render propertiesMenuItem()}
         <div class="ctx-sep"></div>
         {#if !isRemote}
           <button
@@ -2046,23 +2010,7 @@
             {t("dialogs.dialog.menu.share")}
           </button>
         {/if}
-        {#if !isRemote}
-          <button
-            class="ctx-item yellow"
-            onclick={ctxShowInExplorer}
-            role="menuitem"
-            style="animation-delay: 220ms"
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
-              ><path
-                d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
-                stroke="currentColor"
-                stroke-width="2"
-              /></svg
-            >
-            {t("dialogs.dialog.menu.showInExplorer")}
-          </button>
-        {/if}
+        {@render propertiesMenuItem()}
         <div class="ctx-sep"></div>
         {#if timestamps.length > 0 || clipBoundaries.length > 0 || cutMarkers.start !== null || cutMarkers.end !== null || resumePoint !== null}
           <button
@@ -3191,7 +3139,7 @@
                 d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
               />
             </svg>
-            {t("dialogs.dialog.properties.openFolder")}
+            {t("dialogs.dialog.properties.openInFolder")}
           </button>
           <button class="props-btn" onclick={propsCopyPath}>
             <svg

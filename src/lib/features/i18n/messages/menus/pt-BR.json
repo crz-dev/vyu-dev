@@ -157,7 +157,7 @@
   "markup.toggleTextBackground": "Alternar fundo do texto",
   "markup.triangle": "Triângulo",
   "markup.underline": "Sublinhado",
-  "queue.addCurrent": "Adicionar à fila",
+  "queue.addCurrent": "Fila",
   "queue.addFolder": "Adicionar pasta à fila",
   "queue.added_one": "{count} arquivo adicionado à fila",
   "queue.added_other": "{count} arquivos adicionados à fila",

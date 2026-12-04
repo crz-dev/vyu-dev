@@ -157,7 +157,7 @@
   "markup.toggleTextBackground": "텍스트 배경 전환",
   "markup.triangle": "삼각형",
   "markup.underline": "밑줄",
-  "queue.addCurrent": "대기열에 추가",
+  "queue.addCurrent": "대기열",
   "queue.addFolder": "폴더를 대기열에 추가",
   "queue.added_other": "{count}개 파일을 대기열에 추가했습니다",
   "queue.addedOne": "대기열에 추가됨",

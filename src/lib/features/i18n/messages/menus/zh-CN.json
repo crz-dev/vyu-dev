@@ -157,7 +157,7 @@
   "markup.toggleTextBackground": "切换文字背景",
   "markup.triangle": "三角形",
   "markup.underline": "下划线",
-  "queue.addCurrent": "添加到队列",
+  "queue.addCurrent": "队列",
   "queue.addFolder": "将文件夹加入队列",
   "queue.added_other": "已将 {count} 个文件添加到队列",
   "queue.addedOne": "已添加到队列",

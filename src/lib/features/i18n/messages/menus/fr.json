@@ -157,7 +157,7 @@
   "markup.toggleTextBackground": "Activer l'arrière-plan du texte",
   "markup.triangle": "Triangle",
   "markup.underline": "Souligné",
-  "queue.addCurrent": "Ajouter à la file d’attente",
+  "queue.addCurrent": "File d’attente",
   "queue.addFolder": "Ajouter le dossier à la file d’attente",
   "queue.added_one": "{count} fichier ajouté à la file d’attente",
   "queue.added_other": "{count} fichiers ajoutés à la file d’attente",
