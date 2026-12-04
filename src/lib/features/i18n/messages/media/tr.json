@@ -130,6 +130,8 @@
   "markers.loopEndHint": "Önce döngü başlangıcını ayarlayın",
   "markers.loopEnd": "Döngü sonu",
   "markers.loopStart": "Döngü başlangıcı",
+  "playback.diamondOffHint": "◇ (R-click)",
+  "playback.diamondOnHint": "◆ (R-click)",
   "playback.audioTrack": "Ses parçası",
   "playback.exitFullscreen": "tam ekrandan çık",
   "playback.jumpAria": "Zamana git",

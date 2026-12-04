@@ -227,34 +227,27 @@
           aria-hidden="true"
         >
           <rect
-            x="2.5"
-            y="4.5"
-            width="13"
-            height="9"
-            rx="1.5"
+            x="6"
+            y="3"
+            width="12"
+            height="18"
+            rx="2.4"
             stroke="currentColor"
-            stroke-width="1.6"
+            stroke-width="1.7"
           />
-          <path
-            d="M6 17.5h6M9 13.5v4"
+          <circle
+            cx="12"
+            cy="15.2"
+            r="3.3"
             stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
+            stroke-width="1.7"
           />
-          <rect
-            x="16.5"
-            y="8.5"
-            width="5"
-            height="9"
-            rx="1.2"
+          <circle
+            cx="12"
+            cy="7.6"
+            r="1.1"
             stroke="currentColor"
-            stroke-width="1.6"
-          />
-          <path
-            d="M18.2 15.4h1.6"
-            stroke="currentColor"
-            stroke-width="1.6"
-            stroke-linecap="round"
+            stroke-width="1.4"
           />
         </svg>
         <span class="audio-output-trigger-copy">

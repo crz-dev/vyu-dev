@@ -6688,6 +6688,7 @@ main.fullscreen .pdf-page-panel {
   justify-content: flex-end;
   flex-shrink: 0;
   width: var(--language-width, 160px);
+  max-width: 100%;
 }
 
 .language-measure {
@@ -6838,9 +6839,14 @@ main.fullscreen .pdf-page-panel {
 }
 
 .audio-device-select .language-menu {
-  width: max-content;
-  min-width: 100%;
-  max-width: min(380px, calc(100vw - 80px));
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.audio-device-select .language-option-label {
+  flex: 1;
+  min-width: 0;
 }
 
 .language-option.non-latin {

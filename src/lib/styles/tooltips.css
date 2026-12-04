@@ -115,6 +115,15 @@
   transform: translateY(-50%);
 }
 
+/* Volume and speed tooltips carry a second line for the alternate slider. */
+.volume-btn[data-tooltip]::after,
+.speed-btn[data-tooltip]::after {
+  white-space: pre;
+  width: max-content;
+  text-align: center;
+  line-height: 1.35;
+}
+
 .menu-open [data-tooltip]::after,
 .menu-open .tooltip-ctrl::after {
   opacity: 0 !important;

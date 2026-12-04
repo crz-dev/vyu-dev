@@ -138,6 +138,8 @@
   "markers.loopEndHint": "Сначала задайте начало повтора",
   "markers.loopEnd": "Конец повтора",
   "markers.loopStart": "Начало повтора",
+  "playback.diamondOffHint": "◇ (R-click)",
+  "playback.diamondOnHint": "◆ (R-click)",
   "playback.audioTrack": "Аудиодорожка",
   "playback.exitFullscreen": "выйти из полноэкранного режима",
   "playback.jumpAria": "Перейти к времени",
