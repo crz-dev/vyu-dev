@@ -229,7 +229,9 @@
         </label>
       {/snippet}
     </SettingsRow>
+  </SettingsGroup>
 
+  <SettingsGroup label={t("settings.playback.group.timing")} icon="sliders">
     <SettingsRow
       label={t("settings.playback.sleep.label")}
       hint={sleepTimer.active

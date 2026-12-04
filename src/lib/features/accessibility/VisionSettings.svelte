@@ -218,7 +218,6 @@
         </label>
       {/snippet}
     </SettingsRow>
-
     <SettingsRow
       label={t("settings.accessibility.vision.largeControls.label")}
       hint={t("settings.accessibility.vision.largeControls.hint")}

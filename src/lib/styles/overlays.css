@@ -4246,6 +4246,10 @@ main.fullscreen .pdf-page-panel {
   overflow: hidden;
 }
 
+.settings-card.has-child:has(.language-menu) {
+  overflow: visible;
+}
+
 .settings-card > .settings-row {
   border-radius: 0;
 }

@@ -142,7 +142,9 @@
         </label>
       {/snippet}
     </SettingsRow>
+  </SettingsGroup>
 
+  <SettingsGroup label={t("settings.library.group.privacy")} icon="shield">
     <SettingsRow
       label={t("settings.library.privacy.mode.label")}
       hint={t("settings.library.privacy.mode.hint")}

@@ -338,7 +338,9 @@
         </div>
       {/snippet}
     </SettingsRow>
+  </SettingsGroup>
 
+  <SettingsGroup label={t("settings.system.group.integration")} icon="windows">
     <SettingsRow
       label={t("settings.system.defaultMediaApp.label")}
       hint={t("settings.system.defaultMediaApp.hint")}
