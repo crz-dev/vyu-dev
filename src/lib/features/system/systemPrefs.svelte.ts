@@ -5,20 +5,14 @@ import {
   loadAlwaysOnTop,
   loadBatterySaverThumbnails,
   loadCheckUpdatesOnLaunch,
-  loadConfirmCloseWhileEditing,
   loadExternalAppPaths,
-  loadKeepAwake,
   loadLastFile,
-  loadPauseOnFocusLoss,
   loadStartupView,
   saveAlwaysOnTop,
   saveBatterySaverThumbnails,
   saveCheckUpdatesOnLaunch,
-  saveConfirmCloseWhileEditing,
   saveExternalAppPath,
-  saveKeepAwake,
   saveLastFile,
-  savePauseOnFocusLoss,
   saveStartupView,
   type ExternalAppKind,
   type ExternalAppPaths,
@@ -28,11 +22,8 @@ import {
 function createSystemPrefs() {
   let startupView = $state<StartupView>(loadStartupView());
   let alwaysOnTop = $state(loadAlwaysOnTop());
-  let keepAwake = $state(loadKeepAwake());
-  let pauseOnFocusLoss = $state(loadPauseOnFocusLoss());
   let batterySaverThumbnails = $state(loadBatterySaverThumbnails());
   let checkUpdatesOnLaunch = $state(loadCheckUpdatesOnLaunch());
-  let confirmCloseWhileEditing = $state(loadConfirmCloseWhileEditing());
   let lastFile = $state(loadLastFile());
   let externalApps = $state<ExternalAppPaths>(loadExternalAppPaths());
 
@@ -56,16 +47,6 @@ function createSystemPrefs() {
     void applyAlwaysOnTop();
   }
 
-  function setKeepAwake(enabled: boolean) {
-    keepAwake = enabled;
-    saveKeepAwake(enabled);
-  }
-
-  function setPauseOnFocusLoss(enabled: boolean) {
-    pauseOnFocusLoss = enabled;
-    savePauseOnFocusLoss(enabled);
-  }
-
   function setBatterySaverThumbnails(enabled: boolean) {
     batterySaverThumbnails = enabled;
     saveBatterySaverThumbnails(enabled);
@@ -74,11 +55,6 @@ function createSystemPrefs() {
   function setCheckUpdatesOnLaunch(enabled: boolean) {
     checkUpdatesOnLaunch = enabled;
     saveCheckUpdatesOnLaunch(enabled);
-  }
-
-  function setConfirmCloseWhileEditing(enabled: boolean) {
-    confirmCloseWhileEditing = enabled;
-    saveConfirmCloseWhileEditing(enabled);
   }
 
   function setLastFile(path: string) {
@@ -117,12 +93,6 @@ function createSystemPrefs() {
     get alwaysOnTop() {
       return alwaysOnTop;
     },
-    get keepAwake() {
-      return keepAwake;
-    },
-    get pauseOnFocusLoss() {
-      return pauseOnFocusLoss;
-    },
     get batterySaverThumbnails() {
       return batterySaverThumbnails;
     },
@@ -132,9 +102,6 @@ function createSystemPrefs() {
     get checkUpdatesOnLaunch() {
       return checkUpdatesOnLaunch;
     },
-    get confirmCloseWhileEditing() {
-      return confirmCloseWhileEditing;
-    },
     get lastFile() {
       return lastFile;
     },
@@ -143,11 +110,8 @@ function createSystemPrefs() {
     },
     setStartupView,
     setAlwaysOnTop,
-    setKeepAwake,
-    setPauseOnFocusLoss,
     setBatterySaverThumbnails,
     setCheckUpdatesOnLaunch,
-    setConfirmCloseWhileEditing,
     setLastFile,
     clearLastFile,
     setExternalApp,

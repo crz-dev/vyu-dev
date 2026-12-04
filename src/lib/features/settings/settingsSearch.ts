@@ -77,7 +77,6 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "background",
     "alpha channel",
   ],
-  "auto-hide cursor": ["mouse", "pointer", "cursor", "fullscreen", "idle"],
   "show tray icon": [
     "tray",
     "notification area",
@@ -133,7 +132,8 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "windows",
     "output",
   ],
-  replaygain: [
+  volumenormalization: [
+    "replaygain",
     "loudness",
     "normalize",
     "normalization",
@@ -152,16 +152,6 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "video",
     "subtitle",
   ],
-  "remember volume": [
-    "audio",
-    "sound",
-    "volume",
-    "loudness",
-    "remember",
-    "last",
-    "mute",
-    "muted",
-  ],
   "default volume": [
     "audio",
     "sound",
@@ -179,7 +169,6 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "background",
     "continue",
   ],
-  "remember speed": ["speed", "rate", "playback", "remember", "last"],
   "default speed": ["speed", "rate", "tempo", "playback", "start", "initial"],
   "seek step": [
     "seek",
@@ -202,19 +191,11 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "proportional",
   ],
   "autoplay media": ["autoplay", "auto", "play", "start", "open"],
-  "end of playback": ["end", "loop", "repeat", "stop", "finish", "eof"],
   "sleep timer": ["sleep", "timer", "shutdown", "after", "power"],
   "timer length": ["sleep", "timer", "duration", "minutes", "length"],
 
   "remember unapplied edits": ["save", "drafts", "edits", "undo", "remember"],
   "confirm before applying": ["confirm", "apply", "warning", "prompt", "save"],
-  "confirm close while editing": [
-    "confirm",
-    "close",
-    "discard",
-    "warning",
-    "unsaved",
-  ],
   "file backups": ["backup", "backups", "safety", "undo", "restore"],
   "backup folder": ["backup", "folder", "directory", "path", "location"],
   "image format": [
@@ -265,7 +246,6 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "save",
     "destination",
   ],
-  "auto-open exports": ["open", "exports", "after", "automatic", "auto"],
   "keep original file date": [
     "date",
     "timestamp",
@@ -294,7 +274,6 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "convert",
   ],
   "open output folder": ["open", "output", "folder", "destination", "explorer"],
-  "auto-open conversions": ["auto", "open", "convert", "conversion", "after"],
   "overwrite existing": ["overwrite", "replace", "existing", "file", "clobber"],
   "delete original after conversion": [
     "delete",
@@ -326,13 +305,14 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
   ],
   ffmpeg: ["ffmpeg", "binary", "tool", "encoder", "toolchain"],
 
-  "thumbnail size": [
+  previewquality: [
     "thumbnail",
     "thumbnails",
     "preview",
-    "size",
-    "image",
+    "quality",
     "resolution",
+    "sharp",
+    "fast",
   ],
   "visible file types": [
     "file",
@@ -346,15 +326,6 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "pdf",
   ],
   "show folders": ["folder", "folders", "directories", "show", "hide"],
-  "show thumbnails": [
-    "thumbnail",
-    "thumbnails",
-    "preview",
-    "previews",
-    "images",
-    "show",
-    "hide",
-  ],
   "record recents": ["recent", "recents", "history", "record", "remember"],
   "recent files limit": ["recent", "history", "limit", "count", "number"],
   "remove after": [
@@ -373,16 +344,6 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
   "reveal on hover": ["privacy", "hover", "reveal", "show", "names"],
 
   "always on top": ["top", "topmost", "overlay", "pin", "window", "float"],
-  "single instance": ["instance", "multiple", "windows", "one", "duplicate"],
-  "keep screen awake": ["awake", "sleep", "screen", "power", "display"],
-  "pause when unfocused": [
-    "focus",
-    "unfocused",
-    "blur",
-    "pause",
-    "background",
-    "minimize",
-  ],
   "hardware acceleration": [
     "gpu",
     "hardware",
@@ -417,8 +378,17 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "shell",
     "windows",
   ],
-  "thumbnail limit": ["thumbnail", "cache", "limit", "size", "storage"],
   cache: ["cache", "clear", "storage", "temporary", "thumbnails"],
+  cachecleaner: [
+    "cache",
+    "clear",
+    "cleaner",
+    "close",
+    "exit",
+    "storage",
+    "temporary",
+    "thumbnails",
+  ],
   "app data": [
     "data",
     "database",
@@ -455,21 +425,13 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
     "daltonize",
   ],
   "reduce transparency": ["opaque", "solid", "blur", "glass", "transparent"],
-  "strong focus rings": ["keyboard", "outline", "focus", "accessible"],
-  "highlight focused controls": [
-    "keyboard",
-    "outline",
-    "focus",
-    "highlight",
-    "motor",
-  ],
+  strongfocusrings: ["keyboard", "outline", "focus", "highlight", "accessible"],
   "bold text": ["weight", "font", "thick", "readability"],
   "text spacing": ["line", "letter", "spacing", "readability", "dyslexia"],
   "larger viewer controls": ["player", "media", "controls", "bigger"],
   "volume limit": ["hearing", "safe", "maximum", "loud", "cap"],
   "mono audio": ["hearing", "channels", "stereo", "single", "deaf"],
   "left / right balance": ["balance", "pan", "left", "right", "stereo"],
-  "volume normalization": ["loudness", "even", "compressor", "audio"],
   "reduce loud sounds": ["limiter", "peaks", "hearing", "audio", "loud"],
   "boost quiet dialogue": ["speech", "dialogue", "voice", "compressor"],
   "visual sound alerts": ["deaf", "hearing", "flash", "notification", "sound"],
@@ -480,12 +442,15 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
   "always show controls": ["motor", "player", "controls", "persistent"],
   "keyboard shortcut sheet": ["shortcuts", "keyboard", "cheat", "reference"],
   "reduce pan sensitivity": ["motor", "drag", "pan", "sensitivity"],
-  "skip delete confirmations": ["danger", "delete", "prompt", "confirmation"],
-  "reduce distractions": ["focus", "declutter", "distraction", "cognitive"],
-  "focus mode": ["cognitive", "focus", "minimal", "chrome"],
-  "simplified menus": ["cognitive", "menu", "declutter", "simple"],
-  "hide media details": ["details", "metadata", "codec", "size", "cognitive"],
-  "pause on focus loss": ["focus", "unfocused", "pause", "background"],
+  reduceui: [
+    "focus",
+    "declutter",
+    "distraction",
+    "cognitive",
+    "minimal",
+    "chrome",
+    "details",
+  ],
   "library privacy blur": ["privacy", "blur", "library", "secret"],
   grayscale: ["gray", "grey", "monochrome", "color", "colour", "vision"],
   "inherit windows settings": [

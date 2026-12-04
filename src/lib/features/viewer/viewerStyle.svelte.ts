@@ -39,9 +39,7 @@ export function createViewerStyle() {
   const fsCursor = $derived(
     markup.drawActive
       ? markup.cursorStyle
-      : appearance.cursorAutoHide &&
-          !viewer.state.fsControlsVisible &&
-          !markerStore.tsEditMenu.visible
+      : !viewer.state.fsControlsVisible && !markerStore.tsEditMenu.visible
         ? "none"
         : panCursor,
   );

@@ -8,7 +8,6 @@ export interface AccessibilityAudioOptions {
   volumeLimit: number;
   monoAudio: boolean;
   balance: number;
-  normalizeVolume: boolean;
   limitPeaks: boolean;
   boostDialogue: boolean;
 }
@@ -17,7 +16,6 @@ const DEFAULT_ACCESSIBILITY_AUDIO: AccessibilityAudioOptions = {
   volumeLimit: 1,
   monoAudio: false,
   balance: 0,
-  normalizeVolume: false,
   limitPeaks: false,
   boostDialogue: false,
 };
@@ -60,7 +58,6 @@ class EqualizerEngine {
   private a11yStereoGain: GainNode | null = null;
   private a11yMonoGain: GainNode | null = null;
   private a11yPanner: StereoPannerNode | null = null;
-  private a11yNormalize: DynamicsCompressorNode | null = null;
   private a11yLimiter: DynamicsCompressorNode | null = null;
   private a11yDialogue: BiquadFilterNode | null = null;
   private a11yOutputGain: GainNode | null = null;
@@ -500,7 +497,6 @@ class EqualizerEngine {
     this.a11yStereoGain = null;
     this.a11yMonoGain = null;
     this.a11yPanner = null;
-    this.a11yNormalize = null;
     this.a11yLimiter = null;
     this.a11yDialogue = null;
     this.a11yOutputGain = null;
@@ -516,7 +512,6 @@ class EqualizerEngine {
     const monoGain = ctx.createGain();
     const sum = ctx.createGain();
     const panner = ctx.createStereoPanner();
-    const normalize = ctx.createDynamicsCompressor();
     const limiter = ctx.createDynamicsCompressor();
     const dialogue = ctx.createBiquadFilter();
     const outputGain = ctx.createGain();
@@ -545,8 +540,7 @@ class EqualizerEngine {
     monoGain.connect(sum);
 
     sum.connect(panner);
-    panner.connect(normalize);
-    normalize.connect(dialogue);
+    panner.connect(dialogue);
     dialogue.connect(limiter);
     limiter.connect(outputGain);
 
@@ -556,7 +550,6 @@ class EqualizerEngine {
       monoGain,
       sum,
       panner,
-      normalize,
       limiter,
       dialogue,
       outputGain,
@@ -564,7 +557,6 @@ class EqualizerEngine {
     this.a11yStereoGain = stereoGain;
     this.a11yMonoGain = monoGain;
     this.a11yPanner = panner;
-    this.a11yNormalize = normalize;
     this.a11yLimiter = limiter;
     this.a11yDialogue = dialogue;
     this.a11yOutputGain = outputGain;
@@ -592,15 +584,6 @@ class EqualizerEngine {
     if (this.a11yPanner) {
       const balance = Math.min(1, Math.max(-1, this.a11yOptions.balance));
       this.a11yPanner.pan.setTargetAtTime(balance, now, 0.02);
-    }
-
-    if (this.a11yNormalize) {
-      const enabled = this.a11yOptions.normalizeVolume;
-      this.a11yNormalize.threshold.value = enabled ? -24 : 0;
-      this.a11yNormalize.knee.value = enabled ? 12 : 0;
-      this.a11yNormalize.ratio.value = enabled ? 3 : 1;
-      this.a11yNormalize.attack.value = enabled ? 0.01 : 0.003;
-      this.a11yNormalize.release.value = 0.25;
     }
 
     if (this.a11yLimiter) {

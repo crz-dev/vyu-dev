@@ -22,6 +22,7 @@
     DebugInfo,
   } from "$lib/features/debug/debugTypes";
   import {
+    invokeOpenAppFolder,
     invokeOpenDevTools,
     invokeRestartAppMode,
   } from "$lib/features/system/api";
@@ -255,6 +256,14 @@
       await invokeRestartAppMode(safeMode);
     } catch {
       // The process exits before the IPC response arrives.
+    }
+  }
+
+  async function openAppData() {
+    try {
+      await invokeOpenAppFolder("data");
+    } catch (e) {
+      showToast({ message: String(e), color: "red" });
     }
   }
 </script>
@@ -567,6 +576,21 @@
           onclick={exportFileMetadata}
           disabled={!fileInfo?.filePath}
           >{t("settings.debug.button.export")}</button
+        >
+      </div>
+    </div>
+    <div class="settings-row">
+      <div class="settings-label-col">
+        <div class="settings-label-text">
+          <span class="settings-label"
+            >{t("settings.system.appData.label")}</span
+          >
+          <span class="settings-hint">{t("settings.system.appData.hint")}</span>
+        </div>
+      </div>
+      <div class="settings-control">
+        <button class="settings-action-btn" onclick={openAppData}
+          >{t("settings.debug.button.open")}</button
         >
       </div>
     </div>

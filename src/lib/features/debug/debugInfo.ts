@@ -29,8 +29,6 @@ const EMPTY_RUNTIME: RuntimeInfo = {
 
 const EMPTY_SYSTEM: SystemConfig = {
   hardwareAcceleration: true,
-  singleInstance: true,
-  thumbnailCacheLimitMb: 500,
   launchMinimized: false,
   clearCacheOnExit: false,
   showTrayIcon: true,
@@ -195,8 +193,7 @@ export function buildDiagnosticsReport(info: DebugInfo) {
       hardwareAcceleration: info.systemConfig.hardwareAcceleration,
     },
     system: {
-      singleInstance: info.systemConfig.singleInstance,
-      thumbnailCacheLimitMb: info.systemConfig.thumbnailCacheLimitMb,
+      thumbnailLimitMb: Math.round(info.caches.thumbnailLimit / (1024 * 1024)),
     },
     launch: {
       safeMode: info.runtime.safeMode,

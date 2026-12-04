@@ -133,7 +133,6 @@
     updateDeleteNoAsk,
     updateDeletePermanently,
     onClose,
-    onOpenConverted,
     corruptionWarning,
     corruptionReason,
     corruptionFixing,
@@ -220,7 +219,6 @@
     updateDeleteNoAsk: (v: boolean) => void;
     updateDeletePermanently: (v: boolean) => void;
     onClose: () => void;
-    onOpenConverted?: (path: string) => void;
     corruptionWarning: boolean;
     corruptionReason: string;
     corruptionFixing: boolean;
@@ -769,9 +767,6 @@
           color: "red",
         });
       }
-    }
-    if (success && conversionPrefs.autoOpenConverted && resultPath) {
-      onOpenConverted?.(resultPath);
     }
   }
 

@@ -3,19 +3,11 @@
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
-  import { deleteStore } from "$lib/features/file-actions/deleteFile.svelte";
-  import { saveSkipDeleteConfirmation } from "$lib/services/storage";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
   let { flash = false }: { flash?: boolean } = $props();
 
   const t = locale.t;
-
-  function setSkipDeleteConfirmations(enabled: boolean) {
-    deleteStore.deleteNoAsk = enabled;
-    deleteStore.multiDeleteNoAsk = enabled;
-    saveSkipDeleteConfirmation(enabled);
-  }
 </script>
 
 <div id="accessibility-section-motor" class="settings-section" class:flash>
@@ -105,8 +97,8 @@
   </SettingsGroup>
 
   <SettingsGroup
-    label={t("settings.accessibility.motor.group.playback")}
-    icon="play"
+    label={t("settings.accessibility.motor.group.access")}
+    icon="shield"
   >
     <SettingsRow
       label={t("settings.accessibility.motor.alwaysShowControls.label")}
@@ -124,31 +116,6 @@
               accessibility.setAlwaysShowControls(e.currentTarget.checked)}
           />
           <span class="toggle-track" class:on={accessibility.alwaysShowControls}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-  </SettingsGroup>
-
-  <SettingsGroup
-    label={t("settings.accessibility.motor.group.access")}
-    icon="shield"
-  >
-    <SettingsRow
-      label={t("settings.accessibility.motor.focusHighlight.label")}
-      hint={t("settings.accessibility.motor.focusHighlight.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            aria-label={t("settings.accessibility.motor.focusHighlight.aria")}
-            checked={accessibility.focusHighlight}
-            onchange={(e) =>
-              accessibility.setFocusHighlight(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={accessibility.focusHighlight}
             ><span class="toggle-thumb"></span></span
           >
         </label>
@@ -185,26 +152,6 @@
           <span
             class="toggle-track"
             class:on={accessibility.reducePanSensitivity}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.accessibility.motor.skipDelete.label")}
-      hint={t("settings.accessibility.motor.skipDelete.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            aria-label={t("settings.accessibility.motor.skipDelete.aria")}
-            checked={deleteStore.deleteNoAsk}
-            onchange={(e) =>
-              setSkipDeleteConfirmations(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={deleteStore.deleteNoAsk}
             ><span class="toggle-thumb"></span></span
           >
         </label>

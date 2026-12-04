@@ -5,8 +5,6 @@ import {
   loadDefaultVolume,
   loadHdrLimit,
   loadKeepAudio,
-  loadRememberSpeed,
-  loadRememberVolume,
   loadRelativeSeek,
   loadRelativeSeekStep,
   loadReplayGainMode,
@@ -20,8 +18,6 @@ import {
   saveDefaultVolume,
   saveHdrLimit,
   saveKeepAudio,
-  saveRememberSpeed,
-  saveRememberVolume,
   saveRelativeSeek,
   saveRelativeSeekStep,
   saveReplayGainMode,
@@ -54,8 +50,6 @@ function createPlaybackPrefs() {
   let resumeMode = $state<ResumeMode>(loadResumeMode());
   let resumeThreshold = $state<number>(loadResumeThreshold());
   let autoplay = $state(loadAutoplay());
-  let rememberSpeed = $state(loadRememberSpeed());
-  let rememberVolume = $state(loadRememberVolume());
   let defaultSpeed = $state(clampSpeed(loadDefaultSpeed()));
   let defaultVolume = $state(clampVolume(loadDefaultVolume()));
   let volumeBoost = $state(loadVolumeBoost());
@@ -80,16 +74,6 @@ function createPlaybackPrefs() {
   function setAutoplay(enabled: boolean) {
     autoplay = enabled;
     saveAutoplay(enabled);
-  }
-
-  function setRememberSpeed(enabled: boolean) {
-    rememberSpeed = enabled;
-    saveRememberSpeed(enabled);
-  }
-
-  function setRememberVolume(enabled: boolean) {
-    rememberVolume = enabled;
-    saveRememberVolume(enabled);
   }
 
   function setDefaultSpeed(speed: number) {
@@ -159,12 +143,6 @@ function createPlaybackPrefs() {
     get autoplay() {
       return autoplay;
     },
-    get rememberSpeed() {
-      return rememberSpeed;
-    },
-    get rememberVolume() {
-      return rememberVolume;
-    },
     get defaultSpeed() {
       return defaultSpeed;
     },
@@ -198,8 +176,6 @@ function createPlaybackPrefs() {
     setResumeMode,
     setResumeThreshold,
     setAutoplay,
-    setRememberSpeed,
-    setRememberVolume,
     setDefaultSpeed,
     setDefaultVolume,
     setVolumeBoost,

@@ -828,12 +828,7 @@ export function createNavigation(deps: NavigationDeps) {
     );
     const video = deps.getVideoEl();
     if (video) {
-      const speed = playbackPrefs.rememberSpeed
-        ? deps.getPlaybackUI().playbackSpeed
-        : playbackPrefs.defaultSpeed;
-      if (!playbackPrefs.rememberSpeed) {
-        deps.getPlaybackUI().setPlaybackSpeed(speed);
-      }
+      const speed = deps.getPlaybackUI().playbackSpeed;
       video.playbackRate = speed;
       maybeResume(video);
     }
@@ -861,9 +856,6 @@ export function createNavigation(deps: NavigationDeps) {
   function onAudioLoad() {
     const audioEl = deps.getAudioEl();
     if (!audioEl) return;
-    if (!playbackPrefs.rememberSpeed) {
-      deps.getPlaybackUI().setPlaybackSpeed(playbackPrefs.defaultSpeed);
-    }
     audioEl.volume = volumeToActual(deps.getVolume());
     audioEl.playbackRate = deps.getPlaybackUI().playbackSpeed;
     audioEl.muted = deps.getMuted();

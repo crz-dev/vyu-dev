@@ -2,6 +2,7 @@
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
+  import { appearance } from "$lib/features/theme/appearance.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   let { flash = false }: { flash?: boolean } = $props();
 
@@ -31,21 +32,43 @@
     icon="eye"
   >
     <SettingsRow
-      label={t("settings.accessibility.cognitive.reduceDistractions.label")}
-      hint={t("settings.accessibility.cognitive.reduceDistractions.hint")}
+      label={t("settings.accessibility.cognitive.reduceUi.label")}
+      hint={t("settings.accessibility.cognitive.reduceUi.hint")}
     >
       {#snippet control()}
         <label class="toggle-row">
           <input
             type="checkbox"
-            aria-label={t(
-              "settings.accessibility.cognitive.reduceDistractions.aria",
-            )}
-            checked={accessibility.reduceDistractions}
-            onchange={(e) =>
-              accessibility.setReduceDistractions(e.currentTarget.checked)}
+            aria-label={t("settings.accessibility.cognitive.reduceUi.aria")}
+            checked={accessibility.reduceUi}
+            onchange={(e) => accessibility.setReduceUi(e.currentTarget.checked)}
           />
-          <span class="toggle-track" class:on={accessibility.reduceDistractions}
+          <span class="toggle-track" class:on={accessibility.reduceUi}
+            ><span class="toggle-thumb"></span></span
+          >
+        </label>
+      {/snippet}
+    </SettingsRow>
+  </SettingsGroup>
+
+  <SettingsGroup
+    label={t("settings.accessibility.cognitive.group.interface")}
+    icon="window"
+  >
+    <SettingsRow
+      label={t("settings.accessibility.app.rememberLastTab.label")}
+      hint={t("settings.accessibility.app.rememberLastTab.hint")}
+    >
+      {#snippet control()}
+        <label class="toggle-row">
+          <input
+            type="checkbox"
+            aria-label={t("settings.accessibility.app.rememberLastTab.aria")}
+            checked={appearance.rememberLastTab}
+            onchange={(e) =>
+              appearance.setRememberLastTab(e.currentTarget.checked)}
+          />
+          <span class="toggle-track" class:on={appearance.rememberLastTab}
             ><span class="toggle-thumb"></span></span
           >
         </label>
@@ -53,61 +76,19 @@
     </SettingsRow>
 
     <SettingsRow
-      label={t("settings.accessibility.cognitive.focusMode.label")}
-      hint={t("settings.accessibility.cognitive.focusMode.hint")}
+      label={t("settings.accessibility.app.hideDangerZone.label")}
+      hint={t("settings.accessibility.app.hideDangerZone.hint")}
     >
       {#snippet control()}
         <label class="toggle-row">
           <input
             type="checkbox"
-            aria-label={t("settings.accessibility.cognitive.focusMode.aria")}
-            checked={accessibility.focusMode}
+            aria-label={t("settings.accessibility.app.hideDangerZone.aria")}
+            checked={appearance.hideDangerZone}
             onchange={(e) =>
-              accessibility.setFocusMode(e.currentTarget.checked)}
+              appearance.setHideDangerZone(e.currentTarget.checked)}
           />
-          <span class="toggle-track" class:on={accessibility.focusMode}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.accessibility.cognitive.hideDetails.label")}
-      hint={t("settings.accessibility.cognitive.hideDetails.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            aria-label={t("settings.accessibility.cognitive.hideDetails.aria")}
-            checked={accessibility.hideMediaDetails}
-            onchange={(e) =>
-              accessibility.setHideMediaDetails(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={accessibility.hideMediaDetails}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.accessibility.cognitive.simplifiedMenus.label")}
-      hint={t("settings.accessibility.cognitive.simplifiedMenus.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            aria-label={t(
-              "settings.accessibility.cognitive.simplifiedMenus.aria",
-            )}
-            checked={accessibility.simplifiedMenus}
-            onchange={(e) =>
-              accessibility.setSimplifiedMenus(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={accessibility.simplifiedMenus}
+          <span class="toggle-track" class:on={appearance.hideDangerZone}
             ><span class="toggle-thumb"></span></span
           >
         </label>

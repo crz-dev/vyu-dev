@@ -88,7 +88,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - Edit backups live under the app data directory (opt-in via File Backups).
 - Window state is stored in the app config directory.
 - System config (`system.json` in the app config directory) holds GPU, single instance, launch, cache, and tray settings. It is read before the webview exists. `closeToTray` requires `showTrayIcon`; sanitization enforces that pairing.
-- Thumbnail, display, and cover-art caches live under the app cache directory. Thumbnail and display caches are bounded; the thumbnail limit is configurable. Extracted comic pages and their OCR text boxes are display-cache files, so cache clearing and eviction treat them like other prepared media.
+- Thumbnail, display, and cover-art caches live under the app cache directory. Thumbnail and display caches are bounded; the thumbnail cache is capped at 2 GB. Extracted comic pages and their OCR text boxes are display-cache files, so cache clearing and eviction treat them like other prepared media.
 - Temp files live under the system temp directory.
 - Launch at login (installed builds only) and the Explorer context menu are registry-backed.
 

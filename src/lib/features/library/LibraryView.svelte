@@ -1890,7 +1890,7 @@
   // virtualised grid we also preload several rows beyond the rendered window so
   // a thumbnail is already in memory by the time it scrolls into view.
   $effect(() => {
-    if (!library.showThumbnails || library.thumbnailsPaused) return;
+    if (library.thumbnailsPaused) return;
     void library.thumbnailSize;
 
     const items = flatGridItems;
@@ -2103,7 +2103,7 @@
   $effect(() => {
     void library.thumbnailSize;
     if (library.activeTab !== "collections") return;
-    if (!library.showCollectionCovers || !library.showThumbnails) {
+    if (!library.showCollectionCovers) {
       if (Object.keys(collectionFirstFiles).length > 0) {
         collectionFirstFiles = {};
       }
@@ -4717,7 +4717,7 @@
                     }}
                   >
                     <div class="library-collection-content">
-                      {#if library.showCollectionCovers && library.showThumbnails && firstFilePath && thumbFor(firstFilePath)}
+                      {#if library.showCollectionCovers && firstFilePath && thumbFor(firstFilePath)}
                         <img
                           class="library-collection-thumb"
                           src={thumbFor(firstFilePath)}

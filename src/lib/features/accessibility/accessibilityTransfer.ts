@@ -1,10 +1,7 @@
 import { accessibility } from "$lib/features/menus/accessibility.svelte";
 import { appearance } from "$lib/features/theme/appearance.svelte";
 import { library } from "$lib/features/library/library.svelte";
-import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
 import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
-import { deleteStore } from "$lib/features/file-actions/deleteFile.svelte";
-import { saveSkipDeleteConfirmation } from "$lib/services/storage";
 import { locale } from "$lib/features/i18n/locale.svelte";
 
 const COLOR_BLIND_MODES = [
@@ -23,7 +20,6 @@ export function exportAccessibilitySettings(): AccessibilityExport {
     version: 1,
     colorBlindMode: accessibility.colorBlindMode,
     focusRings: accessibility.focusRings,
-    focusHighlight: accessibility.focusHighlight,
     boldText: accessibility.boldText,
     textSpacing: accessibility.textSpacing,
     reduceTransparency: accessibility.reduceTransparency,
@@ -36,15 +32,11 @@ export function exportAccessibilitySettings(): AccessibilityExport {
     volumeLimit: accessibility.volumeLimit,
     monoAudio: accessibility.monoAudio,
     balance: accessibility.balance,
-    normalizeVolume: accessibility.normalizeVolume,
     limitPeaks: accessibility.limitPeaks,
     boostDialogue: accessibility.boostDialogue,
     visualAlerts: accessibility.visualAlerts,
     audioCues: accessibility.audioCues,
-    reduceDistractions: accessibility.reduceDistractions,
-    focusMode: accessibility.focusMode,
-    simplifiedMenus: accessibility.simplifiedMenus,
-    hideMediaDetails: accessibility.hideMediaDetails,
+    reduceUi: accessibility.reduceUi,
     grayscale: accessibility.grayscale,
     inheritWindows: accessibility.inheritWindows,
     highContrast: appearance.highContrast,
@@ -56,13 +48,9 @@ export function exportAccessibilitySettings(): AccessibilityExport {
     privacyBlur: library.privacyBlur,
     privacyHideNames: library.privacyHideNames,
     recentsDisabled: library.recentsDisabled,
-    showThumbnails: library.showThumbnails,
-    pauseOnFocusLoss: systemPrefs.pauseOnFocusLoss,
     seekStep: playbackPrefs.seekStep,
     relativeSeek: playbackPrefs.relativeSeek,
     relativeSeekStep: playbackPrefs.relativeSeekStep,
-    skipDeleteConfirmations:
-      deleteStore.deleteNoAsk || deleteStore.multiDeleteNoAsk,
   };
 }
 
@@ -94,7 +82,6 @@ export function applyAccessibilityImport(raw: unknown): void {
   }
 
   setBoolean(data, "focusRings", accessibility.setFocusRings);
-  setBoolean(data, "focusHighlight", accessibility.setFocusHighlight);
   setBoolean(data, "boldText", accessibility.setBoldText);
   setBoolean(data, "textSpacing", accessibility.setTextSpacing);
   setBoolean(data, "reduceTransparency", accessibility.setReduceTransparency);
@@ -109,15 +96,11 @@ export function applyAccessibilityImport(raw: unknown): void {
     accessibility.setReducePanSensitivity,
   );
   setBoolean(data, "monoAudio", accessibility.setMonoAudio);
-  setBoolean(data, "normalizeVolume", accessibility.setNormalizeVolume);
   setBoolean(data, "limitPeaks", accessibility.setLimitPeaks);
   setBoolean(data, "boostDialogue", accessibility.setBoostDialogue);
   setBoolean(data, "visualAlerts", accessibility.setVisualAlerts);
   setBoolean(data, "audioCues", accessibility.setAudioCues);
-  setBoolean(data, "reduceDistractions", accessibility.setReduceDistractions);
-  setBoolean(data, "focusMode", accessibility.setFocusMode);
-  setBoolean(data, "simplifiedMenus", accessibility.setSimplifiedMenus);
-  setBoolean(data, "hideMediaDetails", accessibility.setHideMediaDetails);
+  setBoolean(data, "reduceUi", accessibility.setReduceUi);
   setBoolean(data, "grayscale", accessibility.setGrayscale);
   setBoolean(data, "inheritWindows", accessibility.setInheritWindows);
 
@@ -150,8 +133,6 @@ export function applyAccessibilityImport(raw: unknown): void {
   setBoolean(data, "privacyMode", library.setPrivacyMode);
   setBoolean(data, "privacyHideNames", library.setPrivacyHideNames);
   setBoolean(data, "recentsDisabled", library.setRecentsDisabled);
-  setBoolean(data, "showThumbnails", library.setShowThumbnails);
-  setBoolean(data, "pauseOnFocusLoss", systemPrefs.setPauseOnFocusLoss);
 
   if (typeof data.privacyBlur === "number") {
     library.setPrivacyBlur(data.privacyBlur);
@@ -169,16 +150,6 @@ export function applyAccessibilityImport(raw: unknown): void {
       Math.min(100, Math.max(1, data.relativeSeekStep)),
     );
   }
-
-  if (typeof data.skipDeleteConfirmations === "boolean") {
-    setSkipDeleteConfirmations(data.skipDeleteConfirmations);
-  }
-}
-
-function setSkipDeleteConfirmations(enabled: boolean): void {
-  deleteStore.deleteNoAsk = enabled;
-  deleteStore.multiDeleteNoAsk = enabled;
-  saveSkipDeleteConfirmation(enabled);
 }
 
 export type AccessibilitySection = "vision" | "hearing" | "motor" | "cognitive";
@@ -203,7 +174,6 @@ export function resetAccessibilitySection(section: AccessibilitySection): void {
       accessibility.setVolumeLimit(1);
       accessibility.setMonoAudio(false);
       accessibility.setBalance(0);
-      accessibility.setNormalizeVolume(false);
       accessibility.setLimitPeaks(false);
       accessibility.setBoostDialogue(false);
       accessibility.setVisualAlerts(false);
@@ -214,22 +184,17 @@ export function resetAccessibilitySection(section: AccessibilitySection): void {
       accessibility.setLargeScrollbars(false);
       accessibility.setLargeTimeline(false);
       accessibility.setAlwaysShowControls(false);
-      accessibility.setFocusHighlight(false);
       accessibility.setReducePanSensitivity(false);
       playbackPrefs.setSeekStep(5);
-      setSkipDeleteConfirmations(false);
       break;
     case "cognitive":
-      accessibility.setReduceDistractions(false);
-      accessibility.setFocusMode(false);
-      accessibility.setHideMediaDetails(false);
-      accessibility.setSimplifiedMenus(false);
+      accessibility.setReduceUi(false);
+      appearance.setRememberLastTab(true);
+      appearance.setHideDangerZone(false);
       library.setPrivacyMode(false);
       library.setPrivacyBlur(12);
       library.setPrivacyHideNames(false);
       library.setRecentsDisabled(false);
-      library.setShowThumbnails(true);
-      systemPrefs.setPauseOnFocusLoss(false);
       break;
   }
 }

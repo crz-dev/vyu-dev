@@ -21,8 +21,7 @@
     invokeRestartApp,
     invokeSetExplorerContextMenu,
     invokeSetHardwareAcceleration,
-    invokeSetSingleInstance,
-    invokeSetThumbnailCacheLimit,
+    invokeSetClearCacheOnExit,
     type CacheStats,
     type SystemConfig,
     type UpdateCheckResult,
@@ -39,8 +38,6 @@
   let contextMenu = $state(false);
   let config = $state<SystemConfig>({
     hardwareAcceleration: true,
-    singleInstance: true,
-    thumbnailCacheLimitMb: 500,
     launchMinimized: false,
     clearCacheOnExit: false,
     showTrayIcon: true,
@@ -48,23 +45,17 @@
   });
   let startupConfig = $state<{
     hardwareAcceleration: boolean;
-    singleInstance: boolean;
-  }>({ hardwareAcceleration: true, singleInstance: true });
+  }>({ hardwareAcceleration: true });
   let cacheStats = $state<CacheStats | null>(null);
   let clearingCache = $state(false);
   let clearCacheConfirming = $state(false);
   let clearCacheTimeout: ReturnType<typeof setTimeout> | null = null;
-  let cacheLimitPreview = $state(500);
-  let applyingCacheLimit = $state(false);
   let appVersion = $state("");
   let checkingUpdates = $state(false);
   let updateResult = $state<UpdateCheckResult | null>(null);
 
   const restartHardware = $derived(
     config.hardwareAcceleration !== startupConfig.hardwareAcceleration,
-  );
-  const restartSingleInstance = $derived(
-    config.singleInstance !== startupConfig.singleInstance,
   );
 
   onMount(() => {
@@ -90,21 +81,16 @@
     ]);
     if (cfg.status === "fulfilled") {
       config = cfg.value;
-      cacheLimitPreview = cfg.value.thumbnailCacheLimitMb;
     }
     if (restart.status === "fulfilled") {
       startupConfig = {
         hardwareAcceleration: restart.value.hardwareAcceleration
           ? !config.hardwareAcceleration
           : config.hardwareAcceleration,
-        singleInstance: restart.value.singleInstance
-          ? !config.singleInstance
-          : config.singleInstance,
       };
     } else if (cfg.status === "fulfilled") {
       startupConfig = {
         hardwareAcceleration: cfg.value.hardwareAcceleration,
-        singleInstance: cfg.value.singleInstance,
       };
     }
     if (stats.status === "fulfilled") cacheStats = stats.value;
@@ -131,13 +117,9 @@
       Math.floor(Math.log(bytes) / Math.log(1024)),
     );
     const value = bytes / 1024 ** index;
-    return `${value >= 10 || index === 0 ? Math.round(value) : value.toFixed(1)} ${units[index]}`;
-  }
-
-  function formatLimit(mb: number): string {
-    return mb >= 1024
-      ? `${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 1)} GB`
-      : `${mb} MB`;
+    const rounded =
+      value >= 10 || index === 0 ? Math.round(value) : Number(value.toFixed(1));
+    return `${rounded} ${units[index]}`;
   }
 
   function powerHint(): string {
@@ -169,19 +151,19 @@
     }
   }
 
-  async function handleSingleInstance(enabled: boolean) {
+  async function handleContextMenu(enabled: boolean) {
     try {
-      await invokeSetSingleInstance(enabled);
-      config = { ...config, singleInstance: enabled };
+      await invokeSetExplorerContextMenu(enabled);
+      contextMenu = enabled;
     } catch (e) {
       showToast({ message: String(e), color: "red" });
     }
   }
 
-  async function handleContextMenu(enabled: boolean) {
+  async function handleClearCacheOnExit(enabled: boolean) {
     try {
-      await invokeSetExplorerContextMenu(enabled);
-      contextMenu = enabled;
+      await invokeSetClearCacheOnExit(enabled);
+      config = { ...config, clearCacheOnExit: enabled };
     } catch (e) {
       showToast({ message: String(e), color: "red" });
     }
@@ -208,31 +190,6 @@
       await invokeOpenDefaultAppsSettings();
     } catch (e) {
       showToast({ message: String(e), color: "red" });
-    }
-  }
-
-  async function handleCacheLimit() {
-    const mb = Math.round(cacheLimitPreview);
-    if (mb === config.thumbnailCacheLimitMb) return;
-    applyingCacheLimit = true;
-    try {
-      const freed = await invokeSetThumbnailCacheLimit(mb);
-      config = { ...config, thumbnailCacheLimitMb: mb };
-      cacheStats = await invokeGetCacheStats();
-      if (freed > 0) {
-        showToast({
-          message: t("settings.system.toast.cacheLimit", {
-            size: formatLimit(mb),
-            freed: formatBytes(freed),
-          }),
-          color: "green",
-        });
-      }
-    } catch (e) {
-      showToast({ message: String(e), color: "red" });
-      cacheLimitPreview = config.thumbnailCacheLimitMb;
-    } finally {
-      applyingCacheLimit = false;
     }
   }
 
@@ -365,85 +322,6 @@
     </SettingsRow>
 
     <SettingsRow
-      label={t("settings.system.singleInstance.label")}
-      hint={t("settings.system.singleInstance.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            checked={config.singleInstance}
-            disabled={loading}
-            onchange={(e) => handleSingleInstance(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={config.singleInstance}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-
-    {#if restartSingleInstance}
-      <div
-        class="settings-row settings-subrow"
-        transition:slide={{ duration: appearance.reducedMotion ? 0 : 160 }}
-      >
-        <div class="settings-label-col">
-          <div class="settings-label-text">
-            <span class="settings-label"
-              >{t("settings.system.restart.label")}</span
-            >
-            <span class="settings-hint"
-              >{t("settings.system.restart.singleInstance")}</span
-            >
-          </div>
-        </div>
-        <div class="settings-control">
-          <button class="settings-action-btn yellow" onclick={handleRestart}
-            >{t("settings.system.restart.button")}</button
-          >
-        </div>
-      </div>
-    {/if}
-
-    <SettingsRow
-      label={t("settings.system.keepAwake.label")}
-      hint={t("settings.system.keepAwake.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            checked={systemPrefs.keepAwake}
-            onchange={(e) => systemPrefs.setKeepAwake(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={systemPrefs.keepAwake}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.system.pauseUnfocused.label")}
-      hint={t("settings.system.pauseUnfocused.hint")}
-    >
-      {#snippet control()}
-        <label class="toggle-row">
-          <input
-            type="checkbox"
-            checked={systemPrefs.pauseOnFocusLoss}
-            onchange={(e) =>
-              systemPrefs.setPauseOnFocusLoss(e.currentTarget.checked)}
-          />
-          <span class="toggle-track" class:on={systemPrefs.pauseOnFocusLoss}
-            ><span class="toggle-thumb"></span></span
-          >
-        </label>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
       label={t("settings.system.startupView.label")}
       hint={t("settings.system.startupView.hint")}
     >
@@ -490,9 +368,7 @@
         </label>
       {/snippet}
     </SettingsRow>
-  </SettingsGroup>
 
-  <SettingsGroup label={t("settings.system.group.tray")} icon="window">
     <SettingsRow
       label={t("settings.system.tray.showIcon.label")}
       hint={t("settings.system.tray.showIcon.hint")}
@@ -601,32 +477,28 @@
     </SettingsRow>
 
     <SettingsRow
-      label={t("settings.system.thumbnailLimit.label")}
-      hint={t("settings.system.thumbnailLimit.hint")}
+      label={t("settings.system.cacheCleaner.label")}
+      hint={t("settings.system.cacheCleaner.hint")}
     >
       {#snippet control()}
-        <div class="settings-slider-control">
+        <label class="toggle-row">
           <input
-            type="range"
-            min="100"
-            max="2000"
-            step="100"
-            bind:value={cacheLimitPreview}
-            onchange={handleCacheLimit}
-            disabled={applyingCacheLimit}
-            aria-label={t("settings.system.thumbnailLimit.aria")}
+            type="checkbox"
+            checked={config.clearCacheOnExit}
+            disabled={loading}
+            onchange={(e) => handleClearCacheOnExit(e.currentTarget.checked)}
           />
-          <span class="settings-slider-value"
-            >{formatLimit(cacheLimitPreview)}</span
+          <span class="toggle-track" class:on={config.clearCacheOnExit}
+            ><span class="toggle-thumb"></span></span
           >
-        </div>
+        </label>
       {/snippet}
     </SettingsRow>
 
     <SettingsRow
       label={t("settings.system.cache.label")}
       hint={cacheStats
-        ? `${formatBytes(cacheStats.total)} · ${t("settings.system.cache.hint")}`
+        ? `${formatBytes(cacheStats.thumbnails)} / ${formatBytes(cacheStats.thumbnailLimit)}`
         : t("settings.system.cache.calculating")}
     >
       {#snippet control()}
@@ -648,19 +520,6 @@
                 : t("settings.system.cache.clear")}
           </button>
         </div>
-      {/snippet}
-    </SettingsRow>
-
-    <SettingsRow
-      label={t("settings.system.appData.label")}
-      hint={t("settings.system.appData.hint")}
-    >
-      {#snippet control()}
-        <button
-          class="settings-action-btn"
-          onclick={() => handleOpenFolder("data")}
-          >{t("settings.system.cache.open")}</button
-        >
       {/snippet}
     </SettingsRow>
   </SettingsGroup>
