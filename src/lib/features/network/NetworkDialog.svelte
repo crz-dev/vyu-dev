@@ -1,40 +1,53 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
-  import { stat } from "@tauri-apps/plugin-fs";
   import { menuOut } from "$lib/features/menus/menuTransition";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import { ALL_EXTS_SET } from "$lib/shared/constants";
   import { normalizeNetworkAddress } from "$lib/shared/mediaKind";
+  import {
+    listOpticalDrives,
+    readOpticalDisc,
+    type OpticalDisc,
+    type OpticalDrive,
+    type OpticalEntry,
+  } from "$lib/features/media/discApi";
   import { listNetworkDirectory, type NetworkEntry } from "./api";
 
-  type LinkType = "web" | "smb" | "ftp" | "camera" | "file";
+  type LinkType = "web" | "disc" | "smb" | "ftp" | "camera";
 
-  const LINK_TYPES: LinkType[] = ["web", "camera", "smb", "ftp", "file"];
+  const LINK_TYPES: LinkType[] = ["web", "camera", "smb", "ftp", "disc"];
 
   const TYPE_LABEL_KEYS: Record<LinkType, string> = {
     web: "network.typeWeb",
+    disc: "network.typeDisc",
     smb: "network.typeSmb",
     ftp: "network.typeFtp",
     camera: "network.typeCamera",
-    file: "network.typeFile",
   };
 
-  const PLACEHOLDER_KEYS: Record<LinkType, string> = {
+  const PLACEHOLDER_KEYS: Record<Exclude<LinkType, "disc">, string> = {
     web: "network.placeholderWeb",
     smb: "network.placeholderSmb",
     ftp: "network.placeholderFtp",
     camera: "network.placeholderCamera",
-    file: "network.placeholderFile",
   };
 
   const HINT_KEYS: Record<LinkType, string> = {
     web: "network.hintWeb",
+    disc: "network.hintDisc",
     smb: "network.hintSmb",
     ftp: "network.hintFtp",
     camera: "network.hintCamera",
-    file: "network.hintFile",
+  };
+
+  const DISC_KIND_KEYS: Record<string, string> = {
+    "audio-cd": "media.disc.kindAudioCd",
+    dvd: "media.disc.kindDvd",
+    "blu-ray": "media.disc.kindBluRay",
+    data: "media.disc.kindData",
+    empty: "media.disc.kindEmpty",
   };
 
   let {
@@ -42,11 +55,13 @@
     initialAddress = "",
     onClose,
     onOpen,
+    onPlayDisc,
   }: {
     open: boolean;
     initialAddress?: string;
     onClose: () => void;
     onOpen: (url: string) => Promise<boolean>;
+    onPlayDisc: (disc: OpticalDisc, entry: OpticalEntry) => Promise<void>;
   } = $props();
 
   const t = locale.t;
@@ -65,9 +80,38 @@
   let inputEl = $state<HTMLInputElement | null>(null);
   let requestGen = 0;
 
+  let drives = $state<OpticalDrive[]>([]);
+  let disc = $state<OpticalDisc | null>(null);
+  let activeDrive = $state("");
+  let discLoading = $state(false);
+  let discError = $state("");
+  let discRequestGen = 0;
+  let discMenuOpen = $state(false);
+  let discSelectEl = $state<HTMLDivElement | null>(null);
+  let selectedEntryPath = $state("");
+
   const typeLabel = $derived(t(TYPE_LABEL_KEYS[linkType]));
-  const placeholder = $derived(t(PLACEHOLDER_KEYS[linkType]));
+  const placeholder = $derived(
+    linkType === "disc" ? "" : t(PLACEHOLDER_KEYS[linkType]),
+  );
   const hint = $derived(t(HINT_KEYS[linkType]));
+  const selectedEntry = $derived(
+    disc?.entries.find((entry) => entry.path === selectedEntryPath) ?? null,
+  );
+  const discTriggerLabel = $derived.by(() => {
+    if (discLoading) return t("media.disc.loading");
+    if (discError) return t("network.discUnavailable");
+    if (!disc) {
+      return drives.length === 0
+        ? t("media.disc.noDrive")
+        : t("media.disc.noDisc");
+    }
+    if (!selectedEntry) return t("media.disc.empty");
+    return `${disc.letter}: ${discEntryName(selectedEntry)}`;
+  });
+  const discMenuEnabled = $derived(
+    !discLoading && (!!discError || (!!disc && disc.entries.length > 0)),
+  );
 
   function detectLinkType(value: string): LinkType | null {
     const trimmed = value.trim().toLowerCase();
@@ -86,7 +130,7 @@
     if (/^(rtsp|rtsps|rtmp|rtmps|udp|rtp):\/\//.test(trimmed)) {
       return "camera";
     }
-    if (/^[a-z]:[\\/]/.test(trimmed)) return "file";
+    if (/^[a-z]:[\\/]/.test(trimmed)) return "web";
     // A bare dotted filename such as movie.mkv stays undetected so it is not
     // mistaken for a website.
     if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(trimmed)) {
@@ -94,7 +138,6 @@
       const ext = trimmed.split(".").pop() ?? "";
       if (!ALL_EXTS_SET.has(ext)) return "web";
     }
-    if (isDirectMedia(trimmed)) return "file";
     return null;
   }
 
@@ -114,7 +157,10 @@
       linkType = type;
       resetBrowseState();
     }
-    setTimeout(() => inputEl?.focus(), 0);
+    if (type !== "disc") {
+      discMenuOpen = false;
+      setTimeout(() => inputEl?.focus(), 0);
+    }
   }
 
   // Pasting a recognizable scheme switches to the matching type.
@@ -220,17 +266,10 @@
     }
     if (type === "web") {
       showBrowser = false;
-      await openTarget(ensureWebScheme(value));
-      return;
-    }
-    if (type === "file") {
-      showBrowser = false;
-      const info = await stat(value).catch(() => null);
-      if (!info || info.isDirectory) {
-        error = t("network.fileNotFound");
-        return;
-      }
-      await openTarget(value);
+      const target = /^[a-z]:[\\/]/i.test(value)
+        ? value
+        : ensureWebScheme(value);
+      await openTarget(target);
       return;
     }
     showBrowser = false;
@@ -238,6 +277,7 @@
   }
 
   async function openAddress() {
+    if (linkType === "disc") return;
     const value = address.trim();
     if (!value) return;
     await openAsType(linkType, value);
@@ -267,6 +307,112 @@
     return `${(size / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
 
+  function formatDuration(seconds: number): string {
+    const total = Math.max(0, Math.floor(seconds));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    return hours > 0
+      ? `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+      : `${minutes}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function kindLabel(kind: string): string {
+    return t(DISC_KIND_KEYS[kind] ?? "media.disc.kindData");
+  }
+
+  function discEntryName(entry: OpticalEntry): string {
+    if (!entry.path.startsWith("vyu-disc://")) {
+      return entry.label || entry.path;
+    }
+    return entry.mediaKind === "audio"
+      ? t("media.disc.trackN", { n: entry.number })
+      : t("media.disc.titleN", { n: entry.number });
+  }
+
+  function discEntryMeta(entry: OpticalEntry): string {
+    return entry.durationSecs != null
+      ? formatDuration(entry.durationSecs)
+      : formatSize(entry.sizeBytes);
+  }
+
+  async function loadDisc(drive: string) {
+    const gen = ++discRequestGen;
+    const previousEntry = selectedEntryPath;
+    discLoading = true;
+    discError = "";
+    disc = null;
+    activeDrive = drive;
+    try {
+      const info = await readOpticalDisc(drive);
+      if (gen !== discRequestGen) return;
+      disc = info;
+      selectedEntryPath =
+        info.entries.find((entry) => entry.path === previousEntry)?.path ??
+        info.entries[0]?.path ??
+        "";
+    } catch (e) {
+      if (gen !== discRequestGen) return;
+      console.error("Failed to read optical disc:", e);
+      discError = t("media.disc.readError", { error: String(e) });
+    } finally {
+      if (gen === discRequestGen) discLoading = false;
+    }
+  }
+
+  async function refreshDisc() {
+    const gen = ++discRequestGen;
+    discLoading = true;
+    discError = "";
+    try {
+      const list = await listOpticalDrives();
+      if (gen !== discRequestGen) return;
+      drives = list;
+      const next =
+        list.find((drive) => drive.hasMedia && drive.path === activeDrive) ??
+        list.find((drive) => drive.hasMedia);
+      if (!next) {
+        disc = null;
+        activeDrive = "";
+        selectedEntryPath = "";
+        discMenuOpen = false;
+        discLoading = false;
+        return;
+      }
+      activeDrive = next.path;
+      discLoading = false;
+      await loadDisc(next.path);
+    } catch (e) {
+      if (gen !== discRequestGen) return;
+      console.error("Failed to list optical drives:", e);
+      drives = [];
+      disc = null;
+      selectedEntryPath = "";
+      discError = t("media.disc.readError", { error: String(e) });
+      discLoading = false;
+    }
+  }
+
+  function selectDiscEntry(entry: OpticalEntry) {
+    selectedEntryPath = entry.path;
+    discMenuOpen = false;
+  }
+
+  async function playSelectedDisc() {
+    if (selectedEntry) await openDiscEntry(selectedEntry);
+  }
+
+  async function openDiscEntry(entry: OpticalEntry) {
+    if (!disc) return;
+    const selected = disc;
+    onClose();
+    try {
+      await onPlayDisc(selected, entry);
+    } catch (e) {
+      console.error("Failed to play optical disc entry:", e);
+    }
+  }
+
   $effect(() => {
     if (!open) return;
     const requested = initialAddress;
@@ -276,6 +422,7 @@
       error = "";
       history = [];
       typeMenuOpen = false;
+      discMenuOpen = false;
       showBrowser = false;
       const detected = requested ? detectLinkType(requested) : null;
       if (detected) linkType = detected;
@@ -285,10 +432,20 @@
       } else if (!address && currentUrl) {
         address = currentUrl;
       }
-      if (!requested && currentUrl) pendingBrowse = currentUrl;
+      if (!requested && linkType !== "disc" && currentUrl) {
+        pendingBrowse = currentUrl;
+      }
     });
     if (pendingBrowse) void browse(pendingBrowse);
-    setTimeout(() => inputEl?.focus(), 30);
+    if (linkType !== "disc") setTimeout(() => inputEl?.focus(), 30);
+  });
+
+  $effect(() => {
+    if (!open || linkType !== "disc") return;
+    void refreshDisc();
+    return () => {
+      discRequestGen++;
+    };
   });
 
   $effect(() => {
@@ -342,12 +499,29 @@
   });
 
   $effect(() => {
+    if (!discMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (discSelectEl && !discSelectEl.contains(e.target as Node)) {
+        discMenuOpen = false;
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown, true);
+    };
+  });
+
+  $effect(() => {
     if (!open) return;
     const onKeydown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       if (typeMenuOpen) {
         typeMenuOpen = false;
+        return;
+      }
+      if (discMenuOpen) {
+        discMenuOpen = false;
         return;
       }
       onClose();
@@ -485,6 +659,22 @@
                             d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"
                           /></svg
                         >
+                      {:else if type === "disc"}
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          ><circle cx="12" cy="12" r="9" /><circle
+                            cx="12"
+                            cy="12"
+                            r="2.4"
+                          /><path d="M12 3a9 9 0 0 1 8.5 6" /></svg
+                        >
                       {:else if type === "camera"}
                         <svg
                           width="14"
@@ -547,20 +737,6 @@
                             d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"
                           /></svg
                         >
-                      {:else}
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          ><path
-                            d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
-                          /><polyline points="14 2 14 8 20 8" /></svg
-                        >
                       {/if}
                     </span>
                     <span class="link-type-label"
@@ -598,49 +774,173 @@
               </div>
             {/if}
           </div>
-          <div class="network-address-wrap">
-            <input
-              bind:this={inputEl}
-              bind:value={address}
-              class="network-address"
-              type="text"
-              spellcheck="false"
-              autocomplete="off"
-              data-type={linkType}
-              aria-label={t("network.address")}
-              oninput={handleAddressInput}
-            />
-            {#if !address}
-              {#key linkType}
-                <span
-                  class="network-address-placeholder"
-                  aria-hidden="true"
-                  in:fly={{
-                    y: 3,
-                    duration: appearance.reducedMotion ? 0 : 110,
-                    delay: appearance.reducedMotion ? 0 : 60,
-                  }}
-                  out:fade={{ duration: appearance.reducedMotion ? 0 : 70 }}
+          {#if linkType === "disc"}
+            <div class="disc-select" bind:this={discSelectEl}>
+              <button
+                type="button"
+                class="disc-trigger"
+                aria-expanded={discMenuOpen}
+                disabled={!discMenuEnabled}
+                onclick={() => (discMenuOpen = !discMenuOpen)}
+              >
+                <span class="disc-trigger-label">{discTriggerLabel}</span>
+                <svg
+                  class="chevron"
+                  class:open={discMenuOpen}
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg
                 >
-                  {placeholder}
-                </span>
-              {/key}
-            {/if}
-          </div>
-          <button
-            type="submit"
-            class="network-open-btn"
-            disabled={loading || !address.trim()}
-          >
-            {loading ? t("network.loadingShort") : t("network.open")}
-          </button>
+              </button>
+              <button
+                type="button"
+                class="disc-refresh-icon"
+                onclick={() => void refreshDisc()}
+                disabled={discLoading}
+                title={t("media.disc.refresh")}
+                aria-label={t("media.disc.refresh")}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  ><path d="M20 11a8 8 0 1 0-2.34 5.66" /><path
+                    d="M20 4v7h-7"
+                  /></svg
+                >
+              </button>
+              {#if discMenuOpen}
+                <div
+                  class="app-dropdown-menu disc-menu"
+                  transition:fly={{
+                    y: -4,
+                    duration: appearance.reducedMotion ? 0 : 140,
+                    opacity: 0.08,
+                  }}
+                >
+                  {#if drives.length > 1}
+                    <div
+                      class="disc-drives"
+                      role="group"
+                      aria-label={t("media.disc.title")}
+                    >
+                      {#each drives as drive (drive.path)}
+                        <button
+                          type="button"
+                          class="disc-drive"
+                          class:active={drive.path === activeDrive}
+                          disabled={!drive.hasMedia || discLoading}
+                          onclick={() => void loadDisc(drive.path)}
+                        >
+                          <span class="disc-drive-letter">{drive.letter}:</span>
+                          <span>{drive.label || kindLabel(drive.kind)}</span>
+                        </button>
+                      {/each}
+                    </div>
+                  {/if}
+                  {#if disc?.encrypted}
+                    <p class="disc-menu-warning">
+                      {t("media.disc.encrypted")}
+                    </p>
+                  {/if}
+                  {#if discLoading}
+                    <p class="network-state">{t("media.disc.loading")}</p>
+                  {:else if discError}
+                    <p class="network-state">{discError}</p>
+                  {:else if drives.length === 0}
+                    <p class="network-state">{t("media.disc.noDrive")}</p>
+                  {:else if !disc}
+                    <p class="network-state">{t("media.disc.noDisc")}</p>
+                  {:else if disc.entries.length === 0}
+                    <p class="network-state">{t("media.disc.empty")}</p>
+                  {:else}
+                    {#each disc.entries as entry (entry.path)}
+                      <button
+                        type="button"
+                        class="app-dropdown-item disc-menu-item"
+                        class:active={entry.path === selectedEntryPath}
+                        onclick={() => selectDiscEntry(entry)}
+                      >
+                        <span class="disc-menu-name"
+                          >{discEntryName(entry)}</span
+                        >
+                        {#if entry.label}
+                          <span class="disc-menu-tag">{entry.label}</span>
+                        {/if}
+                        <span class="disc-menu-meta"
+                          >{discEntryMeta(entry)}</span
+                        >
+                      </button>
+                    {/each}
+                  {/if}
+                </div>
+              {/if}
+            </div>
+            <button
+              type="button"
+              class="network-open-btn"
+              onclick={() => void playSelectedDisc()}
+              disabled={!selectedEntry || discLoading}
+            >
+              {t("media.playback.play")}
+            </button>
+          {:else}
+            <div class="network-address-wrap">
+              <input
+                bind:this={inputEl}
+                bind:value={address}
+                class="network-address"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                data-type={linkType}
+                aria-label={t("network.address")}
+                oninput={handleAddressInput}
+              />
+              {#if !address}
+                {#key linkType}
+                  <span
+                    class="network-address-placeholder"
+                    aria-hidden="true"
+                    in:fly={{
+                      y: 3,
+                      duration: appearance.reducedMotion ? 0 : 110,
+                      delay: appearance.reducedMotion ? 0 : 60,
+                    }}
+                    out:fade={{ duration: appearance.reducedMotion ? 0 : 70 }}
+                  >
+                    {placeholder}
+                  </span>
+                {/key}
+              {/if}
+            </div>
+            <button
+              type="submit"
+              class="network-open-btn"
+              disabled={loading || !address.trim()}
+            >
+              {loading ? t("network.loadingShort") : t("network.open")}
+            </button>
+          {/if}
         </form>
 
         {#if error}
           <p class="network-error">{error}</p>
         {/if}
 
-        {#if showBrowser && (loading || entries.length > 0 || currentUrl)}
+        {#if showBrowser && linkType !== "disc" && (loading || entries.length > 0 || currentUrl)}
           <div class="network-browser">
             <div class="network-browser-bar">
               <button
@@ -1098,6 +1398,189 @@
     grid-area: 1 / 1;
     margin: 0;
     color: var(--text-hint);
+    font-size: 11px;
+    line-height: 15px;
+  }
+
+  .disc-select {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    height: 34px;
+    border-radius: 8px;
+    border: 0.5px solid var(--bg-border);
+    background: color-mix(in srgb, var(--bg-primary) 80%, transparent);
+    box-sizing: border-box;
+  }
+
+  .disc-select:focus-within {
+    border-color: var(--yellow-border);
+    box-shadow: 0 0 0 1px var(--yellow-border-subtle);
+  }
+
+  .disc-trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .disc-trigger:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .disc-trigger-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .disc-trigger .chevron {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    transition: transform 0.15s;
+  }
+
+  .disc-trigger .chevron.open {
+    transform: rotate(180deg);
+  }
+
+  .disc-refresh-icon {
+    width: 30px;
+    height: 100%;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-left: 0.5px solid var(--bg-border);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .disc-refresh-icon:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
+
+  .disc-refresh-icon:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .network-dialog .disc-menu {
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    max-height: min(300px, 44vh);
+    overflow-y: auto;
+    padding: 5px;
+  }
+
+  .disc-menu .network-state {
+    padding: 18px 12px;
+  }
+
+  .disc-drives {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .disc-menu .disc-drives {
+    padding: 5px 5px 7px;
+    margin-bottom: 4px;
+    border-bottom: 0.5px solid var(--bg-border);
+  }
+
+  .disc-drive {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: 0.5px solid var(--bg-border);
+    background: color-mix(in srgb, var(--bg-elevated) 65%, transparent);
+    color: var(--text-secondary);
+    font-family: var(--font-family);
+    font-size: 11px;
+    cursor: pointer;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+
+  .disc-drive:hover:not(:disabled),
+  .disc-drive.active {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+  }
+
+  .disc-drive:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .disc-drive-letter {
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+  }
+
+  .disc-menu-item {
+    width: 100%;
+  }
+
+  .disc-menu-item.active {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+  }
+
+  .disc-menu-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .disc-menu-tag {
+    flex-shrink: 0;
+    color: var(--text-hint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+
+  .disc-menu-meta {
+    flex-shrink: 0;
+    color: var(--text-hint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+
+  .disc-menu-warning {
+    margin: 0;
+    padding: 8px 10px;
+    border-top: 0.5px solid var(--bg-border);
+    color: var(--yellow-soft);
     font-size: 11px;
     line-height: 15px;
   }
