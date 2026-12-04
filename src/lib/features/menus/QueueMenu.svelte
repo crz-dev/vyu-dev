@@ -8,6 +8,7 @@
   import { getFileName, getParentFolder } from "$lib/services/files";
   import { showToast } from "$lib/components/toast.svelte";
   import Marquee from "$lib/components/Marquee.svelte";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
   const t = locale.t;
@@ -42,13 +43,6 @@
   let clearConfirm = $state(false);
   let clearTimer: ReturnType<typeof setTimeout> | undefined;
   let savingPlaylist = $state(false);
-
-  let intervalTrackEl: HTMLDivElement | null = $state(null);
-  let intervalDragging = $state(false);
-  let intervalDragPct = $state<number | null>(null);
-  let intervalVisualPct = $derived(
-    intervalDragPct ?? intervalPct(slideshow.intervalSec),
-  );
 
   function refreshScrollbarMetrics(): boolean {
     const el = listEl;
@@ -169,58 +163,6 @@
       // Pointer capture can already be gone after a cancel.
     }
     resetDrag();
-  }
-
-  function intervalPct(value: number): number {
-    if (value <= 15) {
-      return ((value - 1) / 14) * 50;
-    }
-    return 50 + ((value - 15) / 15) * 50;
-  }
-
-  function intervalFromPct(pct: number): number {
-    if (pct <= 50) {
-      return 1 + (pct / 50) * 14;
-    }
-    return 15 + ((pct - 50) / 50) * 15;
-  }
-
-  function updateIntervalFromX(clientX: number) {
-    if (!intervalTrackEl) return;
-    const rect = intervalTrackEl.getBoundingClientRect();
-    const pct = Math.max(
-      0,
-      Math.min(100, ((clientX - rect.left) / rect.width) * 100),
-    );
-    intervalDragPct = pct;
-    slideshow.intervalSec = Math.max(
-      1,
-      Math.min(30, Math.round(intervalFromPct(pct))),
-    );
-  }
-
-  function handleIntervalPointerDown(e: PointerEvent) {
-    if (!intervalTrackEl) return;
-    intervalDragging = true;
-    intervalTrackEl.setPointerCapture(e.pointerId);
-    updateIntervalFromX(e.clientX);
-  }
-
-  function handleIntervalPointerMove(e: PointerEvent) {
-    if (!intervalDragging) return;
-    e.preventDefault();
-    updateIntervalFromX(e.clientX);
-  }
-
-  function handleIntervalPointerUp(e: PointerEvent) {
-    if (!intervalDragging) return;
-    intervalDragging = false;
-    intervalDragPct = null;
-    try {
-      intervalTrackEl?.releasePointerCapture(e.pointerId);
-    } catch {
-      // Pointer capture can already be gone after a cancel.
-    }
   }
 
   function clampMenuPosition() {
@@ -646,32 +588,15 @@
           >
           <span class="queue-interval-value">{slideshow.intervalSec}s</span>
         </div>
-        <div
-          class="color-slider-track queue-interval-track"
-          bind:this={intervalTrackEl}
-          role="slider"
-          tabindex="0"
-          aria-valuemin={1}
-          aria-valuemax={30}
-          aria-valuenow={slideshow.intervalSec}
-          aria-label={t("menus.slideshow.intervalAria")}
-          onpointerdown={handleIntervalPointerDown}
-          onpointermove={handleIntervalPointerMove}
-          onpointerup={handleIntervalPointerUp}
-          onpointercancel={handleIntervalPointerUp}
-        >
-          <div
-            class="color-slider-fill"
-            style="width: {intervalVisualPct}%"
-          ></div>
-          <div
-            class="color-slider-scrubber"
-            style="left: {intervalVisualPct}%"
-            role="button"
-            tabindex="0"
-            aria-label={t("menus.common.scrubber")}
-          ></div>
-        </div>
+        <RangeSlider
+          min={1}
+          max={30}
+          step={1}
+          value={slideshow.intervalSec}
+          ariaLabel={t("menus.slideshow.intervalAria")}
+          ariaValueText={`${slideshow.intervalSec}s`}
+          oninput={(v) => (slideshow.intervalSec = v)}
+        />
       </div>
 
       <div class="queue-footer-actions">

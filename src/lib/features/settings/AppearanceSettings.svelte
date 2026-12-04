@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
@@ -117,16 +118,17 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="80"
-            max="225"
-            step="5"
-            aria-label={t("settings.appearance.scale.aria")}
+          <RangeSlider
+            min={80}
+            max={225}
+            step={5}
+            ariaLabel={t("settings.appearance.scale.aria")}
+            ariaValueText={`${scalePreview}%`}
+            formatValue={(v) => `${v}%`}
             value={scalePreview}
-            oninput={(e) => (scalePreview = Number(e.currentTarget.value))}
-            onchange={(e) =>
-              appearance.setUiScale(Number(e.currentTarget.value) / 100)}
+            presets={[{ value: 100, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (scalePreview = v)}
+            onchange={(v) => appearance.setUiScale(v / 100)}
           />
           <span class="settings-slider-value">{scalePreview}%</span>
         </div>

@@ -4,12 +4,10 @@ import { appearance } from "$lib/features/theme/appearance.svelte";
 const CUSTOM_TRACK_SELECTOR = [
   ".playback-slider-track",
   ".retro-slider-track-vertical",
-  ".color-slider-track",
   ".eq-slider-track",
   ".pip-volume-track",
   ".pip-progress",
   ".pip-audio-progress",
-  ".view-density-track",
 ].join(",");
 
 const CUSTOM_ANIM_CLASS = "slider-click-anim";

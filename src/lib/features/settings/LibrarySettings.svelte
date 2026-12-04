@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import { library } from "$lib/features/library/library.svelte";
@@ -171,17 +172,17 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="4"
-            max="32"
-            step="2"
-            aria-label={t("settings.library.privacy.blur.aria")}
+          <RangeSlider
+            min={4}
+            max={32}
+            step={2}
+            ariaLabel={t("settings.library.privacy.blur.aria")}
+            ariaValueText={`${privacyBlurPreview}px`}
+            formatValue={(v) => `${v}px`}
             value={privacyBlurPreview}
-            oninput={(e) =>
-              (privacyBlurPreview = Number(e.currentTarget.value))}
-            onchange={(e) =>
-              library.setPrivacyBlur(Number(e.currentTarget.value))}
+            presets={[{ value: 12, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (privacyBlurPreview = v)}
+            onchange={(v) => library.setPrivacyBlur(v)}
           />
           <span class="settings-slider-value" style="min-width: 54px"
             >{privacyBlurPreview}px</span

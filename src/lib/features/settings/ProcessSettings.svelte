@@ -1,5 +1,6 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import {
@@ -125,17 +126,18 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="0"
-            max="3"
-            step="1"
-            aria-label={t("settings.process.quality.aria")}
-            aria-valuetext={exportQualityLabel(qualityPreview)}
+          <RangeSlider
+            min={0}
+            max={3}
+            step={1}
+            ariaLabel={t("settings.process.quality.aria")}
+            ariaValueText={exportQualityLabel(qualityPreview)}
+            formatValue={exportQualityLabel}
             value={qualityPreview}
-            oninput={(e) => (qualityPreview = Number(e.currentTarget.value))}
-            onchange={(e) => {
-              const level = exportQualityLevels[Number(e.currentTarget.value)];
+            presets={[{ value: 1, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (qualityPreview = v)}
+            onchange={(v) => {
+              const level = exportQualityLevels[v];
               if (level) conversionPrefs.setQuality(level);
             }}
           />

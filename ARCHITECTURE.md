@@ -52,8 +52,8 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - **Profiles and settings transfer:** `features/profiles/*`, `services/storage.ts`.
 - **Theme, appearance, accessibility:** `features/{theme,accessibility}/*`, `features/menus/accessibility.svelte.ts`, `styles/*`.
 - **Add/remove a media format:** `shared/constants.ts`, `src-tauri/src/constants.rs`, `shared/mediaKind.ts`, `commands/{thumbnail,display,conversion}.rs`, comic page handling in `commands/comics.rs`, and file associations in `src-tauri/tauri.conf.json`.
-- **App shell, dialogs, shared UI:** `components/*`, `features/dialogs/*`, `shared/pageProps.ts`.
-- **Slider click animation:** `services/sliderAnimation.ts` installs the delegated pointer behavior for native and custom sliders; slider transition styles live in `styles/components.css` and `styles/pip.css`.
+- **App shell, dialogs, shared UI:** `components/*` (`components/RangeSlider.svelte` owns the shared horizontal slider geometry, presets, and keyboard/pointer behavior), `features/dialogs/*`, `shared/pageProps.ts`.
+- **Slider click animation:** `services/sliderAnimation.ts` installs the delegated pointer behavior for native and custom sliders; `components/RangeSlider.svelte` handles its own glide. Slider transition styles live in `styles/components.css` and `styles/pip.css`.
 
 ### Rust command map
 

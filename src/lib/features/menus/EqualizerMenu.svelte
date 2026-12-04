@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import { menuOut } from "$lib/features/menus/menuTransition";
   import { eqStore } from "$lib/features/equalizer/equalizer-store.svelte";
   import { formatFreq, formatDb } from "$lib/features/equalizer/bandConfig";
@@ -156,11 +157,6 @@
   function handleBandInput(index: number, e: Event) {
     const target = e.target as HTMLInputElement;
     eqStore.setBand(index, Number(target.value));
-  }
-
-  function handleGainInput(e: Event) {
-    const target = e.target as HTMLInputElement;
-    eqStore.setOutputGain(Number(target.value));
   }
 
   function curvePath(): string {
@@ -523,47 +519,22 @@
             </svg>
             {t("menus.eq.gain")}
           </span>
-          <div class="eq-gain-track">
-            <div class="eq-gain-center"></div>
-            <div
-              class="eq-gain-fill"
-              style:width="{((eqStore.outputGain + 12) / 24) * 100}%"
-            ></div>
-            <button
-              class="eq-gain-marker"
-              class:active={eqStore.outputGain === -12}
-              style:left="0%"
-              onclick={() => eqStore.setOutputGain(-12)}
-              aria-label={t("menus.eq.minGain")}
-            ></button>
-            <button
-              class="eq-gain-marker"
-              class:active={eqStore.outputGain === 0}
-              style:left="50%"
-              onclick={() => eqStore.setOutputGain(0)}
-              aria-label={t("menus.eq.zeroGain")}
-            ></button>
-            <button
-              class="eq-gain-marker"
-              class:active={eqStore.outputGain === 12}
-              style:left="100%"
-              onclick={() => eqStore.setOutputGain(12)}
-              aria-label={t("menus.eq.maxGain")}
-            ></button>
-            <input
-              type="range"
-              class="eq-gain-input"
-              min="-12"
-              max="12"
-              step="1"
-              value={eqStore.outputGain}
-              oninput={handleGainInput}
-            />
-            <div
-              class="eq-knob eq-gain-knob"
-              style:left="{((eqStore.outputGain + 12) / 24) * 100}%"
-            ></div>
-          </div>
+          <RangeSlider
+            min={-12}
+            max={12}
+            step={1}
+            origin="center"
+            value={eqStore.outputGain}
+            ariaLabel={t("menus.eq.gain")}
+            showTooltip
+            formatValue={formatDb}
+            presets={[
+              { value: -12, ariaLabel: t("menus.eq.minGain") },
+              { value: 0, ariaLabel: t("menus.eq.zeroGain") },
+              { value: 12, ariaLabel: t("menus.eq.maxGain") },
+            ]}
+            oninput={(v) => eqStore.setOutputGain(v)}
+          />
           <span class="eq-gain-value">{formatDb(eqStore.outputGain)}</span>
         </div>
       </div>

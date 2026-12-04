@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
   import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
@@ -191,19 +192,17 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="0"
-            max="900"
-            step="30"
-            aria-label={t("settings.playback.threshold.aria")}
+          <RangeSlider
+            min={0}
+            max={900}
+            step={30}
+            ariaLabel={t("settings.playback.threshold.aria")}
+            ariaValueText={formatResumeThreshold(thresholdPreview)}
+            formatValue={(v) => formatResumeThreshold(900 - v)}
             value={900 - thresholdPreview}
-            oninput={(e) =>
-              (thresholdPreview = 900 - Number(e.currentTarget.value))}
-            onchange={(e) =>
-              playbackPrefs.setResumeThreshold(
-                900 - Number(e.currentTarget.value),
-              )}
+            presets={[{ value: 870, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (thresholdPreview = 900 - v)}
+            onchange={(v) => playbackPrefs.setResumeThreshold(900 - v)}
           />
           <span class="settings-slider-value" style="min-width: 54px"
             >{formatResumeThreshold(thresholdPreview)}</span
@@ -261,17 +260,20 @@
       {#snippet control()}
         <div class="settings-control-inline">
           <div class="settings-slider-control">
-            <input
-              type="range"
-              min="5"
-              max="120"
-              step="5"
-              aria-label={t("settings.playback.sleep.aria")}
+            <RangeSlider
+              min={5}
+              max={120}
+              step={5}
+              ariaLabel={t("settings.playback.sleep.aria")}
+              ariaValueText={t("settings.playback.sleep.minutes", {
+                count: sleepMinutesPreview,
+              })}
+              formatValue={(v) =>
+                t("settings.playback.sleep.minutes", { count: v })}
               value={sleepMinutesPreview}
-              oninput={(e) =>
-                (sleepMinutesPreview = Number(e.currentTarget.value))}
-              onchange={(e) =>
-                handleSleepMinutes(Number(e.currentTarget.value))}
+              presets={[{ value: 30, ariaLabel: t("common.reset") }]}
+              oninput={(v) => (sleepMinutesPreview = v)}
+              onchange={handleSleepMinutes}
             />
             <span class="settings-slider-value" style="min-width: 54px"
               >{t("settings.playback.sleep.minutes", {
@@ -294,16 +296,17 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="0.1"
-            max="3"
-            step="0.05"
-            aria-label={t("settings.playback.defaultSpeed.aria")}
+          <RangeSlider
+            min={0.1}
+            max={3}
+            step={0.05}
+            ariaLabel={t("settings.playback.defaultSpeed.aria")}
+            ariaValueText={formatSpeed(speedPreview)}
+            formatValue={formatSpeed}
             value={speedPreview}
-            oninput={(e) => (speedPreview = Number(e.currentTarget.value))}
-            onchange={(e) =>
-              playbackPrefs.setDefaultSpeed(Number(e.currentTarget.value))}
+            presets={[{ value: 1, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (speedPreview = v)}
+            onchange={(v) => playbackPrefs.setDefaultSpeed(v)}
           />
           <span class="settings-slider-value">{formatSpeed(speedPreview)}</span>
         </div>
@@ -339,25 +342,28 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="1"
+          <RangeSlider
+            min={1}
             max={playbackPrefs.relativeSeek ? 100 : 60}
-            step="1"
-            aria-label={t("settings.playback.seekStep.aria")}
+            step={1}
+            ariaLabel={t("settings.playback.seekStep.aria")}
+            ariaValueText={playbackPrefs.relativeSeek
+              ? `${relativeSeekPreview}%`
+              : `${seekPreview}s`}
+            formatValue={(v) =>
+              playbackPrefs.relativeSeek ? `${v}%` : `${v}s`}
             value={playbackPrefs.relativeSeek
               ? relativeSeekPreview
               : seekPreview}
-            oninput={(e) => {
-              const value = Number(e.currentTarget.value);
-              if (playbackPrefs.relativeSeek) relativeSeekPreview = value;
-              else seekPreview = value;
+            presets={[{ value: 5, ariaLabel: t("common.reset") }]}
+            oninput={(v) => {
+              if (playbackPrefs.relativeSeek) relativeSeekPreview = v;
+              else seekPreview = v;
             }}
-            onchange={(e) => {
-              const value = Number(e.currentTarget.value);
+            onchange={(v) => {
               if (playbackPrefs.relativeSeek)
-                playbackPrefs.setRelativeSeekStep(value);
-              else playbackPrefs.setSeekStep(value);
+                playbackPrefs.setRelativeSeekStep(v);
+              else playbackPrefs.setSeekStep(v);
             }}
           />
           <span class="settings-slider-value">
@@ -405,16 +411,20 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="0"
-            max="2000"
-            step="5"
-            aria-label={t("settings.playback.audioDelay.aria")}
+          <RangeSlider
+            min={0}
+            max={2000}
+            step={5}
+            ariaLabel={t("settings.playback.audioDelay.aria")}
+            ariaValueText={t("settings.playback.audioDelay.value", {
+              count: delayPreview,
+            })}
+            formatValue={(v) =>
+              t("settings.playback.audioDelay.value", { count: v })}
             value={delayPreview}
-            oninput={(e) => (delayPreview = Number(e.currentTarget.value))}
-            onchange={(e) =>
-              playbackPrefs.setAudioDelayMs(Number(e.currentTarget.value))}
+            presets={[{ value: 0, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (delayPreview = v)}
+            onchange={(v) => playbackPrefs.setAudioDelayMs(v)}
           />
           <span class="settings-slider-value" style="min-width: 64px"
             >{t("settings.playback.audioDelay.value", {
@@ -513,16 +523,17 @@
     >
       {#snippet control()}
         <div class="settings-slider-control">
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            aria-label={t("settings.playback.defaultVolume.aria")}
+          <RangeSlider
+            min={0}
+            max={1}
+            step={0.05}
+            ariaLabel={t("settings.playback.defaultVolume.aria")}
+            ariaValueText={formatVolume(volumePreview)}
+            formatValue={formatVolume}
             value={volumePreview}
-            oninput={(e) => (volumePreview = Number(e.currentTarget.value))}
-            onchange={(e) =>
-              playbackPrefs.setDefaultVolume(Number(e.currentTarget.value))}
+            presets={[{ value: 0.5, ariaLabel: t("common.reset") }]}
+            oninput={(v) => (volumePreview = v)}
+            onchange={(v) => playbackPrefs.setDefaultVolume(v)}
           />
           <span class="settings-slider-value"
             >{formatVolume(volumePreview)}</span

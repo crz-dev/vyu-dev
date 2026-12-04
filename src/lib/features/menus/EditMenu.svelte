@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
+  import RangeSlider from "$lib/components/RangeSlider.svelte";
   import { editing } from "$lib/features/editing/editing.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
@@ -28,9 +29,6 @@
   let colorRowOpen = $state(false);
   let activeColorTool: "brightness" | "contrast" | "saturation" | "hue" | null =
     $state(null);
-  let sliderHovered = $state(false);
-  let trackEl: HTMLDivElement | null = $state(null);
-  let isDragging = $state(false);
   let localBrightness = $state(1);
   let localContrast = $state(1);
   let localSaturation = $state(1);
@@ -39,9 +37,6 @@
   let rotateRowOpen = $state(false);
   let activeRotateTool: "90-right" | "90-left" | "180" | "custom" | null =
     $state(null);
-  let rotateTrackEl: HTMLDivElement | null = $state(null);
-  let isRotateDragging = $state(false);
-  let rotateSliderHovered = $state(false);
   let localRotationAngle = $state(0);
   let flipRowOpen = $state(false);
   let cropRowOpen = $state(false);
@@ -103,11 +98,9 @@
       resetConfirming = false;
       colorRowOpen = false;
       activeColorTool = null;
-      sliderHovered = false;
       pinned = false;
       rotateRowOpen = false;
       activeRotateTool = null;
-      rotateSliderHovered = false;
       flipRowOpen = false;
       cropRowOpen = false;
       activeCropTool = null;
@@ -185,64 +178,8 @@
     }
   }
 
-  function updateValueFromX(clientX: number) {
-    if (!trackEl || !activeColorTool) return;
-    const rect = trackEl.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = Math.max(0, Math.min(1, x / rect.width));
-
-    let val: number;
-    if (activeColorTool === "hue") {
-      val = -180 + pct * 360;
-      val = Math.round(val);
-    } else {
-      val = pct * 2;
-      val = Math.round(val * 100) / 100;
-    }
-
-    switch (activeColorTool) {
-      case "brightness":
-        localBrightness = val;
-        editing.setBrightness(snapValue(val));
-        break;
-      case "contrast":
-        localContrast = val;
-        editing.setContrast(snapValue(val));
-        break;
-      case "saturation":
-        localSaturation = val;
-        editing.setSaturation(snapValue(val));
-        break;
-      case "hue":
-        localHue = val;
-        editing.setHue(snapHue(val));
-        break;
-    }
-  }
-
-  function handleTrackPointerDown(e: PointerEvent) {
-    if (!trackEl) return;
-    editing.pushUndo();
-    isDragging = true;
-    trackEl.setPointerCapture(e.pointerId);
-    updateValueFromX(e.clientX);
-  }
-
-  function handleTrackPointerMove(e: PointerEvent) {
-    if (!isDragging || !trackEl) return;
-    e.preventDefault();
-    updateValueFromX(e.clientX);
-  }
-
-  function handleTrackPointerUp(e: PointerEvent) {
-    if (!isDragging || !trackEl) return;
-    isDragging = false;
-    trackEl.releasePointerCapture(e.pointerId);
-  }
-
-  function jumpToValue(val: number) {
+  function handleColorInput(val: number) {
     if (!activeColorTool) return;
-    editing.pushUndo();
     switch (activeColorTool) {
       case "brightness":
         localBrightness = val;
@@ -283,34 +220,9 @@
     }
   }
 
-  function updateRotationFromX(clientX: number) {
-    if (!rotateTrackEl) return;
-    const rect = rotateTrackEl.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const pct = Math.max(0, Math.min(1, x / rect.width));
-    const angle = Math.round(-180 + pct * 360);
+  function handleRotationInput(angle: number) {
     localRotationAngle = angle;
     editing.setRotation(angle);
-  }
-
-  function handleRotateTrackPointerDown(e: PointerEvent) {
-    if (!rotateTrackEl) return;
-    editing.pushUndo();
-    isRotateDragging = true;
-    rotateTrackEl.setPointerCapture(e.pointerId);
-    updateRotationFromX(e.clientX);
-  }
-
-  function handleRotateTrackPointerMove(e: PointerEvent) {
-    if (!isRotateDragging || !rotateTrackEl) return;
-    e.preventDefault();
-    updateRotationFromX(e.clientX);
-  }
-
-  function handleRotateTrackPointerUp(e: PointerEvent) {
-    if (!isRotateDragging || !rotateTrackEl) return;
-    isRotateDragging = false;
-    rotateTrackEl.releasePointerCapture(e.pointerId);
   }
 
   function toggleFlip(direction: "horizontal" | "vertical") {
@@ -353,39 +265,27 @@
     if (!editing.cropMode) editing.startCropMode();
   }
 
-  const scrubberTooltipVisible = $derived(
-    activeColorTool !== null && (sliderHovered || isDragging),
+  function formatColorValue(value: number): string {
+    return activeColorTool === "hue"
+      ? String(Math.round(snapHue(value)))
+      : snapValue(value).toFixed(2);
+  }
+
+  const colorRange = $derived(
+    activeColorTool === "hue"
+      ? { min: -180, max: 180, step: 1 }
+      : { min: 0, max: 2, step: 0.01 },
   );
 
-  const scrubberPct = $derived.by(() => {
-    switch (activeColorTool) {
-      case "brightness":
-        return ((localBrightness - 0) / 2) * 100;
-      case "contrast":
-        return ((localContrast - 0) / 2) * 100;
-      case "saturation":
-        return ((localSaturation - 0) / 2) * 100;
-      case "hue":
-        return ((localHue - -180) / 360) * 100;
-      default:
-        return 0;
-    }
-  });
-
-  const displayValue = $derived.by(() => {
-    switch (activeColorTool) {
-      case "brightness":
-        return snapValue(localBrightness).toFixed(2);
-      case "contrast":
-        return snapValue(localContrast).toFixed(2);
-      case "saturation":
-        return snapValue(localSaturation).toFixed(2);
-      case "hue":
-        return String(Math.round(snapHue(localHue)));
-      default:
-        return "";
-    }
-  });
+  const colorValue = $derived(
+    activeColorTool === "hue"
+      ? localHue
+      : activeColorTool === "contrast"
+        ? localContrast
+        : activeColorTool === "saturation"
+          ? localSaturation
+          : localBrightness,
+  );
 
   const activeMarkers = $derived.by(() => {
     if (activeColorTool === "hue") {
@@ -402,15 +302,9 @@
     ];
   });
 
-  const rotateScrubberPct = $derived(((localRotationAngle - -180) / 360) * 100);
-
-  const rotateScrubberTooltipVisible = $derived(
-    activeRotateTool === "custom" && (rotateSliderHovered || isRotateDragging),
-  );
-
-  const rotateDisplayValue = $derived(
-    `${localRotationAngle > 0 ? "+" : ""}${localRotationAngle}°`,
-  );
+  function formatRotationValue(angle: number): string {
+    return `${angle > 0 ? "+" : ""}${angle}°`;
+  }
 
   const rotateMarkers = [
     { val: -180, pct: 0 },
@@ -947,80 +841,29 @@
             in:fly={{ y: -10, duration: 150, opacity: 0.05 }}
             out:fly={{ y: -10, duration: 100, opacity: 0.05 }}
           >
-            <div
-              class="color-slider-track"
-              bind:this={trackEl}
-              role="slider"
-              tabindex="0"
-              aria-valuemin={activeColorTool === "hue" ? -180 : 0}
-              aria-valuemax={activeColorTool === "hue" ? 180 : 2}
-              aria-valuenow={activeColorTool === "hue"
-                ? localHue
-                : activeColorTool === "contrast"
-                  ? localContrast
-                  : activeColorTool === "saturation"
-                    ? localSaturation
-                    : localBrightness}
-              aria-label={activeColorTool
+            <RangeSlider
+              min={colorRange.min}
+              max={colorRange.max}
+              step={colorRange.step}
+              origin="center"
+              showTooltip
+              value={colorValue}
+              ariaLabel={activeColorTool
                 ? colorToolLabel(activeColorTool)
                 : t("menus.edit.color")}
-              onpointerdown={handleTrackPointerDown}
-              onpointermove={handleTrackPointerMove}
-              onpointerup={handleTrackPointerUp}
-              onpointercancel={handleTrackPointerUp}
-              onmouseenter={() => (sliderHovered = true)}
-              onmouseleave={() => (sliderHovered = false)}
-            >
-              <div
-                class="color-slider-fill"
-                style="width: {scrubberPct}%"
-              ></div>
-              {#each activeMarkers as marker}
-                <div
-                  class="color-slider-marker"
-                  class:center-marker={marker.val ===
-                    (activeColorTool === "hue" ? 0 : 1)}
-                  style="left: {marker.pct}%"
-                  onpointerdown={(e) => e.stopPropagation()}
-                  onclick={() => jumpToValue(marker.val)}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      jumpToValue(marker.val);
-                    }
-                  }}
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("menus.edit.setTool", {
-                    tool: activeColorTool
-                      ? colorToolLabel(activeColorTool)
-                      : t("menus.edit.color"),
-                    value: marker.val,
-                  })}
-                ></div>
-              {/each}
-              <div
-                class="color-slider-scrubber"
-                style="left: {scrubberPct}%"
-                role="button"
-                tabindex="0"
-                aria-label={t("menus.common.scrubber")}
-                onpointerdown={(e) => {
-                  e.stopPropagation();
-                  if (!trackEl) return;
-                  isDragging = true;
-                  trackEl.setPointerCapture(e.pointerId);
-                }}
-              ></div>
-              {#if scrubberTooltipVisible}
-                <div
-                  class="color-scrubber-tooltip"
-                  style="left: {scrubberPct}%"
-                >
-                  <span>{displayValue}</span>
-                </div>
-              {/if}
-            </div>
+              formatValue={formatColorValue}
+              presets={activeMarkers.map((marker) => ({
+                value: marker.val,
+                ariaLabel: t("menus.edit.setTool", {
+                  tool: activeColorTool
+                    ? colorToolLabel(activeColorTool)
+                    : t("menus.edit.color"),
+                  value: marker.val,
+                }),
+              }))}
+              onstart={() => editing.pushUndo()}
+              oninput={handleColorInput}
+            />
           </div>
         {/if}
 
@@ -1122,74 +965,24 @@
             in:fly={{ y: -10, duration: 150, opacity: 0.05 }}
             out:fly={{ y: -10, duration: 100, opacity: 0.05 }}
           >
-            <div
-              class="color-slider-track"
-              bind:this={rotateTrackEl}
-              role="slider"
-              tabindex="0"
-              aria-valuemin="-180"
-              aria-valuemax="180"
-              aria-valuenow={localRotationAngle}
-              aria-label={t("menus.edit.rotationAngle")}
-              onpointerdown={handleRotateTrackPointerDown}
-              onpointermove={handleRotateTrackPointerMove}
-              onpointerup={handleRotateTrackPointerUp}
-              onpointercancel={handleRotateTrackPointerUp}
-              onmouseenter={() => (rotateSliderHovered = true)}
-              onmouseleave={() => (rotateSliderHovered = false)}
-            >
-              <div
-                class="color-slider-fill"
-                style="width: {rotateScrubberPct}%"
-              ></div>
-              {#each rotateMarkers as marker}
-                <div
-                  class="color-slider-marker"
-                  class:center-marker={marker.val === 0}
-                  style="left: {marker.pct}%"
-                  onpointerdown={(e) => e.stopPropagation()}
-                  onclick={() => {
-                    editing.pushUndo();
-                    localRotationAngle = marker.val;
-                    editing.setRotation(marker.val);
-                  }}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      editing.pushUndo();
-                      localRotationAngle = marker.val;
-                      editing.setRotation(marker.val);
-                    }
-                  }}
-                  role="button"
-                  tabindex="0"
-                  aria-label={t("menus.edit.setRotation", {
-                    value: marker.val,
-                  })}
-                ></div>
-              {/each}
-              <div
-                class="color-slider-scrubber"
-                style="left: {rotateScrubberPct}%"
-                role="button"
-                tabindex="0"
-                aria-label={t("menus.common.scrubber")}
-                onpointerdown={(e) => {
-                  e.stopPropagation();
-                  if (!rotateTrackEl) return;
-                  isRotateDragging = true;
-                  rotateTrackEl.setPointerCapture(e.pointerId);
-                }}
-              ></div>
-              {#if rotateScrubberTooltipVisible}
-                <div
-                  class="color-scrubber-tooltip"
-                  style="left: {rotateScrubberPct}%"
-                >
-                  <span>{rotateDisplayValue}</span>
-                </div>
-              {/if}
-            </div>
+            <RangeSlider
+              min={-180}
+              max={180}
+              step={1}
+              origin="center"
+              showTooltip
+              value={localRotationAngle}
+              ariaLabel={t("menus.edit.rotationAngle")}
+              formatValue={formatRotationValue}
+              presets={rotateMarkers.map((marker) => ({
+                value: marker.val,
+                ariaLabel: t("menus.edit.setRotation", {
+                  value: marker.val,
+                }),
+              }))}
+              onstart={() => editing.pushUndo()}
+              oninput={handleRotationInput}
+            />
           </div>
         {/if}
 
