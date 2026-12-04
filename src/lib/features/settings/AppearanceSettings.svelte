@@ -44,7 +44,6 @@
         <LanguageSelect />
       {/snippet}
     </SettingsRow>
-
     <SettingsRow
       label={t("settings.appearance.theme.label")}
       hint={t("settings.appearance.theme.hint")}
@@ -112,7 +111,6 @@
         </label>
       {/snippet}
     </SettingsRow>
-
     <SettingsRow
       label={t("settings.appearance.scale.label")}
       hint={t("settings.appearance.scale.hint")}

@@ -204,7 +204,7 @@
     </SettingsRow>
   </SettingsGroup>
 
-  <SettingsGroup label={t("settings.editor.group.exportDefaults")} icon="image">
+  <SettingsGroup label={t("settings.editor.group.imageExport")} icon="image">
     <SettingsRow
       label={t("settings.editor.imageFormat.label")}
       hint={editing.imageFormat === "original"
@@ -272,7 +272,9 @@
         </div>
       {/snippet}
     </SettingsRow>
+  </SettingsGroup>
 
+  <SettingsGroup label={t("settings.editor.group.videoExport")} icon="video">
     <SettingsRow
       label={t("settings.editor.videoFormat.label")}
       hint={editing.videoFormat === "original"

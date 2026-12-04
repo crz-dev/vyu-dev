@@ -120,7 +120,12 @@
         </label>
       {/snippet}
     </SettingsRow>
+  </SettingsGroup>
 
+  <SettingsGroup
+    label={t("settings.profiles.group.accessibility")}
+    icon="accessibility"
+  >
     <SettingsRow
       label={t("settings.profiles.universalAccessibility.label")}
       hint={t("settings.profiles.universalAccessibility.hint")}
