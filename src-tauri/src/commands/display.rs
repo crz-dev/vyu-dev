@@ -547,3 +547,44 @@ pub async fn extract_cover_art(
 
     Ok(result?.map(|p| p.to_string_lossy().to_string()))
 }
+
+/// Save the embedded audio cover as a PNG.
+#[tauri::command]
+pub async fn save_cover_art(path: String, output_path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let output = ffmpeg_command()
+            .args([
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                &path,
+                "-an",
+                "-map",
+                "0:v:0",
+                "-frames:v",
+                "1",
+                "-c:v",
+                "png",
+                &output_path,
+            ])
+            .output()
+            .map_err(|e| format!("Could not run FFmpeg: {e}"))?;
+
+        if !output.status.success() {
+            let _ = fs::remove_file(&output_path);
+            return Err("NO_COVER".into());
+        }
+
+        match fs::metadata(&output_path) {
+            Ok(metadata) if metadata.len() > 0 => Ok(()),
+            _ => {
+                let _ = fs::remove_file(&output_path);
+                Err("NO_COVER".into())
+            }
+        }
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}

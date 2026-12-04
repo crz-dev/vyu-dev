@@ -7,6 +7,3 @@
 *.icns binary
 *.woff2 binary
 *.exe binary
-
-# SongRec sidecar: keep diffs and merges out of binary content.
-/src-tauri/binaries/songrec-x86_64-pc-windows-msvc.exe -diff -merge -text

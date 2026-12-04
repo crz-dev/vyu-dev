@@ -14,7 +14,7 @@
 
 Vyu is a free, fast Windows media viewer for all common media types: images, video, audio, and PDFs. It is meant to replace the usual mix: Windows Photos for images, VLC or mpv for video and audio, and a separate PDF reader. One app, one interface.
 
-It covers the everyday playback workflow of VLC and mpv: broad format support, audio tracks and subtitles, speed control, loops, queues, and an equalizer. Around that it adds a library, an editor, and Windows integrations beyond playback. There are no accounts, no telemetry, and no extensions. Local playback and editing work offline; remote media, Song ID, and the optional update check are the only features that use the network.
+It covers the everyday playback workflow of VLC and mpv: broad format support, audio tracks and subtitles, speed control, loops, queues, and an equalizer. Around that it adds a library, an editor, and Windows integrations beyond playback. There are no accounts, no telemetry, and no extensions. Local playback and editing work offline; remote media, phone sharing on your local network, and the optional update check are the only features that use the network. Phone sharing serves one file to your phone over your LAN and stops when the dialog closes.
 
 ## Supported formats
 
@@ -40,9 +40,9 @@ Remote streams play in-stream; recents, resume, markers, cut, clips, and track i
 - **Library and playback:** grid, river, list, and filmstrip views; recents, collections, favorites, search, queue, background audio, picture-in-picture, keyboard controls, and session persistence.
 - **Links and network:** use **other sources** in the empty viewer or paste a link to open web video/HLS, SMB/FTP shares, camera streams, or file paths; the dialog switches to the matching source type when a scheme is typed or pasted, and folder links open a browser.
 - **Discs:** choose **other sources** in the empty viewer, then **Disc or drive**, to play audio CD tracks without ripping them, and DVD-Video or Blu-ray titles; commercial CSS/AACS encryption is not bypassed, DVD titles are prepared once into the display cache, and menus/disc subtitles are not extracted.
-- **Sharing:** clipboard, Explorer, open-in apps, print, Bluetooth, wallpaper, lock screen, and desktop shortcuts.
+- **Sharing:** clipboard, Explorer, open-in apps, print, Bluetooth, phone QR, wallpaper, lock screen, and desktop shortcuts.
 - **Appearance:** themes, accessibility, privacy mode, and profiles.
-- **Documents and extras:** PDF rendering and markup, CBZ/CBR comic reading, integrity repair with FFmpeg, and optional Song ID.
+- **Documents and extras:** PDF rendering and markup, CBZ/CBR comic reading, integrity repair with FFmpeg, and QR phone transfer.
 
 ## For developers
 
@@ -54,7 +54,6 @@ Vyu is a Tauri 2 app. Rust handles native filesystem operations, FFmpeg, SQLite,
 - Rust via [rustup.rs](https://rustup.rs), plus the MSVC C++ Build Tools.
 - Node.js and pnpm. The repository pins pnpm 11.17.0 through `packageManager`; corepack can install it.
 - Internet and Windows `tar` or 7-Zip when FFmpeg must be fetched.
-- SongRec Windows binary only if you need Song ID. Place it at `src-tauri/binaries/songrec-x86_64-pc-windows-msvc.exe`; the checked-in placeholder is not a working binary.
 
 ### Commands
 
@@ -65,7 +64,6 @@ Vyu is a Tauri 2 app. Rust handles native filesystem operations, FFmpeg, SQLite,
 | UI preview        | `pnpm dev`                                         |
 | Frontend check    | `pnpm check`                                       |
 | Translation check | `pnpm check:i18n`                                  |
-| Sidecar check     | `pnpm check:sidecar`                               |
 | Rust check        | `cargo check --manifest-path src-tauri/Cargo.toml` |
 | Rust tests        | `cargo test --manifest-path src-tauri/Cargo.toml`  |
 | Frontend build    | `pnpm build`                                       |
@@ -88,7 +86,6 @@ src-tauri/    Rust commands, SQLite, window and system state, FFmpeg resources
 ### Working notes
 
 - Do not edit generated output: `.svelte-kit/`, `build/`, `src-tauri/target/`, `src-tauri/gen/`, `src-tauri/resources/`.
-- Never commit the real SongRec binary. `pnpm check:sidecar` enforces the placeholder.
 - `pnpm tauri dev` uses real app data. Back up `%APPDATA%/com.vyu.desktop` and `%LOCALAPPDATA%/com.vyu.desktop` before testing destructive settings.
 - User-facing text is translated through `locale.t()`. Add new keys to every locale and run `pnpm check:i18n`.
 

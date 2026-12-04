@@ -8,6 +8,71 @@ use crate::constants::{CREATE_NO_WINDOW, RAW_IMAGE_EXTS_RUST};
 use crate::util::{ffmpeg_command, hash_path_xxh3, open_image_auto};
 
 #[tauri::command]
+pub fn copy_file_to_clipboard(path: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::BOOL;
+        use windows::Win32::Foundation::{HANDLE, POINT};
+        use windows::Win32::System::DataExchange::{
+            CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+        };
+        use windows::Win32::System::Memory::{
+            GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
+        };
+        use windows::Win32::System::Ole::CF_HDROP;
+        use windows::Win32::UI::Shell::DROPFILES;
+
+        let source = Path::new(&path);
+        if !source.is_file() {
+            return Err("File does not exist".into());
+        }
+
+        let wide: Vec<u16> = source.as_os_str().encode_wide().chain([0, 0]).collect();
+        let header_size = std::mem::size_of::<DROPFILES>();
+        let total_size = header_size + wide.len() * std::mem::size_of::<u16>();
+
+        unsafe {
+            let memory = GlobalAlloc(GMEM_MOVEABLE, total_size)
+                .map_err(|e| format!("Could not allocate clipboard data: {e}"))?;
+            let pointer = GlobalLock(memory);
+            if pointer.is_null() {
+                return Err("Could not lock clipboard data".into());
+            }
+
+            let files = DROPFILES {
+                pFiles: header_size as u32,
+                pt: POINT { x: 0, y: 0 },
+                fNC: BOOL(0),
+                fWide: BOOL(1),
+            };
+            std::ptr::write(pointer as *mut DROPFILES, files);
+            std::ptr::copy_nonoverlapping(
+                wide.as_ptr() as *const u8,
+                (pointer as *mut u8).add(header_size),
+                wide.len() * std::mem::size_of::<u16>(),
+            );
+            let _ = GlobalUnlock(memory);
+
+            OpenClipboard(None).map_err(|e| format!("Could not open clipboard: {e}"))?;
+            let result = (|| -> Result<(), String> {
+                EmptyClipboard().map_err(|e| format!("Could not clear clipboard: {e}"))?;
+                SetClipboardData(CF_HDROP.0 as u32, Some(HANDLE(memory.0)))
+                    .map_err(|e| format!("Could not set clipboard file: {e}"))?;
+                Ok(())
+            })();
+            let _ = CloseClipboard();
+            result
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = path;
+        Err("Copying files to the clipboard is only supported on Windows".into())
+    }
+}
+
+#[tauri::command]
 pub async fn copy_image_to_clipboard(path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();

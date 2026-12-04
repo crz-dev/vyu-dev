@@ -1,4 +1,3 @@
-use serde::Serialize;
 #[cfg(target_os = "windows")]
 use std::cell::RefCell;
 use std::fs;
@@ -130,83 +129,6 @@ fn begin_cast(window: tauri::WebviewWindow, device: CastingDevice, path: String)
             eprintln!("Casting failed: {error}");
         }
     });
-}
-
-#[derive(Serialize)]
-pub struct SongIdentification {
-    pub title: String,
-    pub artist: String,
-}
-
-// Tauri places sidecars next to the executable. A placeholder file is worse than
-// a missing one because the build succeeds while the command fails at runtime.
-fn ensure_sidecar_ready() -> Result<(), String> {
-    let Ok(exe) = std::env::current_exe() else {
-        return Ok(());
-    };
-    let Some(dir) = exe.parent() else {
-        return Ok(());
-    };
-    for name in ["songrec.exe", "songrec-x86_64-pc-windows-msvc.exe"] {
-        let path = dir.join(name);
-        if !path.is_file() {
-            continue;
-        }
-        if path.metadata().map(|m| m.len()).unwrap_or(0) == 0 {
-            return Err("Song ID sidecar is missing or invalid in this build".into());
-        }
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn identify_song(
-    app: tauri::AppHandle,
-    file_path: String,
-) -> Result<Option<SongIdentification>, String> {
-    use tauri_plugin_shell::ShellExt;
-
-    ensure_sidecar_ready()?;
-
-    let p = PathBuf::from(&file_path);
-    if !p.exists() {
-        return Err("File does not exist".into());
-    }
-
-    let sidecar = app
-        .shell()
-        .sidecar("songrec")
-        .map_err(|e| format!("Failed to create sidecar command: {e}"))?;
-
-    let output = sidecar
-        .args(["audio-file-to-recognized-song", &file_path])
-        .output()
-        .await
-        .map_err(|e| format!("Failed to run songrec: {e}"))?;
-
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).to_string());
-    }
-
-    let value: serde_json::Value = serde_json::from_slice(&output.stdout)
-        .map_err(|e| format!("Invalid songrec output: {e}"))?;
-
-    match value.get("track") {
-        Some(track) => {
-            let title = track
-                .get("title")
-                .and_then(|v| v.as_str())
-                .unwrap_or("Unknown")
-                .to_string();
-            let artist = track
-                .get("subtitle")
-                .and_then(|v| v.as_str())
-                .unwrap_or("Unknown")
-                .to_string();
-            Ok(Some(SongIdentification { title, artist }))
-        }
-        None => Ok(None),
-    }
 }
 
 #[tauri::command]

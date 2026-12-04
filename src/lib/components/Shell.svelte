@@ -225,7 +225,7 @@
     ctxCopyPdfPage,
     ctxCopyImage,
     ctxCopyFrame,
-    ctxCopyPath,
+    ctxCopyAudio,
     ctxRotate,
     ctxFlip,
     ctxEdit,
@@ -455,7 +455,7 @@
     ctxCopyPdfPage: () => void;
     ctxCopyImage: () => void;
     ctxCopyFrame: () => void;
-    ctxCopyPath: () => void;
+    ctxCopyAudio: () => void;
     ctxRotate: () => void;
     ctxFlip: () => void;
     ctxEdit: () => void;
@@ -1080,7 +1080,7 @@
     {ctxCopyPdfPage}
     {ctxCopyImage}
     {ctxCopyFrame}
-    {ctxCopyPath}
+    {ctxCopyAudio}
     {ctxRotate}
     {ctxFlip}
     {ctxEdit}

@@ -7,7 +7,7 @@ Technical map for coding agents. Read the section relevant to the change; operat
 - **Frontend** (`src/`): SvelteKit static SPA (`ssr = false`), Svelte 5 runes, TypeScript strict. `+page.svelte` is the only application route; `+layout.svelte` and `+error.svelte` are scaffolding.
 - **Backend** (`src-tauri/src/`): Tauri 2 + Rust, Windows-only. `lib.rs` handles startup, plugins, command registration, and window lifecycle. `commands/` is IPC by domain; `database/` is SQLite; `state/` holds window and system config; `util.rs`, `types.rs`, and `constants.rs` are shared.
 - **IPC**: typed wrappers in `src/lib/features/*/api.ts` and `src/lib/services/{database,files}.ts` centralize `invoke` calls.
-- **Network**: local-first. The CSP allows `http(s)` in `media-src` and `connect-src` so user-opened media, HLS segments, and remote links can load; loopback HTTP is used for network-stream relays and NAS byte ranges. Song ID uses the SongRec sidecar; the update check is opt-in and backend-only (`commands/system.rs`). External app and browser launches are user actions.
+- **Network**: local-first. The CSP allows `http(s)` in `media-src` and `connect-src` so user-opened media, HLS segments, and remote links can load; loopback HTTP is used for network-stream relays and NAS byte ranges. Phone sharing (`commands/phone_share.rs`) starts a short-lived LAN HTTP server on an ephemeral port, serves only one unguessable token path, and stops when its dialog closes. The update check is opt-in and backend-only (`commands/system.rs`). External app and browser launches are user actions.
 
 ## Data flow
 
@@ -57,7 +57,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 
 ### Rust command map
 
-`file_ops` (stat, delete/trash, rename/copy, atomic writes, temp cleanup), `editing`/`clips`/`conversion` (FFmpeg output), `thumbnail`/`display` (caches and prepared media), `network` (SMB/FTP browsing, live-stream relay, loopback byte-range server), `optical` (drives, audio-CD streaming, DVD/Blu-ray title preparation), `comics` (CBZ/CBR page listing and extraction), `tracks` (audio, subtitles, chapters), `external_apps` (sidecar, share, open-in, properties), `system` (config, registry, window/PiP, tray settings, updates, uninstall/restart), `media_session` (SMTC), `database` (metadata, stats, vacuum, reset), `collections`, `clipboard`, `annotations` (PDF markup), `pdf_redaction` (page flattening), and `integrity` (repair).
+`file_ops` (stat, delete/trash, rename/copy, atomic writes, temp cleanup), `editing`/`clips`/`conversion` (FFmpeg output), `thumbnail`/`display` (caches and prepared media), `network` (SMB/FTP browsing, live-stream relay, loopback byte-range server), `optical` (drives, audio-CD streaming, DVD/Blu-ray title preparation), `comics` (CBZ/CBR page listing and extraction), `tracks` (audio, subtitles, chapters), `external_apps` (share, open-in, properties), `phone_share` (QR LAN transfer), `system` (config, registry, window/PiP, tray settings, updates, uninstall/restart), `media_session` (SMTC), `database` (metadata, stats, vacuum, reset), `collections`, `clipboard`, `annotations` (PDF markup), `pdf_redaction` (page flattening), and `integrity` (repair).
 
 ## Ownership and layering
 
