@@ -144,8 +144,8 @@ export function createPlaybackUI(
     );
     const selected = diamonds[selectedIndex].getBoundingClientRect();
     if (vertical) {
-      volumeTooltipY = selected.top + selected.height / 2;
-      volumeTooltipX = containerRect.right;
+      volumeTooltipY = selected.top + selected.height / 2 + 22;
+      volumeTooltipX = containerRect.right + 8;
     } else {
       volumeTooltipX = selected.left + selected.width / 2;
       volumeTooltipY = containerRect.top;
@@ -209,8 +209,8 @@ export function createPlaybackUI(
       );
       const selected = diamonds[selectedIndex].getBoundingClientRect();
       if (vertical) {
-        volumeTooltipY = selected.top + selected.height / 2;
-        volumeTooltipX = containerRect.right;
+        volumeTooltipY = selected.top + selected.height / 2 + 22;
+        volumeTooltipX = containerRect.right + 8;
       } else {
         volumeTooltipX = selected.left + selected.width / 2;
         volumeTooltipY = containerRect.top;
@@ -282,8 +282,8 @@ export function createPlaybackUI(
     const selected =
       diamonds[nearestSpeedStepIndex(playbackSpeed)].getBoundingClientRect();
     if (vertical) {
-      speedTooltipY = selected.top + selected.height / 2;
-      speedTooltipX = containerRect.right;
+      speedTooltipY = selected.top + selected.height / 2 + 22;
+      speedTooltipX = containerRect.right + 8;
     } else {
       speedTooltipX = selected.left + selected.width / 2;
       speedTooltipY = containerRect.top;
@@ -328,8 +328,8 @@ export function createPlaybackUI(
       setPlaybackSpeed(steps[idx]);
       const selected = diamonds[idx].getBoundingClientRect();
       if (vertical) {
-        speedTooltipY = selected.top + selected.height / 2;
-        speedTooltipX = containerRect.right;
+        speedTooltipY = selected.top + selected.height / 2 + 22;
+        speedTooltipX = containerRect.right + 8;
       } else {
         speedTooltipX = selected.left + selected.width / 2;
         speedTooltipY = containerRect.top;
