@@ -245,8 +245,8 @@
         />
       </svg>
     </button>
-    <AudioOutputMenu buttonClass="audio-customize-btn" />
   </div>
+  <AudioOutputMenu buttonClass="audio-customize-btn" />
   <audio
     bind:this={audioEl}
     src={fileSrc}
