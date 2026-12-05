@@ -4621,6 +4621,16 @@ main.fullscreen .pdf-page-panel {
   color: var(--yellow-soft);
 }
 
+.settings-action-btn.green {
+  background: var(--green-bg-faint);
+  color: var(--green-soft);
+}
+
+.settings-action-btn.green:hover {
+  background: var(--green-bg-hover);
+  color: var(--green-soft);
+}
+
 .settings-action-btn:disabled {
   opacity: 0.5;
   cursor: default;
@@ -6921,6 +6931,7 @@ main.fullscreen .pdf-page-panel {
 .feedback-dialog {
   width: 480px;
   max-width: calc(100vw - 32px);
+  height: min(520px, calc(100vh - 80px));
   max-height: min(520px, calc(100vh - 80px));
   gap: 0;
   padding: 0;
@@ -6931,11 +6942,90 @@ main.fullscreen .pdf-page-panel {
   flex-shrink: 0;
 }
 
+.feedback-tabs {
+  display: flex;
+  gap: 3px;
+  padding: 8px 10px;
+  border-bottom: 0.5px solid var(--bg-elevated);
+  flex-shrink: 0;
+  overflow-x: auto;
+  justify-content: safe center;
+  scrollbar-width: none;
+}
+
+.feedback-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.feedback-tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-hint);
+  font-size: 10.5px;
+  font-family: var(--font-family);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease,
+    transform 0.12s ease;
+}
+
+.feedback-tab:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+}
+
+.feedback-tab:active {
+  transform: scale(0.96);
+}
+
+.feedback-tab.active[data-section="feedback"] {
+  background: var(--green-bg-faint);
+  color: var(--green-soft);
+}
+
+.feedback-tab.active[data-section="feature"] {
+  background: var(--yellow-bg-faint);
+  color: var(--yellow-soft);
+}
+
+.feedback-tab.active[data-section="bug"] {
+  background: var(--red-bg-faint);
+  color: var(--red-soft);
+}
+
+.feedback-tab.active[data-section="security"] {
+  background: var(--blue-bg-faint);
+  color: var(--blue-lighter);
+}
+
+.feedback-panel-stage {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(min-content, 1fr);
+  min-height: 100%;
+}
+
+.feedback-panel {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .feedback-content {
   padding: 12px 16px 10px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-x: hidden;
   overflow-y: auto;
   flex: 1 1 auto;
   min-height: 0;
@@ -6984,6 +7074,40 @@ main.fullscreen .pdf-page-panel {
   background: var(--bg-border);
   opacity: 0.3;
   pointer-events: none;
+}
+
+.feedback-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-mid);
+  font-family: var(--font-family);
+}
+
+.feedback-intro svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--text-hint);
+}
+
+.feedback-intro.green svg {
+  color: var(--green-soft);
+}
+
+.feedback-intro.yellow svg {
+  color: var(--yellow-soft);
+}
+
+.feedback-intro.red svg {
+  color: var(--red);
+}
+
+.feedback-intro.blue svg {
+  color: var(--blue-lighter);
 }
 
 .feedback-section-header {
@@ -7240,7 +7364,8 @@ main.fullscreen .pdf-page-panel {
     background 0.15s,
     color 0.15s,
     border-color 0.15s,
-    box-shadow 0.15s;
+    box-shadow 0.15s,
+    transform 0.12s ease;
 }
 
 .feedback-bucket:hover {
@@ -7308,6 +7433,15 @@ main.fullscreen .pdf-page-panel {
   flex-shrink: 0;
 }
 
+.feedback-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-mid);
+  font-family: var(--font-family);
+}
+
 .feedback-field textarea {
   background: var(--bg-secondary);
   border: 0.5px solid var(--bg-shimmer);
@@ -7347,6 +7481,29 @@ main.fullscreen .pdf-page-panel {
   color: var(--text-hint);
 }
 
+.feedback-field input {
+  background: var(--bg-secondary);
+  border: 0.5px solid var(--bg-shimmer);
+  border-radius: 7px;
+  padding: 7px 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-family: var(--font-family);
+  outline: none;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+
+.feedback-field input:focus {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.feedback-field input::placeholder {
+  color: var(--text-hint);
+}
+
 .feedback-field.at-limit textarea {
   border-color: var(--red-border-strong);
   color: var(--red);
@@ -7382,10 +7539,25 @@ main.fullscreen .pdf-page-panel {
   animation: feedback-limit-slide 180ms cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
 
-.feedback-send-btn.faded {
+.feedback-send-btn.faded,
+.feedback-copy-btn.faded {
   opacity: 0.35;
   pointer-events: none;
   cursor: not-allowed;
+}
+
+.feedback-send-btn,
+.feedback-copy-btn {
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s,
+    transform 0.12s ease;
+}
+
+.feedback-send-btn:active:not(:disabled),
+.feedback-copy-btn:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 /* Frequency toggle */
@@ -7412,6 +7584,10 @@ main.fullscreen .pdf-page-panel {
   border: 0.5px solid var(--bg-shimmer);
 }
 
+.feedback-severity-toggle {
+  align-self: flex-start;
+}
+
 .feedback-freq-btn {
   display: inline-flex;
   align-items: center;
@@ -7425,7 +7601,8 @@ main.fullscreen .pdf-page-panel {
   cursor: pointer;
   transition:
     background 0.15s,
-    color 0.15s;
+    color 0.15s,
+    transform 0.12s ease;
   border-right: 0.5px solid var(--bg-elevated);
 }
 
@@ -7436,6 +7613,10 @@ main.fullscreen .pdf-page-panel {
 .feedback-freq-btn:hover {
   background: var(--bg-elevated);
   color: var(--text-secondary);
+}
+
+.feedback-freq-btn:active {
+  transform: scale(0.96);
 }
 
 .feedback-freq-btn.active {
@@ -7473,11 +7654,25 @@ main.fullscreen .pdf-page-panel {
   font-family: var(--font-family);
   line-height: 1.35;
   max-width: 268px;
+  min-width: 0;
 }
 
 .feedback-privacy svg {
   flex-shrink: 0;
   color: var(--text-dim);
+}
+
+.feedback-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.feedback-copy-btn {
+  flex-shrink: 0;
+  min-width: 0;
+  padding-inline: 9px;
 }
 
 /* Debug section — inline status text */
@@ -7731,6 +7926,7 @@ main.fullscreen .pdf-page-panel {
 [data-theme="light"] .settings-card > .settings-row:hover,
 [data-theme="light"] .keybind-category-toggle:hover,
 [data-theme="light"] .help-tab-btn:hover:not(.active),
+[data-theme="light"] .feedback-tab:hover:not(.active),
 [data-theme="light"] .help-nav-btn:hover:not(:disabled),
 [data-theme="light"] .pill-btn:hover:not(.active) {
   background: rgba(0, 0, 0, 0.04);
