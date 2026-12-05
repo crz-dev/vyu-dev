@@ -46,7 +46,7 @@ Remote streams play in-stream; recents, resume, markers, cut, clips, and track i
 
 ## For developers
 
-Vyu is a Tauri 2 app. Rust handles native filesystem operations, FFmpeg, SQLite, and Windows integration. The UI is Svelte 5 and TypeScript, built as a static SvelteKit SPA and rendered in WebView2. SQLite stores per-file metadata; localStorage stores app settings. See [ARCHITECTURE.md](./ARCHITECTURE.md) for ownership and invariants, and [AGENTS.md](./AGENTS.md) for working rules.
+Vyu is a Tauri 2 app. Rust handles native filesystem operations, FFmpeg, SQLite, and Windows integration. The UI is Svelte 5 and TypeScript, built as a static SvelteKit SPA and rendered in WebView2. SQLite stores per-file metadata; localStorage stores app settings. See [ARCHITECTURE.md](./ARCHITECTURE.md) for ownership and invariants, and the root and scoped [AGENTS.md](./AGENTS.md) files for working rules.
 
 ### Requirements
 
