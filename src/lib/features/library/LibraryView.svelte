@@ -6129,7 +6129,9 @@
     color: var(--text-primary, #fff);
   }
 
-  .library-search-empty {
+  /* .library-empty is defined later in this stylesheet and would otherwise
+     override the search empty state's spacing with gap: 0. */
+  .library-empty.library-search-empty {
     gap: 10px;
     animation: library-search-fade-in 140ms ease both;
   }
