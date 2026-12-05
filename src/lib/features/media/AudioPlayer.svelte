@@ -3,6 +3,7 @@
   import CdColorPicker from "$lib/features/media/CdColorPicker.svelte";
   import AudioRetroLayout from "$lib/features/media/AudioRetroLayout.svelte";
   import AudioModernLayout from "$lib/features/media/AudioModernLayout.svelte";
+  import AudioOutputMenu from "$lib/features/media/AudioOutputMenu.svelte";
   import { CD_COLORS, type LoopMode } from "$lib/shared/constants";
   import type { VideoMarker, ClipBoundary } from "$lib/shared/types";
   import { saveAudioLayoutMode, saveCdColor } from "$lib/services/storage";
@@ -244,6 +245,7 @@
         />
       </svg>
     </button>
+    <AudioOutputMenu buttonClass="audio-customize-btn" />
   </div>
   <audio
     bind:this={audioEl}

@@ -38,6 +38,18 @@
   }
 }
 
+/* Output-device menu drops down from the audio utility button. */
+@keyframes audioOutputMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* Horizontal audio sliders grow out of the control card instead of sliding
    in, so the card width follows the same motion. */
 @keyframes audioSliderExtend {
