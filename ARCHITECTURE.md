@@ -1,6 +1,6 @@
 # Architecture
 
-Technical map for coding agents. Read the section relevant to the change; operational rules and verification commands are in `AGENTS.md`; setup is in `README.md`.
+Technical map for coding agents. Read the section relevant to the change; operational rules are in the root and scoped `AGENTS.md` files; setup is in `README.md`.
 
 ## System shape
 
@@ -63,7 +63,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 
 - Feature modules own domain logic and feature state. Services own shared infrastructure. Components render and wire UI.
 - Feature modules may import `shared/`, `services/`, and other feature modules when ownership is clear; prefer an existing store or service over a new abstraction.
-- State placement and module-boundary rules are in `AGENTS.md`.
+- State placement and module-boundary rules are in `src/AGENTS.md`.
 - `shared/` holds cross-feature constants, types, and helpers. It does not own application state.
 
 ## Persistence and runtime data
