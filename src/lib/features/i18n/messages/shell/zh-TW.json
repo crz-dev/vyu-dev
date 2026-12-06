@@ -19,6 +19,7 @@
   "files.filterMedia": "媒體",
   "fileName": "檔案名稱",
   "files.movedToTrash": "檔案已移至資源回收筒",
+  "files.pasteTooLarge": "剪貼簿檔案太大，無法貼上",
   "files.pasted": "已從剪貼簿貼上圖片",
   "files.resume": "繼續",
   "files.resumePrompt": "從 {time} 繼續？",

@@ -252,7 +252,18 @@ export interface PdfState {
 }
 
 const RENDER_DEBOUNCE_MS = 60;
+// Wait briefly before fetching a page proxy so a page that only flashes past
+// during a fast scroll is never parsed or rendered.
+const PAGE_LOAD_DEBOUNCE_MS = 80;
 const LOAD_TIMEOUT_MS = 45_000;
+// Jumps longer than this animate with the viewport work suppressed; short
+// jumps keep the native smooth scroll.
+const SMOOTH_PAGE_JUMP_MAX = 3;
+// Duration for a long, work-suppressed page jump.
+const SMOOTH_JUMP_MS = 400;
+// Keep a couple of pages around the viewport prepared so ordinary scrolling
+// does not show a blank page at the edge.
+const PAGE_PREFETCH_MARGIN = "1200px 0px";
 // Vertical gap between page rows; keep in sync with .pdf-page-separator margin.
 const PAGE_SEP = 25;
 // Horizontal gap between the two pages of a spread.
@@ -322,11 +333,20 @@ export function createPdf() {
   let passwordCallback: ((password: string) => void) | null = null;
   let observer: IntersectionObserver | null = null;
   let renderTimers: Map<number, ReturnType<typeof setTimeout>> = new Map();
+  let loadTimers: Map<number, ReturnType<typeof setTimeout>> = new Map();
   let textContentCache: Map<number, PdfTextContent> = new Map();
   let textLayerTasks: Map<number, TextLayerTask> = new Map();
   let textLayerVersions: Map<number, number> = new Map();
   let annotationLayerVersions: Map<number, number> = new Map();
   let pageProxies: Map<number, PDFPageProxy> = new Map();
+  let pageLoads: Map<number, Promise<PDFPageProxy | null>> = new Map();
+  let visibleCanvases: Set<HTMLCanvasElement> = new Set();
+  let canvasPages: WeakMap<HTMLCanvasElement, PdfPage> = new WeakMap();
+  let currentPageFrame = 0;
+  let jumpActive = false;
+  let jumpFrame = 0;
+  let jumpCancelHandler: (() => void) | null = null;
+  let jumpPrevScrollBehavior = "";
   let annotationCache: Map<number, unknown[]> = new Map();
   let redactionId = 0;
   let pdfContainerEl: HTMLElement | null = null;
@@ -505,9 +525,13 @@ export function createPdf() {
     }
     if (observer && pdfContainerEl) {
       for (const page of state.pages) {
-        if (page.canvasRef) observer.observe(page.canvasRef);
+        if (page.canvasRef) {
+          canvasPages.set(page.canvasRef, page);
+          observer.observe(page.canvasRef);
+        }
       }
     }
+    renderVisiblePages();
     if (state.findQuery) {
       findText(state.findQuery);
     }
@@ -558,10 +582,52 @@ export function createPdf() {
 
     const timer = setTimeout(() => {
       renderTimers.delete(pageNum);
+      if (jumpActive) return;
       renderPage(pdfPage, page);
     }, RENDER_DEBOUNCE_MS);
 
     renderTimers.set(pageNum, timer);
+  }
+
+  function clearPageWork(page: PdfPage) {
+    const renderTimer = renderTimers.get(page.pageNum);
+    if (renderTimer) {
+      clearTimeout(renderTimer);
+      renderTimers.delete(page.pageNum);
+    }
+    const loadTimer = loadTimers.get(page.pageNum);
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimers.delete(page.pageNum);
+    }
+  }
+
+  /// Load and render a page only if it is still on screen when the short
+  /// debounce elapses. The current page skips the load delay.
+  function ensureVisiblePage(page: PdfPage) {
+    if (jumpActive) return;
+    if (page.rendered) return;
+    const proxy = pageProxies.get(page.pageNum);
+    if (proxy) {
+      scheduleRender(proxy, page);
+      return;
+    }
+    const existing = loadTimers.get(page.pageNum);
+    if (existing) clearTimeout(existing);
+    const delay =
+      page.pageNum === state.currentPage ? 0 : PAGE_LOAD_DEBOUNCE_MS;
+    const timer = setTimeout(() => {
+      loadTimers.delete(page.pageNum);
+      if (jumpActive) return;
+      if (page.rendered) return;
+      if (!page.canvasRef || !visibleCanvases.has(page.canvasRef)) return;
+      void ensurePageLoaded(page.pageNum).then((loaded) => {
+        if (!loaded || page.rendered) return;
+        if (!page.canvasRef || !visibleCanvases.has(page.canvasRef)) return;
+        scheduleRender(loaded, page);
+      });
+    }, delay);
+    loadTimers.set(page.pageNum, timer);
   }
 
   async function renderPagesForPrint(scale = 1.4): Promise<string[]> {
@@ -569,7 +635,7 @@ export function createPdf() {
     const images: string[] = [];
     for (let i = 1; i <= state.pageCount; i++) {
       if (disposed) break;
-      const proxy = pageProxies.get(i);
+      const proxy = await ensurePageLoaded(i);
       if (!proxy) continue;
       const viewport = proxy.getViewport({ scale, rotation: state.rotation });
       const canvas = document.createElement("canvas");
@@ -589,9 +655,12 @@ export function createPdf() {
 
   async function renderPage(pdfPage: PDFPageProxy, page: PdfPage) {
     if (disposed) return;
+    if (jumpActive) return;
     const canvas = page.canvasRef;
     if (!canvas || !pdfPage) return;
     if (page.rendered) return;
+    // A fast scroll or a long jump can leave a page before its debounce fires.
+    if (!visibleCanvases.has(canvas)) return;
 
     const viewport = pdfPage.getViewport({
       scale: state.scale,
@@ -782,7 +851,86 @@ export function createPdf() {
     return null;
   }
 
+  function cancelJumpAnimation(resume = true) {
+    if (jumpFrame) {
+      cancelAnimationFrame(jumpFrame);
+      jumpFrame = 0;
+    }
+    if (!jumpActive) return;
+    jumpActive = false;
+    if (pdfContainerEl) {
+      pdfContainerEl.style.scrollBehavior = jumpPrevScrollBehavior;
+    }
+    if (resume) {
+      requestAnimationFrame(() => {
+        renderVisiblePages();
+        requestCurrentPageUpdate();
+      });
+    }
+  }
+
+  /// Animate a long page jump while suppressing page fetches/renders. The
+  /// viewport moves smoothly, but pages passed on the way are never loaded;
+  /// only the destination (and its prefetch margin) is prepared afterwards.
+  function animateScrollTo(top: number, duration = SMOOTH_JUMP_MS) {
+    const el = pdfContainerEl;
+    if (!el) return;
+    cancelJumpAnimation(false);
+    // The viewer's CSS asks for smooth scrolling; disable it for the duration
+    // so each rAF write is applied immediately instead of starting its own
+    // browser animation.
+    jumpPrevScrollBehavior = el.style.scrollBehavior;
+    el.style.scrollBehavior = "auto";
+    const from = el.scrollTop;
+    const distance = top - from;
+    const restoreBehavior = () => {
+      el.style.scrollBehavior = jumpPrevScrollBehavior;
+    };
+    const finish = () => {
+      // Two frames let IntersectionObserver publish the destination pages.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          renderVisiblePages();
+          requestCurrentPageUpdate();
+        });
+      });
+    };
+    if (Math.abs(distance) < 1 || duration <= 0) {
+      el.scrollTop = top;
+      jumpActive = false;
+      restoreBehavior();
+      finish();
+      return;
+    }
+    jumpActive = true;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      // easeOutCubic, matching the feel of the native smooth scroll.
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.scrollTop = from + distance * eased;
+      if (t < 1) {
+        jumpFrame = requestAnimationFrame(step);
+      } else {
+        jumpFrame = 0;
+        jumpActive = false;
+        restoreBehavior();
+        finish();
+      }
+    };
+    jumpFrame = requestAnimationFrame(step);
+  }
+
+  function requestCurrentPageUpdate() {
+    if (currentPageFrame) return;
+    currentPageFrame = requestAnimationFrame(() => {
+      currentPageFrame = 0;
+      updateCurrentPage();
+    });
+  }
+
   function updateCurrentPage() {
+    if (jumpActive) return;
     if (!pdfContainerEl || state.pages.length === 0) return;
     if (state.singlePage) return;
     const containerRect = pdfContainerEl.getBoundingClientRect();
@@ -790,17 +938,27 @@ export function createPdf() {
     const containerCenterX = containerRect.left + containerRect.width / 2;
 
     let minTopDistance = Infinity;
+    let anyVisible = false;
     const rects = new Map<number, DOMRect>();
-    for (const page of state.pages) {
-      if (!page.canvasRef) continue;
-      const rect = page.canvasRef.getBoundingClientRect();
+    // Reading every page rect on every scroll forced a layout for the whole
+    // document. The observer already tells us which pages are on screen.
+    for (const canvas of visibleCanvases) {
+      const page = canvasPages.get(canvas);
+      if (!page) continue;
+      const rect = canvas.getBoundingClientRect();
       rects.set(page.pageNum, rect);
+      if (rect.bottom > containerRect.top && rect.top < containerRect.bottom) {
+        anyVisible = true;
+      }
       minTopDistance = Math.min(
         minTopDistance,
         Math.abs(rect.top - containerTop),
       );
     }
-    if (!Number.isFinite(minTopDistance)) return;
+    // The observer set can still describe the previous viewport for a frame
+    // right after a jump; wait for the destination pages instead of snapping
+    // the indicator back to the old page.
+    if (!Number.isFinite(minTopDistance) || !anyVisible) return;
 
     // Stay on the manually selected page when it shares the visible row.
     const currentRect = rects.get(state.currentPage);
@@ -826,37 +984,118 @@ export function createPdf() {
     state.currentPage = closest;
   }
 
+  function applyPageSize(proxy: PDFPageProxy, page: PdfPage) {
+    let viewport;
+    try {
+      viewport = proxy.getViewport({ scale: 1, rotation: state.rotation });
+    } catch {
+      return;
+    }
+    if (
+      Math.abs(page.width - viewport.width) < 0.5 &&
+      Math.abs(page.height - viewport.height) < 0.5
+    ) {
+      return;
+    }
+    page.width = viewport.width;
+    page.height = viewport.height;
+    page.pageHeight = viewport.height;
+    if (page.canvasRef) {
+      page.canvasRef.style.width = `${viewport.width * state.scale}px`;
+      page.canvasRef.style.height = `${viewport.height * state.scale}px`;
+    }
+  }
+
+  /// Fetch a page proxy on demand. Opening the document no longer materializes
+  /// every page, which is what made long PDFs slow and memory-heavy.
+  function ensurePageLoaded(pageNum: number): Promise<PDFPageProxy | null> {
+    const existing = pageProxies.get(pageNum);
+    if (existing) return Promise.resolve(existing);
+    const inflight = pageLoads.get(pageNum);
+    if (inflight) return inflight;
+    const doc = pdfDoc;
+    if (!doc) return Promise.resolve(null);
+    const pending = doc
+      .getPage(pageNum)
+      .then((proxy) => {
+        if (disposed || pdfDoc !== doc) return null;
+        pageProxies.set(pageNum, proxy);
+        const page = state.pages[pageNum - 1];
+        if (page) applyPageSize(proxy, page);
+        return proxy;
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (pageLoads.get(pageNum) === pending) pageLoads.delete(pageNum);
+      });
+    pageLoads.set(pageNum, pending);
+    return pending;
+  }
+
+  function renderVisiblePages() {
+    for (const canvas of visibleCanvases) {
+      const page = canvasPages.get(canvas);
+      if (!page || page.rendered) continue;
+      ensureVisiblePage(page);
+    }
+  }
+
   function setupObserver() {
     if (disposed) return;
     if (observer) observer.disconnect();
+    visibleCanvases.clear();
+    canvasPages = new WeakMap();
     if (scrollHandler && pdfContainerEl) {
       pdfContainerEl.removeEventListener("scroll", scrollHandler);
       scrollHandler = null;
+    }
+    if (jumpCancelHandler && pdfContainerEl) {
+      pdfContainerEl.removeEventListener("wheel", jumpCancelHandler);
+      pdfContainerEl.removeEventListener("pointerdown", jumpCancelHandler);
+      jumpCancelHandler = null;
+    }
+    cancelJumpAnimation(false);
+    if (currentPageFrame) {
+      cancelAnimationFrame(currentPageFrame);
+      currentPageFrame = 0;
     }
 
     observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
           const canvas = entry.target as HTMLCanvasElement;
-          const page = state.pages.find((p) => p.canvasRef === canvas);
-          if (page && !page.rendered) {
-            pdfDoc
-              ?.getPage(page.pageNum)
-              ?.then((p: PDFPageProxy) => scheduleRender(p, page))
-              ?.catch(() => {});
+          const page =
+            canvasPages.get(canvas) ??
+            state.pages.find((p) => p.canvasRef === canvas);
+          if (!page) continue;
+          canvasPages.set(canvas, page);
+          if (!entry.isIntersecting) {
+            visibleCanvases.delete(canvas);
+            // Do not let a page that just left finish a queued fetch or render.
+            clearPageWork(page);
+            continue;
           }
-          observer?.unobserve(canvas);
+          visibleCanvases.add(canvas);
+          ensureVisiblePage(page);
         }
+        // The visible set is what updateCurrentPage now reads; refresh it after
+        // a jump or fast scroll so the page indicator cannot stay stale.
+        requestCurrentPageUpdate();
       },
       {
         root: pdfContainerEl,
-        rootMargin: "300px 0px",
+        rootMargin: PAGE_PREFETCH_MARGIN,
         threshold: 0.01,
       },
     );
 
-    scrollHandler = () => updateCurrentPage();
+    jumpCancelHandler = () => cancelJumpAnimation(true);
+    pdfContainerEl?.addEventListener("wheel", jumpCancelHandler, {
+      passive: true,
+    });
+    pdfContainerEl?.addEventListener("pointerdown", jumpCancelHandler);
+
+    scrollHandler = () => requestCurrentPageUpdate();
     pdfContainerEl?.addEventListener("scroll", scrollHandler, {
       passive: true,
     });
@@ -909,7 +1148,7 @@ export function createPdf() {
       const loadingTask = loadedPdfjsLib.getDocument({
         url,
         enableXfa: true,
-        disableAutoFetch: false,
+        disableAutoFetch: true,
       });
       loadingTaskRef = loadingTask;
       loadingTask.onPassword = (
@@ -948,10 +1187,25 @@ export function createPdf() {
       const numPages = pdfDocument.numPages;
       state.pageCount = numPages;
 
-      const pagePromises: Promise<PDFPageProxy>[] = [];
-      for (let i = 1; i <= numPages; i++) {
-        pagePromises.push(pdfDocument.getPage(i));
+      // Fetch only the first page up front; the rest are materialized as they
+      // scroll into view. Its viewport is used as the size estimate for pages
+      // that have not been measured yet, so row layout and scroll math still
+      // work before they load.
+      let estimateWidth = 612;
+      let estimateHeight = 792;
+      let firstPage: PDFPageProxy | null = null;
+      try {
+        firstPage = await pdfDocument.getPage(1);
+        const viewport = firstPage.getViewport({
+          scale: 1,
+          rotation: state.rotation,
+        });
+        estimateWidth = viewport.width;
+        estimateHeight = viewport.height;
+      } catch {
+        // Keep the US Letter fallback for documents that reject page 1.
       }
+      if (gen !== loadGen) return;
 
       const pages: PdfPage[] = [];
       for (let i = 1; i <= numPages; i++) {
@@ -961,9 +1215,9 @@ export function createPdf() {
           textLayerRef: null,
           annotationsRef: null,
           rendered: false,
-          width: 0,
-          height: 0,
-          pageHeight: 0,
+          width: estimateWidth,
+          height: estimateHeight,
+          pageHeight: estimateHeight,
           links: [],
         });
       }
@@ -971,37 +1225,21 @@ export function createPdf() {
       state.loading = false;
       clearTimeout(timeoutId);
 
-      // Wait for page promises to resolve
-      const pageResults = await Promise.allSettled(pagePromises);
-      if (gen !== loadGen) return;
-
-      // Store viewport heights and pre-set canvas dimensions so DOM layout is correct
-      // even for pages not yet rendered
+      // Let the page wrappers mount, then pre-set canvas dimensions so layout
+      // is correct even for pages that have not been proxied yet.
       await new Promise((r) =>
         requestAnimationFrame(() => requestAnimationFrame(r)),
       );
       if (gen !== loadGen) return;
 
       pageProxies.clear();
-      for (let i = 0; i < numPages; i++) {
-        const result = pageResults[i];
-        if (result.status === "fulfilled") {
-          const pdfPage = result.value;
-          pageProxies.set(i + 1, pdfPage);
-          const vp = pdfPage.getViewport({
-            scale: 1,
-            rotation: state.rotation,
-          });
-          state.pages[i].pageHeight = vp.height;
-          state.pages[i].width = vp.width;
-          state.pages[i].height = vp.height;
-          const canvas = state.pages[i].canvasRef;
-          if (canvas) {
-            const cssW = vp.width * state.scale;
-            const cssH = vp.height * state.scale;
-            canvas.style.width = `${cssW}px`;
-            canvas.style.height = `${cssH}px`;
-          }
+      pageLoads.clear();
+      if (firstPage) pageProxies.set(1, firstPage);
+      for (const page of state.pages) {
+        const canvas = page.canvasRef;
+        if (canvas) {
+          canvas.style.width = `${page.width * state.scale}px`;
+          canvas.style.height = `${page.height * state.scale}px`;
         }
       }
 
@@ -1045,7 +1283,10 @@ export function createPdf() {
 
       if (observer) {
         for (const page of state.pages) {
-          if (page.canvasRef) observer.observe(page.canvasRef);
+          if (page.canvasRef) {
+            canvasPages.set(page.canvasRef, page);
+            observer.observe(page.canvasRef);
+          }
         }
       }
     } catch (err) {
@@ -1065,6 +1306,8 @@ export function createPdf() {
     disposed = true;
     for (const [, timer] of renderTimers) clearTimeout(timer);
     renderTimers.clear();
+    for (const [, timer] of loadTimers) clearTimeout(timer);
+    loadTimers.clear();
     for (const task of textLayerTasks.values()) task.cancel();
     textLayerTasks.clear();
     textLayerVersions.clear();
@@ -1087,6 +1330,27 @@ export function createPdf() {
       pdfContainerEl.removeEventListener("scroll", scrollHandler);
       scrollHandler = null;
     }
+    if (jumpFrame) {
+      cancelAnimationFrame(jumpFrame);
+      jumpFrame = 0;
+    }
+    if (jumpActive) {
+      jumpActive = false;
+      if (pdfContainerEl) {
+        pdfContainerEl.style.scrollBehavior = jumpPrevScrollBehavior;
+      }
+    }
+    if (jumpCancelHandler && pdfContainerEl) {
+      pdfContainerEl.removeEventListener("wheel", jumpCancelHandler);
+      pdfContainerEl.removeEventListener("pointerdown", jumpCancelHandler);
+      jumpCancelHandler = null;
+    }
+    if (currentPageFrame) {
+      cancelAnimationFrame(currentPageFrame);
+      currentPageFrame = 0;
+    }
+    visibleCanvases.clear();
+    canvasPages = new WeakMap();
     if (pdfDoc) {
       try {
         pdfDoc.annotationStorage.onSetModified = null;
@@ -1137,6 +1401,7 @@ export function createPdf() {
     textContentCache.clear();
     annotationCache.clear();
     pageProxies.clear();
+    pageLoads.clear();
   }
 
   let pageThumbnailCache: Map<number, string> = new Map();
@@ -1190,24 +1455,32 @@ export function createPdf() {
   function scrollToPage(pageNum: number) {
     if (!pdfContainerEl) return;
     const target = Math.max(1, Math.min(state.pageCount, pageNum));
+    const smooth = Math.abs(target - state.currentPage) <= SMOOTH_PAGE_JUMP_MAX;
     state.currentPage = target;
     if (state.singlePage) {
-      centerPage(target);
+      centerPage(target, smooth);
       return;
     }
     const FALLBACK = 800;
     let top = 0;
     for (const row of layoutRows()) {
-      if (row.pages.some((page) => page.pageNum >= pageNum)) break;
+      if (row.pages.some((page) => page.pageNum >= target)) break;
       top += (row.height > 0 ? row.height * state.scale : FALLBACK) + PAGE_SEP;
     }
-    pdfContainerEl.scrollTo({ top, behavior: "smooth" });
+    if (smooth) {
+      pdfContainerEl.scrollTo({ top, behavior: "smooth" });
+    } else {
+      animateScrollTo(top);
+    }
   }
 
-  function centerPage(pageNum: number) {
+  function centerPage(pageNum: number, smooth = true) {
     if (!pdfContainerEl) return;
     if (state.singlePage) {
-      pdfContainerEl.scrollTo({ top: 0, behavior: "smooth" });
+      pdfContainerEl.scrollTo({
+        top: 0,
+        behavior: smooth ? "smooth" : "instant",
+      });
       return;
     }
     const FALLBACK = 800;
@@ -1223,7 +1496,11 @@ export function createPdf() {
     }
     const viewH = pdfContainerEl.clientHeight;
     const top = pageTop - (viewH - pageH) / 2;
-    pdfContainerEl.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    if (smooth) {
+      pdfContainerEl.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    } else {
+      animateScrollTo(Math.max(0, top));
+    }
   }
 
   function stepPage(delta: number) {
@@ -1258,14 +1535,18 @@ export function createPdf() {
     const target = Math.round(pageNum);
     if (!Number.isFinite(target)) return;
     const clamped = Math.max(1, Math.min(state.pageCount, target));
+    const smooth =
+      Math.abs(clamped - state.currentPage) <= SMOOTH_PAGE_JUMP_MAX;
     state.currentPage = clamped;
-    centerPage(clamped);
+    centerPage(clamped, smooth);
   }
 
   function selectPage(pageNum: number) {
     if (pageNum < 1 || pageNum > state.pageCount) return;
+    const smooth =
+      Math.abs(pageNum - state.currentPage) <= SMOOTH_PAGE_JUMP_MAX;
     state.currentPage = pageNum;
-    centerPage(pageNum);
+    centerPage(pageNum, smooth);
   }
 
   function fitToWidth(containerWidth: number, containerHeight: number) {
@@ -1286,9 +1567,13 @@ export function createPdf() {
     updateCanvasStyles();
     if (observer && pdfContainerEl) {
       for (const page of state.pages) {
-        if (page.canvasRef) observer.observe(page.canvasRef);
+        if (page.canvasRef) {
+          canvasPages.set(page.canvasRef, page);
+          observer.observe(page.canvasRef);
+        }
       }
     }
+    renderVisiblePages();
   }
 
   function rotate() {
@@ -1631,7 +1916,7 @@ export function createPdf() {
     const images: PdfRedactionPageImage[] = [];
     for (const [pageNum, rects] of byPage) {
       if (disposed || pdfDoc !== doc) return [];
-      const pdfPage = pageProxies.get(pageNum);
+      const pdfPage = await ensurePageLoaded(pageNum);
       if (!pdfPage) continue;
       const pointViewport = pdfPage.getViewport({
         scale: 1,

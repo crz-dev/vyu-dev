@@ -485,6 +485,7 @@
                     step="1"
                     value={val}
                     oninput={(e) => handleBandInput(i, e)}
+                    onchange={() => eqStore.saveForFile()}
                     style:accent-color={BAND_COLORS[i]}
                   />
                   <div
@@ -534,6 +535,7 @@
               { value: 12, ariaLabel: t("menus.eq.maxGain") },
             ]}
             oninput={(v) => eqStore.setOutputGain(v)}
+            onchange={() => eqStore.saveForFile()}
           />
           <span class="eq-gain-value">{formatDb(eqStore.outputGain)}</span>
         </div>

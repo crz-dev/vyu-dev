@@ -138,9 +138,9 @@ pub fn replace_with_temp(temp: &Path, target: &Path) -> Result<(), String> {
     Err(format!("Failed to replace original file: {last_error}"))
 }
 
-pub fn unique_path(path: PathBuf) -> PathBuf {
+pub fn unique_path(path: PathBuf) -> Result<PathBuf, String> {
     if !path.exists() {
-        return path;
+        return Ok(path);
     }
     let stem = path
         .file_stem()
@@ -198,9 +198,14 @@ pub fn unique_path(path: PathBuf) -> PathBuf {
             };
             parent.join(name)
         }
-        None => path,
+        None => {
+            return Err(format!(
+                "Could not find an available output name for {}",
+                path.display()
+            ))
+        }
     };
-    candidate
+    Ok(candidate)
 }
 
 fn ffmpeg_path() -> &'static str {

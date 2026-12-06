@@ -359,14 +359,36 @@
     isComic ? comicCurrentPage : pdfCurrentPage,
   );
   const pagedPageCount = $derived(isComic ? comicPageCount : pdfPageCount);
+  // Split the localized "Page {current} of {total}" label so only the current
+  // page number swaps between the label button and the edit field.
+  const PAGE_CURRENT_TOKEN = "\uE000";
+  const PAGE_TOTAL_TOKEN = "\uE001";
+  const pageOfParts = $derived(
+    t("shell.viewer.pdf.pageOf", {
+      current: PAGE_CURRENT_TOKEN,
+      total: PAGE_TOTAL_TOKEN,
+    }).split(PAGE_CURRENT_TOKEN),
+  );
+  const pagePrefix = $derived(
+    (pageOfParts[0] ?? "").split(PAGE_TOTAL_TOKEN).join(String(pagedPageCount)),
+  );
+  const pageSuffix = $derived(
+    (pageOfParts[1] ?? "").split(PAGE_TOTAL_TOKEN).join(String(pagedPageCount)),
+  );
 
   let zoomMenuVisible = $state(false);
   let zoomTooltipVisible = $state(true);
   let zoomRepeatDelay: ReturnType<typeof setTimeout> | null = null;
   let zoomRepeatInterval: ReturnType<typeof setInterval> | null = null;
+  // Matches the width transition on .pdf-info-input in layout.css.
+  const INFO_PAGE_CLOSE_MS = 190;
   let infoPageEditing = $state(false);
+  let infoPageClosing = $state(false);
   let infoPageValue = $state("");
+  let infoPageWidth = $state(0);
   let infoPageInputEl: HTMLInputElement | null = $state(null);
+  let infoPageCloseTimer: ReturnType<typeof setTimeout> | null = null;
+  let infoPageMeasureCtx: CanvasRenderingContext2D | null = null;
   let volumeMenuVisible = $state(false);
   let volumeTooltipVisible = $state(true);
   let volumeRepeatDelay: ReturnType<typeof setTimeout> | null = null;
@@ -447,21 +469,116 @@
   }
 
   function beginInfoPageEdit() {
+    if (infoPageEditing) {
+      cancelInfoPageClose();
+      return;
+    }
+    if (infoPageCloseTimer) {
+      clearTimeout(infoPageCloseTimer);
+      infoPageCloseTimer = null;
+    }
+    infoPageClosing = false;
     infoPageValue = String(pagedCurrentPage);
+    infoPageWidth = 24;
     infoPageEditing = true;
     void tick().then(() => {
-      infoPageInputEl?.focus();
-      infoPageInputEl?.select();
+      const input = infoPageInputEl;
+      if (!input) return;
+      // Do not set a narrower inline width here: if the measured target equals
+      // the previous state, Svelte will not overwrite it and the field stays
+      // too narrow to show a 1-digit page number. Grow from the 24px mount
+      // width to the measured width instead.
+      infoPageWidth = measureInfoPageWidth(input);
+      input.focus();
+      input.select();
+      input.scrollLeft = 0;
+      const resetScroll = () => {
+        if (infoPageInputEl === input) input.scrollLeft = 0;
+      };
+      requestAnimationFrame(resetScroll);
+      setTimeout(resetScroll, 200);
     });
   }
 
+  function measureInfoPageTextWidth(
+    input: HTMLInputElement,
+    text?: string,
+  ): number {
+    const value = text ?? input.value ?? "1";
+    const style = getComputedStyle(input);
+    if (!infoPageMeasureCtx) {
+      infoPageMeasureCtx = document.createElement("canvas").getContext("2d");
+    }
+    let textWidth = 0;
+    if (infoPageMeasureCtx) {
+      infoPageMeasureCtx.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      textWidth = infoPageMeasureCtx.measureText(value).width;
+    }
+    return Math.max(8, Math.ceil(textWidth) + 2);
+  }
+
+  function measureInfoPageWidth(
+    input: HTMLInputElement,
+    text?: string,
+  ): number {
+    const style = getComputedStyle(input);
+    const chrome =
+      parseFloat(style.paddingLeft) +
+      parseFloat(style.paddingRight) +
+      parseFloat(style.borderLeftWidth) +
+      parseFloat(style.borderRightWidth);
+    return Math.max(30, measureInfoPageTextWidth(input, text) + chrome);
+  }
+
+  function resizeInfoPageInput() {
+    const input = infoPageInputEl;
+    if (!input || infoPageClosing) return;
+    infoPageWidth = measureInfoPageWidth(input);
+  }
+
+  function closeInfoPageEdit(showPage: number) {
+    if (!infoPageEditing || infoPageClosing) return;
+    infoPageClosing = true;
+    infoPageValue = String(showPage);
+    const input = infoPageInputEl;
+    if (input) {
+      input.blur();
+      infoPageWidth = measureInfoPageTextWidth(input, String(showPage));
+    }
+    infoPageCloseTimer = setTimeout(() => {
+      infoPageCloseTimer = null;
+      infoPageEditing = false;
+      infoPageClosing = false;
+    }, INFO_PAGE_CLOSE_MS);
+  }
+
+  function cancelInfoPageClose() {
+    if (!infoPageClosing) return;
+    if (infoPageCloseTimer) {
+      clearTimeout(infoPageCloseTimer);
+      infoPageCloseTimer = null;
+    }
+    infoPageClosing = false;
+    const input = infoPageInputEl;
+    if (input) {
+      infoPageWidth = measureInfoPageWidth(input);
+      input.focus();
+      input.select();
+    }
+  }
+
   function commitInfoPageEdit() {
-    if (!infoPageEditing) return;
-    infoPageEditing = false;
+    if (!infoPageEditing || infoPageClosing) return;
     const parsed = Number.parseInt(infoPageValue, 10);
-    if (!Number.isFinite(parsed)) return;
-    if (isComic) comicGoToPage(parsed);
-    else pdfGoToPage(parsed);
+    const valid = Number.isFinite(parsed);
+    const target = valid
+      ? Math.max(1, Math.min(pagedPageCount, parsed))
+      : pagedCurrentPage;
+    if (valid) {
+      if (isComic) comicGoToPage(target);
+      else pdfGoToPage(target);
+    }
+    closeInfoPageEdit(target);
   }
 
   function handleInfoPageKeydown(e: KeyboardEvent) {
@@ -473,7 +590,7 @@
     if (e.key === "Escape") {
       e.preventDefault();
       e.stopPropagation();
-      infoPageEditing = false;
+      closeInfoPageEdit(pagedCurrentPage);
     }
   }
 
@@ -511,10 +628,25 @@
   $effect(() => {
     if (!fileSrc) zoomMenuVisible = false;
     if (!fileSrc || !isAudio) volumeMenuVisible = false;
-    if (!fileSrc || !paged) infoPageEditing = false;
+    if (!fileSrc || !paged) {
+      if (infoPageCloseTimer) {
+        clearTimeout(infoPageCloseTimer);
+        infoPageCloseTimer = null;
+      }
+      infoPageClosing = false;
+      infoPageEditing = false;
+    }
     return () => {
       stopZoomRepeat();
       stopVolumeRepeat();
+    };
+  });
+
+  // Destroy-only cleanup: do not let a reactive re-run cancel a pending close,
+  // which would leave the field stuck in its transparent closing state.
+  $effect(() => {
+    return () => {
+      if (infoPageCloseTimer) clearTimeout(infoPageCloseTimer);
     };
   });
 
@@ -703,20 +835,23 @@
             transition:fly={{ y: 10, duration: 180 }}
           >
             {#if infoPageEditing}
+              <span class="pdf-info-affix" aria-hidden="true">{pagePrefix}</span
+              >
               <input
                 bind:this={infoPageInputEl}
                 class="pdf-info-input"
-                style="width: calc({Math.max(
-                  1,
-                  infoPageValue.length,
-                )}ch + 18px)"
+                class:closing={infoPageClosing}
+                style:width={`${infoPageWidth}px`}
                 bind:value={infoPageValue}
                 inputmode="numeric"
                 aria-label={t("shell.viewer.pdf.goToPage")}
+                oninput={resizeInfoPageInput}
+                onclick={cancelInfoPageClose}
                 onkeydown={handleInfoPageKeydown}
                 onblur={commitInfoPageEdit}
               />
-              <span class="pdf-info-total">/ {pagedPageCount}</span>
+              <span class="pdf-info-affix" aria-hidden="true">{pageSuffix}</span
+              >
             {:else}
               <button
                 class="pdf-info-segment pdf-info-page tooltip-above"
@@ -727,10 +862,7 @@
                 })}
                 onclick={beginInfoPageEdit}
               >
-                {t("shell.viewer.pdf.pageOf", {
-                  current: pagedCurrentPage,
-                  total: pagedPageCount,
-                })}
+                {pagePrefix}{pagedCurrentPage}{pageSuffix}
               </button>
             {/if}
           </div>

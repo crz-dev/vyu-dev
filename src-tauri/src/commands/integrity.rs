@@ -100,7 +100,7 @@ fn fix_media_sync(path: String, mode: String) -> Result<FixResult, String> {
 
     let output_path = if mode == "copy" {
         let fixed_name = format!("{stem}_fixed.{ext}");
-        unique_path(parent.join(&fixed_name))
+        unique_path(parent.join(&fixed_name))?
     } else {
         let hash = hash_path_xxh3(&format!(
             "{}:{}",
@@ -139,7 +139,7 @@ fn fix_media_sync(path: String, mode: String) -> Result<FixResult, String> {
                         .parent()
                         .unwrap_or_else(|| Path::new("."))
                         .join(format!(".{stem}.bak")),
-                );
+                )?;
                 if let Err(e) = fs::rename(&input, &backup) {
                     let _ = fs::remove_file(&output_path);
                     return Ok(FixResult {

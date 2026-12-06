@@ -21,6 +21,7 @@
   "files.filterMedia": "メディア",
   "fileName": "ファイル名",
   "files.movedToTrash": "ファイルをごみ箱に移動しました",
+  "files.pasteTooLarge": "クリップボードのファイルが大きすぎて貼り付けられません",
   "files.pasted": "クリップボードから画像を貼り付けました",
   "files.resume": "再開",
   "files.resumePrompt": "{time} から再開しますか？",

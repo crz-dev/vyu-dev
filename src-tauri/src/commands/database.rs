@@ -2,7 +2,8 @@ use rusqlite::params;
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use std::sync::OnceLock;
+use tauri::{AppHandle, Manager};
 
 use crate::database::connection::{get_db_path, DbConnection};
 use crate::database::models::{FileMetadata, FileMetadataLight, FileMetadataPosition};
@@ -14,50 +15,75 @@ fn now_secs() -> i64 {
         .as_secs() as i64
 }
 
+fn db_order() -> &'static tokio::sync::Mutex<()> {
+    static ORDER: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    ORDER.get_or_init(|| tokio::sync::Mutex::new(()))
+}
+
+/// Run SQLite work on a blocking thread instead of the UI thread. The async
+/// gate keeps operations in invocation order, so rapid position/setting writes
+/// still land last-write-wins.
+async fn with_db<T, F>(app: AppHandle, task: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&mut rusqlite::Connection) -> Result<T, String> + Send + 'static,
+{
+    let _order = db_order().lock().await;
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = app.state::<DbConnection>();
+        let mut conn =
+            db.0.lock()
+                .map_err(|e| format!("Failed to lock database: {e}"))?;
+        task(&mut conn)
+    })
+    .await
+    .map_err(|e| format!("Database task failed: {e}"))?
+}
+
 #[tauri::command]
-pub fn db_get_file_metadata(
-    db: State<'_, DbConnection>,
+pub async fn db_get_file_metadata(
+    app: AppHandle,
     path: String,
 ) -> Result<Option<FileMetadata>, String> {
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    let mut stmt = conn
-        .prepare_cached(
-            "SELECT path, last_position, timestamp_data, clips_data, cut_data,
+    with_db(app, move |conn| {
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT path, last_position, timestamp_data, clips_data, cut_data,
                     eq_data, subtitle_data, cd_color, last_viewed, pdf_bookmarks,
                     updated_at
              FROM file_metadata
              WHERE path = ?1",
-        )
-        .map_err(|e| format!("Failed to prepare query: {e}"))?;
+            )
+            .map_err(|e| format!("Failed to prepare query: {e}"))?;
 
-    let result = stmt.query_row(params![path], |row| {
-        Ok(FileMetadata {
-            path: row.get(0)?,
-            last_position: row.get(1)?,
-            timestamp_data: row.get(2)?,
-            clips_data: row.get(3)?,
-            cut_data: row.get(4)?,
-            eq_data: row.get(5)?,
-            subtitle_data: row.get(6)?,
-            cd_color: row.get(7)?,
-            last_viewed: row.get(8)?,
-            pdf_bookmarks: row.get(9)?,
-            updated_at: row.get(10)?,
-        })
-    });
+        let result = stmt.query_row(params![path], |row| {
+            Ok(FileMetadata {
+                path: row.get(0)?,
+                last_position: row.get(1)?,
+                timestamp_data: row.get(2)?,
+                clips_data: row.get(3)?,
+                cut_data: row.get(4)?,
+                eq_data: row.get(5)?,
+                subtitle_data: row.get(6)?,
+                cd_color: row.get(7)?,
+                last_viewed: row.get(8)?,
+                pdf_bookmarks: row.get(9)?,
+                updated_at: row.get(10)?,
+            })
+        });
 
-    match result {
-        Ok(meta) => Ok(Some(meta)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to execute query: {e}")),
-    }
+        match result {
+            Ok(meta) => Ok(Some(meta)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(format!("Failed to execute query: {e}")),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn db_save_file_metadata(
-    db: State<'_, DbConnection>,
+pub async fn db_save_file_metadata(
+    app: AppHandle,
     path: String,
     last_position: Option<f64>,
     timestamp_data: Option<String>,
@@ -69,14 +95,12 @@ pub fn db_save_file_metadata(
     last_viewed: Option<i64>,
     pdf_bookmarks: Option<String>,
 ) -> Result<(), String> {
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    let now = now_secs();
+    with_db(app, move |conn| {
+        let now = now_secs();
 
-    let mut stmt = conn
-        .prepare_cached(
-            "INSERT INTO file_metadata
+        let mut stmt = conn
+            .prepare_cached(
+                "INSERT INTO file_metadata
                 (path, last_position, timestamp_data, clips_data, cut_data,
                  eq_data, subtitle_data, cd_color, last_viewed, pdf_bookmarks,
                  updated_at)
@@ -92,30 +116,32 @@ pub fn db_save_file_metadata(
                 last_viewed = COALESCE(?9, file_metadata.last_viewed),
                 pdf_bookmarks = COALESCE(?10, file_metadata.pdf_bookmarks),
                 updated_at = ?11",
-        )
-        .map_err(|e| format!("Failed to prepare query: {e}"))?;
+            )
+            .map_err(|e| format!("Failed to prepare query: {e}"))?;
 
-    stmt.execute(params![
-        path,
-        last_position,
-        timestamp_data,
-        clips_data,
-        cut_data,
-        eq_data,
-        subtitle_data,
-        cd_color,
-        last_viewed,
-        pdf_bookmarks,
-        now,
-    ])
-    .map_err(|e| format!("Failed to save file metadata: {e}"))?;
+        stmt.execute(params![
+            path,
+            last_position,
+            timestamp_data,
+            clips_data,
+            cut_data,
+            eq_data,
+            subtitle_data,
+            cd_color,
+            last_viewed,
+            pdf_bookmarks,
+            now,
+        ])
+        .map_err(|e| format!("Failed to save file metadata: {e}"))?;
 
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn db_clear_file_metadata_field(
-    db: State<'_, DbConnection>,
+pub async fn db_clear_file_metadata_field(
+    app: AppHandle,
     path: String,
     field: String,
 ) -> Result<(), String> {
@@ -132,22 +158,22 @@ pub fn db_clear_file_metadata_field(
         _ => return Err(format!("Unknown field: {field}")),
     };
 
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    conn.execute(sql, params![path])
-        .map_err(|e| format!("Failed to clear field: {e}"))?;
-    Ok(())
+    with_db(app, move |conn| {
+        conn.execute(sql, params![path])
+            .map_err(|e| format!("Failed to clear field: {e}"))?;
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn db_delete_file_metadata(db: State<'_, DbConnection>, path: String) -> Result<(), String> {
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    conn.execute("DELETE FROM file_metadata WHERE path = ?1", params![path])
-        .map_err(|e| format!("Failed to delete file metadata: {e}"))?;
-    Ok(())
+pub async fn db_delete_file_metadata(app: AppHandle, path: String) -> Result<(), String> {
+    with_db(app, move |conn| {
+        conn.execute("DELETE FROM file_metadata WHERE path = ?1", params![path])
+            .map_err(|e| format!("Failed to delete file metadata: {e}"))?;
+        Ok(())
+    })
+    .await
 }
 
 fn folder_suffix<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
@@ -169,145 +195,143 @@ fn folder_suffix<'a>(path: &'a str, folder: &str) -> Option<&'a str> {
 }
 
 #[tauri::command]
-pub fn db_migrate_file_path(
-    db: State<'_, DbConnection>,
+pub async fn db_migrate_file_path(
+    app: AppHandle,
     old_path: String,
     new_path: String,
 ) -> Result<u64, String> {
     if old_path == new_path {
         return Ok(0);
     }
-    let mut conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    let tx = conn
-        .transaction()
-        .map_err(|e| format!("Failed to begin transaction: {e}"))?;
-    // The destination file did not exist before the rename, so any row there is stale.
-    tx.execute(
-        "DELETE FROM file_metadata WHERE path = ?1",
-        params![&new_path],
-    )
-    .map_err(|e| format!("Failed to clear destination metadata: {e}"))?;
-    let changed = tx
-        .execute(
-            "UPDATE file_metadata SET path = ?1 WHERE path = ?2",
-            params![&new_path, &old_path],
+    with_db(app, move |conn| {
+        let tx = conn
+            .transaction()
+            .map_err(|e| format!("Failed to begin transaction: {e}"))?;
+        // The destination file did not exist before the rename, so any row there is stale.
+        tx.execute(
+            "DELETE FROM file_metadata WHERE path = ?1",
+            params![&new_path],
         )
-        .map_err(|e| format!("Failed to migrate file metadata: {e}"))?;
-    tx.commit()
-        .map_err(|e| format!("Failed to commit metadata migration: {e}"))?;
-    Ok(changed as u64)
+        .map_err(|e| format!("Failed to clear destination metadata: {e}"))?;
+        let changed = tx
+            .execute(
+                "UPDATE file_metadata SET path = ?1 WHERE path = ?2",
+                params![&new_path, &old_path],
+            )
+            .map_err(|e| format!("Failed to migrate file metadata: {e}"))?;
+        tx.commit()
+            .map_err(|e| format!("Failed to commit metadata migration: {e}"))?;
+        Ok(changed as u64)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn db_migrate_folder_paths(
-    db: State<'_, DbConnection>,
+pub async fn db_migrate_folder_paths(
+    app: AppHandle,
     old_folder: String,
     new_folder: String,
 ) -> Result<u64, String> {
     if old_folder == new_folder {
         return Ok(0);
     }
-    let mut conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-
-    let paths: Vec<String> = {
-        let mut stmt = conn
-            .prepare("SELECT path FROM file_metadata")
-            .map_err(|e| format!("Failed to prepare query: {e}"))?;
-        let rows = stmt
-            .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|e| format!("Failed to read metadata paths: {e}"))?;
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("Failed to read metadata paths: {e}"))?
-    };
-
-    let new_root = new_folder.trim_end_matches(['\\', '/']).to_string();
-    let tx = conn
-        .transaction()
-        .map_err(|e| format!("Failed to begin transaction: {e}"))?;
-    let mut changed = 0u64;
-    for path in paths {
-        let Some(suffix) = folder_suffix(&path, &old_folder) else {
-            continue;
+    with_db(app, move |conn| {
+        let paths: Vec<String> = {
+            let mut stmt = conn
+                .prepare("SELECT path FROM file_metadata")
+                .map_err(|e| format!("Failed to prepare query: {e}"))?;
+            let rows = stmt
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|e| format!("Failed to read metadata paths: {e}"))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| format!("Failed to read metadata paths: {e}"))?
         };
-        if suffix.is_empty() {
-            continue;
+
+        let new_root = new_folder.trim_end_matches(['\\', '/']).to_string();
+        let tx = conn
+            .transaction()
+            .map_err(|e| format!("Failed to begin transaction: {e}"))?;
+        let mut changed = 0u64;
+        {
+            let mut delete_stmt = tx
+                .prepare_cached("DELETE FROM file_metadata WHERE path = ?1")
+                .map_err(|e| format!("Failed to prepare destination cleanup: {e}"))?;
+            let mut update_stmt = tx
+                .prepare_cached("UPDATE file_metadata SET path = ?1 WHERE path = ?2")
+                .map_err(|e| format!("Failed to prepare path migration: {e}"))?;
+            for path in paths {
+                let Some(suffix) = folder_suffix(&path, &old_folder) else {
+                    continue;
+                };
+                if suffix.is_empty() {
+                    continue;
+                }
+                let new_path = format!("{new_root}{suffix}");
+                delete_stmt
+                    .execute(params![&new_path])
+                    .map_err(|e| format!("Failed to clear destination metadata: {e}"))?;
+                changed += update_stmt
+                    .execute(params![&new_path, &path])
+                    .map_err(|e| format!("Failed to migrate folder metadata: {e}"))?
+                    as u64;
+            }
         }
-        let new_path = format!("{new_root}{suffix}");
-        tx.execute(
-            "DELETE FROM file_metadata WHERE path = ?1",
-            params![&new_path],
-        )
-        .map_err(|e| format!("Failed to clear destination metadata: {e}"))?;
-        changed +=
-            tx.execute(
-                "UPDATE file_metadata SET path = ?1 WHERE path = ?2",
-                params![&new_path, &path],
-            )
-            .map_err(|e| format!("Failed to migrate folder metadata: {e}"))? as u64;
-    }
-    tx.commit()
-        .map_err(|e| format!("Failed to commit metadata migration: {e}"))?;
-    Ok(changed)
+        tx.commit()
+            .map_err(|e| format!("Failed to commit metadata migration: {e}"))?;
+        Ok(changed)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn db_get_setting(db: State<'_, DbConnection>, key: String) -> Result<Option<String>, String> {
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    let mut stmt = conn
-        .prepare_cached("SELECT value FROM settings WHERE key = ?1")
-        .map_err(|e| format!("Failed to prepare query: {e}"))?;
-    let result = stmt.query_row(params![key], |row| row.get(0));
-    match result {
-        Ok(val) => Ok(Some(val)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to execute query: {e}")),
-    }
+pub async fn db_get_setting(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    with_db(app, move |conn| {
+        let mut stmt = conn
+            .prepare_cached("SELECT value FROM settings WHERE key = ?1")
+            .map_err(|e| format!("Failed to prepare query: {e}"))?;
+        let result = stmt.query_row(params![key], |row| row.get(0));
+        match result {
+            Ok(val) => Ok(Some(val)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(format!("Failed to execute query: {e}")),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn db_set_setting(
-    db: State<'_, DbConnection>,
-    key: String,
-    value: String,
-) -> Result<(), String> {
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    let mut stmt = conn
-        .prepare_cached(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+pub async fn db_set_setting(app: AppHandle, key: String, value: String) -> Result<(), String> {
+    with_db(app, move |conn| {
+        let mut stmt = conn
+            .prepare_cached(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = ?2",
-        )
-        .map_err(|e| format!("Failed to prepare query: {e}"))?;
-    stmt.execute(params![key, value])
-        .map_err(|e| format!("Failed to save setting: {e}"))?;
-    Ok(())
+            )
+            .map_err(|e| format!("Failed to prepare query: {e}"))?;
+        stmt.execute(params![key, value])
+            .map_err(|e| format!("Failed to save setting: {e}"))?;
+        Ok(())
+    })
+    .await
 }
 
 /// Migrate from localStorage
 #[tauri::command]
-pub fn db_batch_upsert_file_metadata(
-    db: State<'_, DbConnection>,
+pub async fn db_batch_upsert_file_metadata(
+    app: AppHandle,
     entries: Vec<FileMetadataBatchEntry>,
 ) -> Result<(), String> {
-    let mut conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    let tx = conn
-        .transaction()
-        .map_err(|e| format!("Failed to begin transaction: {e}"))?;
+    with_db(app, move |conn| {
+        let tx = conn
+            .transaction()
+            .map_err(|e| format!("Failed to begin transaction: {e}"))?;
 
-    let now = now_secs();
+        let now = now_secs();
 
-    for entry in &entries {
-        tx.execute(
-            "INSERT INTO file_metadata
+        {
+            let mut stmt = tx
+                .prepare_cached(
+                    "INSERT INTO file_metadata
                 (path, last_position, timestamp_data, clips_data, eq_data,
                  subtitle_data, cd_color, last_viewed, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
@@ -320,91 +344,96 @@ pub fn db_batch_upsert_file_metadata(
                 cd_color = COALESCE(?7, file_metadata.cd_color),
                 last_viewed = COALESCE(?8, file_metadata.last_viewed),
                 updated_at = ?9",
-            params![
-                entry.path,
-                entry.last_position,
-                entry.timestamp_data,
-                entry.clips_data,
-                entry.eq_data,
-                entry.subtitle_data,
-                entry.cd_color,
-                entry.last_viewed,
-                now,
-            ],
-        )
-        .map_err(|e| format!("Failed to batch upsert: {e}"))?;
-    }
+                )
+                .map_err(|e| format!("Failed to prepare batch upsert: {e}"))?;
+            for entry in &entries {
+                stmt.execute(params![
+                    entry.path,
+                    entry.last_position,
+                    entry.timestamp_data,
+                    entry.clips_data,
+                    entry.eq_data,
+                    entry.subtitle_data,
+                    entry.cd_color,
+                    entry.last_viewed,
+                    now,
+                ])
+                .map_err(|e| format!("Failed to batch upsert: {e}"))?;
+            }
+        }
 
-    tx.commit()
-        .map_err(|e| format!("Failed to commit transaction: {e}"))?;
-    Ok(())
+        tx.commit()
+            .map_err(|e| format!("Failed to commit transaction: {e}"))?;
+        Ok(())
+    })
+    .await
 }
 
 /// Lightweight metadata query — avoids loading eq_data and cd_color blobs
 #[tauri::command]
-pub fn db_get_file_metadata_light(
-    db: State<'_, DbConnection>,
+pub async fn db_get_file_metadata_light(
+    app: AppHandle,
     path: String,
 ) -> Result<Option<FileMetadataLight>, String> {
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    let mut stmt = conn
-        .prepare_cached(
-            "SELECT path, last_position, timestamp_data, clips_data, cut_data,
+    with_db(app, move |conn| {
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT path, last_position, timestamp_data, clips_data, cut_data,
                     updated_at
              FROM file_metadata
              WHERE path = ?1",
-        )
-        .map_err(|e| format!("Failed to prepare query: {e}"))?;
+            )
+            .map_err(|e| format!("Failed to prepare query: {e}"))?;
 
-    let result = stmt.query_row(params![path], |row| {
-        Ok(FileMetadataLight {
-            path: row.get(0)?,
-            last_position: row.get(1)?,
-            timestamp_data: row.get(2)?,
-            clips_data: row.get(3)?,
-            cut_data: row.get(4)?,
-            updated_at: row.get(5)?,
-        })
-    });
+        let result = stmt.query_row(params![path], |row| {
+            Ok(FileMetadataLight {
+                path: row.get(0)?,
+                last_position: row.get(1)?,
+                timestamp_data: row.get(2)?,
+                clips_data: row.get(3)?,
+                cut_data: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        });
 
-    match result {
-        Ok(meta) => Ok(Some(meta)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to execute query: {e}")),
-    }
+        match result {
+            Ok(meta) => Ok(Some(meta)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(format!("Failed to execute query: {e}")),
+        }
+    })
+    .await
 }
 
 /// Only position — for resume playback restore
 #[tauri::command]
-pub fn db_get_file_metadata_position(
-    db: State<'_, DbConnection>,
+pub async fn db_get_file_metadata_position(
+    app: AppHandle,
     path: String,
 ) -> Result<Option<FileMetadataPosition>, String> {
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    let mut stmt = conn
-        .prepare_cached(
-            "SELECT path, last_position, updated_at
+    with_db(app, move |conn| {
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT path, last_position, updated_at
              FROM file_metadata
              WHERE path = ?1",
-        )
-        .map_err(|e| format!("Failed to prepare query: {e}"))?;
+            )
+            .map_err(|e| format!("Failed to prepare query: {e}"))?;
 
-    let result = stmt.query_row(params![path], |row| {
-        Ok(FileMetadataPosition {
-            path: row.get(0)?,
-            last_position: row.get(1)?,
-        })
-    });
+        let result = stmt.query_row(params![path], |row| {
+            Ok(FileMetadataPosition {
+                path: row.get(0)?,
+                last_position: row.get(1)?,
+            })
+        });
 
-    match result {
-        Ok(meta) => Ok(Some(meta)),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-        Err(e) => Err(format!("Failed to execute query: {e}")),
-    }
+        match result {
+            Ok(meta) => Ok(Some(meta)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(format!("Failed to execute query: {e}")),
+        }
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -453,8 +482,10 @@ fn read_database_stats(app: &AppHandle) -> Result<DatabaseStats, String> {
 }
 
 #[tauri::command]
-pub fn get_database_stats(app: AppHandle) -> Result<DatabaseStats, String> {
-    read_database_stats(&app)
+pub async fn get_database_stats(app: AppHandle) -> Result<DatabaseStats, String> {
+    tauri::async_runtime::spawn_blocking(move || read_database_stats(&app))
+        .await
+        .map_err(|e| format!("Database task failed: {e}"))?
 }
 
 fn marker_clear_sql(mode: &str) -> Result<&'static str, String> {
@@ -479,14 +510,14 @@ fn marker_clear_sql(mode: &str) -> Result<&'static str, String> {
 }
 
 #[tauri::command]
-pub fn clear_all_markers(db: State<'_, DbConnection>, mode: String) -> Result<u64, String> {
+pub async fn clear_all_markers(app: AppHandle, mode: String) -> Result<u64, String> {
     let sql = marker_clear_sql(&mode)?;
-    let conn =
-        db.0.lock()
-            .map_err(|e| format!("Failed to lock database: {e}"))?;
-    conn.execute(sql, params![now_secs()])
-        .map(|count| count as u64)
-        .map_err(|e| format!("Failed to clear markers: {e}"))
+    with_db(app, move |conn| {
+        conn.execute(sql, params![now_secs()])
+            .map(|count| count as u64)
+            .map_err(|e| format!("Failed to clear markers: {e}"))
+    })
+    .await
 }
 
 #[tauri::command]

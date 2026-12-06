@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use crate::commands::display::{
-    display_cache_dir, pin_display_cache_file, record_display_cache_write, unpin_display_cache_files,
-    unpin_display_cache_file,
+    display_cache_dir, pin_display_cache_file, record_display_cache_write,
+    unpin_display_cache_file, unpin_display_cache_files,
 };
 use crate::commands::subtitles::{self, ass, bitmap, vtt};
 use crate::database::connection::DbConnection;
@@ -59,10 +59,8 @@ fn stream_track(stream: &Value, kind: &str) -> Option<MediaTrack> {
         .unwrap_or(0)
         != 0;
     let bitmap = kind == "subtitle" && codec.as_deref().is_some_and(subtitles::is_bitmap_codec);
-    let supported = kind != "subtitle"
-        || codec
-            .as_deref()
-            .is_some_and(subtitles::is_supported_codec);
+    let supported =
+        kind != "subtitle" || codec.as_deref().is_some_and(subtitles::is_supported_codec);
 
     Some(MediaTrack {
         index,
@@ -83,9 +81,9 @@ fn subtitle_codec(probe: &Value, index: usize) -> Option<String> {
         .get("streams")
         .and_then(Value::as_array)
         .and_then(|streams| {
-            streams.iter().find(|stream| {
-                stream.get("index").and_then(Value::as_u64) == Some(index as u64)
-            })
+            streams
+                .iter()
+                .find(|stream| stream.get("index").and_then(Value::as_u64) == Some(index as u64))
         })
         .and_then(|stream| stream.get("codec_name"))
         .and_then(Value::as_str)
@@ -314,8 +312,8 @@ fn ffmpeg_error(output: &std::process::Output, fallback: &str) -> String {
 }
 
 fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
-    let file = fs::File::open(path)
-        .map_err(|error| format!("Failed to read subtitle file: {error}"))?;
+    let file =
+        fs::File::open(path).map_err(|error| format!("Failed to read subtitle file: {error}"))?;
     let mut reader = file.take(limit.saturating_add(1));
     let mut bytes = Vec::new();
     reader
@@ -769,10 +767,7 @@ fn chapters_from_probe(value: &Value) -> Vec<MediaChapter> {
         .map(Vec::as_slice)
         .unwrap_or_default();
     for (i, ch) in chapters.iter().enumerate() {
-        let time_base = ch
-            .get("time_base")
-            .and_then(Value::as_str)
-            .unwrap_or("1/1");
+        let time_base = ch.get("time_base").and_then(Value::as_str).unwrap_or("1/1");
         let (num, den) = parse_time_base(time_base);
         let start = ch
             .get("start_time")
@@ -905,7 +900,8 @@ fn parse_db_number(value: &str) -> Option<f64> {
 }
 
 fn loudness_from_tags(probe: &Value) -> Option<AudioLoudnessInfo> {
-    let gain_db = read_tag(probe, "REPLAYGAIN_TRACK_GAIN").and_then(|value| parse_db_number(&value))?;
+    let gain_db =
+        read_tag(probe, "REPLAYGAIN_TRACK_GAIN").and_then(|value| parse_db_number(&value))?;
     let peak = read_tag(probe, "REPLAYGAIN_TRACK_PEAK")
         .and_then(|value| parse_db_number(&value))
         .filter(|value| *value > 0.0);
@@ -975,6 +971,117 @@ fn loudness_from_measurement(integrated_lufs: f64, peak_db: Option<f64>) -> Audi
         peak: peak_db.map(|db| 10f64.powf(db / 20.0)),
         source: "scan".into(),
     }
+}
+
+/// Compute a normalized amplitude envelope for the waveform bar. Decoding the
+/// whole track in the webview blocks the main thread; FFmpeg does it on a
+/// blocking worker and only the small peak array crosses IPC.
+#[tauri::command]
+pub async fn get_waveform_peaks(path: String, peak_count: Option<u32>) -> Result<Vec<f32>, String> {
+    let peak_count = peak_count.unwrap_or(300).clamp(16, 4096) as usize;
+    tauri::async_runtime::spawn_blocking(move || {
+        if !Path::new(&path).is_file() {
+            return Err("Audio file does not exist".into());
+        }
+
+        let mut child = ffmpeg_command()
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-nostdin",
+                "-i",
+                &path,
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                "8000",
+                "-f",
+                "s16le",
+                "-",
+            ])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("Failed to run ffmpeg for waveform: {e}"))?;
+
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| "Failed to read waveform output".to_string())?;
+        let mut reader = std::io::BufReader::new(stdout);
+        let mut buf = [0u8; 64 * 1024];
+        let mut carry: Option<u8> = None;
+        // Reduce in fixed blocks first so memory stays small for long tracks,
+        // then fold the blocks into the requested number of bars.
+        const BLOCK_SAMPLES: usize = 1024;
+        let mut block_max: i32 = 0;
+        let mut block_samples: usize = 0;
+        let mut blocks: Vec<f32> = Vec::new();
+
+        loop {
+            let read = std::io::Read::read(&mut reader, &mut buf)
+                .map_err(|e| format!("Failed to read waveform output: {e}"))?;
+            if read == 0 {
+                break;
+            }
+            let mut idx = 0usize;
+            if let Some(lo) = carry.take() {
+                let value = i16::from_le_bytes([lo, buf[0]]) as i32;
+                block_max = block_max.max(value.abs());
+                block_samples += 1;
+                if block_samples == BLOCK_SAMPLES {
+                    blocks.push(block_max as f32 / 32768.0);
+                    block_max = 0;
+                    block_samples = 0;
+                }
+                idx = 1;
+            }
+            while idx + 1 < read {
+                let value = i16::from_le_bytes([buf[idx], buf[idx + 1]]) as i32;
+                block_max = block_max.max(value.abs());
+                block_samples += 1;
+                if block_samples == BLOCK_SAMPLES {
+                    blocks.push(block_max as f32 / 32768.0);
+                    block_max = 0;
+                    block_samples = 0;
+                }
+                idx += 2;
+            }
+            if idx < read {
+                carry = Some(buf[idx]);
+            }
+        }
+        if block_samples > 0 {
+            blocks.push(block_max as f32 / 32768.0);
+        }
+        let status = child
+            .wait()
+            .map_err(|e| format!("Failed to finish waveform decode: {e}"))?;
+        if blocks.is_empty() {
+            return Err(if status.success() {
+                "Audio produced no samples".into()
+            } else {
+                "Failed to decode audio for waveform".into()
+            });
+        }
+
+        let total_blocks = blocks.len();
+        let mut peaks = vec![0f32; peak_count];
+        for (i, peak) in peaks.iter_mut().enumerate() {
+            let start = (i * total_blocks / peak_count).min(total_blocks - 1);
+            let end = (((i + 1) * total_blocks / peak_count).max(start + 1)).min(total_blocks);
+            let mut max = 0f32;
+            for &value in &blocks[start..end] {
+                max = max.max(value);
+            }
+            *peak = max;
+        }
+        Ok(peaks)
+    })
+    .await
+    .map_err(|e| format!("Waveform task failed: {e}"))?
 }
 
 #[tauri::command]

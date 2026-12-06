@@ -218,10 +218,7 @@ fn trim_path_prefix(path: &str) -> String {
     }
 }
 
-fn remember_credentials(
-    inner: &Arc<Mutex<NetworkInner>>,
-    url: &NetworkUrl,
-) -> Result<(), String> {
+fn remember_credentials(inner: &Arc<Mutex<NetworkInner>>, url: &NetworkUrl) -> Result<(), String> {
     let (credentials, host, port) = split_authority(&url.authority);
     let Some((user, pass)) = credentials else {
         return Ok(());
@@ -1024,6 +1021,16 @@ fn probe_stream(raw: &str) -> Result<StreamCodecs, String> {
     let mut child = command
         .spawn()
         .map_err(|error| format!("Could not start ffprobe: {error}"))?;
+    // Drain stdout while the probe runs. Waiting first would deadlock once the
+    // child fills the OS pipe buffer with a large stream list.
+    let stdout_pipe = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut out = String::new();
+        if let Some(mut pipe) = stdout_pipe {
+            let _ = pipe.read_to_string(&mut out);
+        }
+        out
+    });
     let start = Instant::now();
     loop {
         match child.try_wait() {
@@ -1032,18 +1039,21 @@ fn probe_stream(raw: &str) -> Result<StreamCodecs, String> {
                 if start.elapsed() > PROBE_TIMEOUT {
                     let _ = child.kill();
                     let _ = child.wait();
+                    let _ = reader.join();
                     return Err("Timed out while probing the network source".to_string());
                 }
                 std::thread::sleep(Duration::from_millis(60));
             }
-            Err(error) => return Err(format!("ffprobe failed: {error}")),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+                return Err(format!("ffprobe failed: {error}"));
+            }
         }
     }
-    let mut stdout = String::new();
-    if let Some(mut pipe) = child.stdout.take() {
-        let _ = pipe.read_to_string(&mut stdout);
-    }
     let _ = child.wait();
+    let stdout = reader.join().unwrap_or_default();
     let parsed: ProbeOutput = serde_json::from_str(&stdout)
         .map_err(|_| "Could not read the stream details".to_string())?;
     let mut has_video = false;

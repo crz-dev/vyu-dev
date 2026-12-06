@@ -7,8 +7,8 @@ use std::process::Command;
 use crate::constants::{BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, BROWSER_UNSUPPORTED_VIDEO_EXTS_RUST};
 use crate::util::{
     ensure_safe_ffmpeg_output, ffmpeg_binary_path, ffmpeg_command, ffmpeg_version,
-    ffprobe_binary_path, ffprobe_command, ffprobe_version, hardware_h264_encoders,
-    hash_path_xxh3, open_image_auto, resolve_hardware_h264_encoder, resolve_output_path, unique_path,
+    ffprobe_binary_path, ffprobe_command, ffprobe_version, hardware_h264_encoders, hash_path_xxh3,
+    open_image_auto, resolve_hardware_h264_encoder, resolve_output_path, unique_path,
 };
 
 // Write PSD file — binary header follows the PSD spec (magic "8BPS", version 1, RGB color mode, 8-bit channel)
@@ -87,7 +87,7 @@ fn convert_for_browser(path: &str) -> Result<Option<String>, String> {
         .and_then(|s| s.to_str())
         .unwrap_or("output");
     let out_name = format!("{}_browser.{}", base_name, target_ext);
-    let output_path = unique_path(temp_dir.join(&out_name));
+    let output_path = unique_path(temp_dir.join(&out_name))?;
 
     let mut args: Vec<String> = vec![
         "-y".into(),
@@ -344,7 +344,7 @@ pub async fn convert_media(
             &ext,
         );
         if custom_output.is_none() && !overwrite {
-            output_path = unique_path(output_path);
+            output_path = unique_path(output_path)?;
         } else {
             if output_path == input {
                 return Err("Output path matches the source file".into());
@@ -475,7 +475,7 @@ fn convert_audio_to_waveform_video_sync(
         "mp4",
     );
     if custom_output.is_none() && !overwrite {
-        output_path = unique_path(output_path);
+        output_path = unique_path(output_path)?;
     }
     ensure_safe_ffmpeg_output(&output_path)?;
 
@@ -671,7 +671,7 @@ pub async fn convert_image_to_pdf(
 
         let mut output_path = resolve_output_path(&input, &output_dir, custom_output.as_deref(), "_converted", "pdf");
         if custom_output.is_none() && !overwrite {
-            output_path = unique_path(output_path);
+            output_path = unique_path(output_path)?;
         }
         ensure_safe_ffmpeg_output(&output_path)?;
 
@@ -852,7 +852,7 @@ fn default_browser_executable() -> Option<String> {
 fn extract_video_frame_sync(path: &str, time_secs: f64) -> Result<String, String> {
     let temp_dir = std::env::temp_dir().join("Vyu-temp").join("frames");
     fs::create_dir_all(&temp_dir).map_err(|e| format!("Failed to create frame dir: {e}"))?;
-    let output_path = unique_path(temp_dir.join(format!("frame-{}.png", hash_path_xxh3(path))));
+    let output_path = unique_path(temp_dir.join(format!("frame-{}.png", hash_path_xxh3(path))))?;
     let output = output_path.to_string_lossy().to_string();
     let timestamp = time_secs.max(0.0).to_string();
     let result = ffmpeg_command()
@@ -897,8 +897,7 @@ pub async fn open_in_browser(path: String) -> Result<(), String> {
     }
 
     #[cfg(target_os = "windows")]
-    let browser =
-        default_browser_executable().ok_or_else(|| "NO_DEFAULT_BROWSER".to_string())?;
+    let browser = default_browser_executable().ok_or_else(|| "NO_DEFAULT_BROWSER".to_string())?;
 
     let path_clone = path.clone();
     let converted = tauri::async_runtime::spawn_blocking(move || convert_for_browser(&path_clone))

@@ -13,7 +13,7 @@
     setWaveformPeaks,
     WAVEFORM_PEAK_COUNT,
   } from "$lib/features/media/waveformPeaks";
-  import { prepareDisplayPath } from "$lib/features/media/api";
+  import { getWaveformPeaks as invokeWaveformPeaks } from "$lib/features/media/api";
 
   const t = locale.t;
 
@@ -103,8 +103,6 @@
     removeCutMarker?: (which: "start" | "end") => void;
   } = $props();
 
-  const NUM_PEAKS = WAVEFORM_PEAK_COUNT;
-
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let hoveredChapterIndex = $state(-1);
   let hoverPct = $state(0);
@@ -141,36 +139,17 @@
     }
 
     try {
-      const { readFile } = await import("@tauri-apps/plugin-fs");
-      // WMA and other WebView2-unsupported audio is only decodable through the
-      // prepared playback rendition, so decode that instead of the source.
-      const decodePath = await prepareDisplayPath(path);
+      // FFmpeg decodes off the UI thread and returns just the peak envelope;
+      // decoding the whole song in the webview stalled the main thread.
+      const result = await invokeWaveformPeaks(path, WAVEFORM_PEAK_COUNT);
       if (generation !== loadGeneration) return;
-      const bytes = await readFile(decodePath);
-      if (generation !== loadGeneration) return;
-      const ctx = new OfflineAudioContext(1, 1, 44100);
-      const audioBuffer = await ctx.decodeAudioData(bytes.buffer);
-      if (generation !== loadGeneration) return;
-      const raw = audioBuffer.getChannelData(0);
-      const samplesPerPeak = Math.floor(raw.length / NUM_PEAKS);
-      if (samplesPerPeak <= 0) {
+      if (!result || result.length === 0) {
         decodeFailed = true;
         return;
       }
-      const result = new Float32Array(NUM_PEAKS);
-      for (let i = 0; i < NUM_PEAKS; i++) {
-        let max = 0;
-        const start = i * samplesPerPeak;
-        const end = Math.min(start + samplesPerPeak, raw.length);
-        for (let j = start; j < end; j++) {
-          const abs = Math.abs(raw[j]);
-          if (abs > max) max = abs;
-        }
-        result[i] = max;
-      }
-      if (generation !== loadGeneration) return;
-      setWaveformPeaks(path, result);
-      peaks = result;
+      const peaksArray = new Float32Array(result);
+      setWaveformPeaks(path, peaksArray);
+      peaks = peaksArray;
     } catch {
       if (generation === loadGeneration) decodeFailed = true;
     }

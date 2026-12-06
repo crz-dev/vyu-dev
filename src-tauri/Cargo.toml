@@ -30,7 +30,7 @@ base64 = "0.22"
 if-addrs = "0.15"
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 uuid = { version = "1", features = ["v4"] }
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["sync", "time"] }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 jpeg-decoder = "0.3"
 arboard = "3"

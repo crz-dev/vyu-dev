@@ -21,6 +21,7 @@
   "files.filterMedia": "미디어",
   "fileName": "파일 이름",
   "files.movedToTrash": "파일을 휴지통으로 이동했습니다",
+  "files.pasteTooLarge": "클립보드 파일이 너무 커서 붙여넣을 수 없습니다",
   "files.pasted": "클립보드에서 이미지를 붙여넣었습니다",
   "files.resume": "이어보기",
   "files.resumePrompt": "{time}부터 이어볼까요?",

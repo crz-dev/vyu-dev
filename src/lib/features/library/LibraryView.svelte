@@ -1909,18 +1909,35 @@
       return;
     }
 
-    // Other view modes render every cell; request whatever is in the DOM.
+    // Other view modes: only ask for thumbnails near the viewport. Requesting
+    // every rendered cell made large folders generate the whole folder at once.
     void sortedFiles;
     void gridVirtualRange;
     void library.viewMode;
     void library.activeTab;
     void library.dividersOn;
+    void library.density;
+    void containerWidth;
     const root = scrollEl;
     if (!root) return;
-    for (const el of root.querySelectorAll<HTMLElement>("[data-path]")) {
-      const path = el.dataset.path;
+    const requestIfFile = (path: string | undefined) => {
       if (path && !path.startsWith("__")) library.requestThumbnail(path);
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const el = entry.target as HTMLElement;
+          observer.unobserve(el);
+          requestIfFile(el.dataset.path);
+        }
+      },
+      { root, rootMargin: "800px 0px" },
+    );
+    for (const el of root.querySelectorAll<HTMLElement>("[data-path]")) {
+      observer.observe(el);
     }
+    return () => observer.disconnect();
   });
 
   $effect(() => {
@@ -6529,6 +6546,10 @@
       height 0.2s,
       width 0.2s;
     background: var(--bg-secondary, #111);
+    /* Cells have explicit inline sizes, so offscreen cells can skip layout and
+       paint without changing the strip geometry. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 200px;
   }
 
   .filmstrip-cell:hover {
@@ -6685,6 +6706,8 @@
       border-color 0.1s,
       transform 0.15s;
     background: var(--bg-secondary, #111);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
   }
 
   .library-subfolder-card:hover {
@@ -6734,6 +6757,10 @@
       transform 0.15s;
     position: relative;
     background: var(--bg-secondary, #111);
+    /* Offscreen grid cells skip layout/paint; the grid track and aspect ratio
+       fix their size, so this does not shift the grid. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
   }
 
   .library-cell:hover {
@@ -6956,6 +6983,9 @@
     align-items: center;
     font-family: var(--font-family);
     border-bottom: 1px solid var(--bg-border, #2a2a2a);
+    /* Fixed-height rows render only when near the viewport. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 32px;
   }
 
   .list-subfolder-row {
