@@ -196,6 +196,7 @@
   "subtitles.positionReset": "Subtitle position reset.",
   "subtitles.preparing": "Preparing subtitles…",
   "subtitles.reset": "Reset",
+  "subtitles.resetTiming": "Reset subtitle timing",
   "subtitles.resetPosition": "Reset position",
   "subtitles.size": "Text size",
   "subtitles.sizeAria": "Subtitle text size",
@@ -289,9 +290,12 @@
   "subtitles.burnEnable": "Burn subtitles into exported videos",
   "subtitles.burnDisable": "Stop burning subtitles into exports",
   "subtitles.burnWarning": "Exports will permanently draw subtitles onto the video.",
+  "subtitles.fileStylesHint": "Uses the subtitle file's own styling.",
+  "subtitles.burnHint": "Applies to MP4, MKV and WebM exports.",
+  "subtitles.burnUnavailable": "Text subtitles only.",
   "subtitles.searchOnlineConfirmTitle": "Open subtitle search?",
   "subtitles.searchOnlineConfirmBody": "This will open your default browser and search OpenSubtitles for “{name}”.",
-  "subtitles.searchOnlineConfirm": "Open browser",
+  "subtitles.searchOnlineConfirm": "Open link",
   "subtitles.resetStyle": "Reset custom style",
   "markers.heading": "Markers"
 }

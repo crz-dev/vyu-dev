@@ -14,8 +14,45 @@
   } from "$lib/shared/types";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { subtitleBurn } from "$lib/features/media/subtitleBurn.svelte";
+  import {
+    hideFloatingTooltip,
+    showFloatingTooltip,
+  } from "$lib/services/session";
 
   const t = locale.t;
+  const SUBTITLE_TOOLTIP_ID = "subtitle-menu-tooltip";
+
+  function portalBody(node: HTMLElement) {
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        node.remove();
+      },
+    };
+  }
+
+  function showMenuTip(event: MouseEvent | FocusEvent) {
+    const target =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-tip]")
+        : null;
+    const text = target?.dataset.tip;
+    if (!target || !text) return;
+    showFloatingTooltip(
+      SUBTITLE_TOOLTIP_ID,
+      target.getBoundingClientRect(),
+      text,
+      "above",
+    );
+  }
+
+  function hideMenuTip(event: MouseEvent | FocusEvent) {
+    const target =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-tip]")
+        : null;
+    if (target) hideFloatingTooltip(SUBTITLE_TOOLTIP_ID);
+  }
 
   let {
     open,
@@ -132,11 +169,21 @@
       subtitleStyle.background === "soft" &&
       customColors.every((color) => color === ""),
   );
+  const panelSize = $derived(
+    settingsPanel === "timing"
+      ? "small"
+      : settingsPanel === "text"
+        ? subtitleStyle.useFileStyles
+          ? "small"
+          : "big"
+        : "big",
+  );
 
   $effect(() => {
     if (!open) {
       settingsPanel = null;
       pendingId = null;
+      hideFloatingTooltip(SUBTITLE_TOOLTIP_ID);
     }
   });
 
@@ -332,8 +379,15 @@
     style={menuStyle}
     use:portalMenu
     role="menu"
+    tabindex="-1"
     aria-label={t("media.subtitles.aria")}
     out:menuOut={{ y: 8, scale: 0.9, duration: 220 }}
+    onmouseover={showMenuTip}
+    onmouseout={hideMenuTip}
+    onfocus={showMenuTip}
+    onblur={hideMenuTip}
+    onfocusin={showMenuTip}
+    onfocusout={hideMenuTip}
   >
     <div class="track-menu-heading" style={animStyle(0)}>
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none">
@@ -598,6 +652,7 @@
           {#key settingsPanel}
             <div
               class="subtitle-panel-view"
+              data-size={panelSize}
               in:fly={{ y: 4, duration: 160, opacity: 0 }}
             >
               {#if settingsPanel === "timing"}
@@ -612,6 +667,7 @@
                       disabled={selectedId === "off" ||
                         delayMs === 0 ||
                         loading}
+                      data-tip={t("media.subtitles.resetTiming")}
                       onclick={() => onAdjustDelay(-delayMs)}
                       >{t("media.subtitles.reset")}</button
                     >
@@ -622,6 +678,7 @@
                         type="button"
                         class="track-menu-small-button"
                         aria-label={t("media.subtitles.delayEarlier")}
+                        data-tip={t("media.subtitles.delayEarlier")}
                         disabled={selectedId === "off" || loading}
                         onclick={() => onAdjustDelay(-250)}>−0.25</button
                       >
@@ -630,6 +687,7 @@
                         type="button"
                         class="track-menu-small-button"
                         aria-label={t("media.subtitles.delayLater")}
+                        data-tip={t("media.subtitles.delayLater")}
                         disabled={selectedId === "off" || loading}
                         onclick={() => onAdjustDelay(250)}>+0.25</button
                       >
@@ -638,44 +696,6 @@
                       class="subtitle-timing-state"
                       class:active={delayMs !== 0}>{timingStateLabel()}</span
                     >
-                    <div class="pill-group subtitle-timing-quick">
-                      <button
-                        type="button"
-                        class="pill-btn"
-                        aria-label={t("media.subtitles.advanceBy", {
-                          seconds: 1,
-                        })}
-                        disabled={selectedId === "off" || loading}
-                        onclick={() => onAdjustDelay(-1000)}>−1s</button
-                      >
-                      <button
-                        type="button"
-                        class="pill-btn"
-                        aria-label={t("media.subtitles.advanceBy", {
-                          seconds: 0.5,
-                        })}
-                        disabled={selectedId === "off" || loading}
-                        onclick={() => onAdjustDelay(-500)}>−0.5s</button
-                      >
-                      <button
-                        type="button"
-                        class="pill-btn"
-                        aria-label={t("media.subtitles.delayBy", {
-                          seconds: 0.5,
-                        })}
-                        disabled={selectedId === "off" || loading}
-                        onclick={() => onAdjustDelay(500)}>+0.5s</button
-                      >
-                      <button
-                        type="button"
-                        class="pill-btn"
-                        aria-label={t("media.subtitles.delayBy", {
-                          seconds: 1,
-                        })}
-                        disabled={selectedId === "off" || loading}
-                        onclick={() => onAdjustDelay(1000)}>+1s</button
-                      >
-                    </div>
                   </div>
                 </div>
               {:else if settingsPanel === "text"}
@@ -689,154 +709,173 @@
                       class="track-menu-reset"
                       disabled={subtitleStyle.useFileStyles || styleIsDefault}
                       aria-label={t("media.subtitles.resetStyle")}
-                      title={t("media.subtitles.resetStyle")}
+                      data-tip={t("media.subtitles.resetStyle")}
                       onclick={onResetStyle}
                       >{t("media.subtitles.reset")}</button
                     >
                   </div>
 
-                  <div
-                    class="pill-group subtitle-mode-switch"
-                    role="group"
-                    aria-label={t("media.subtitles.fileStyles")}
-                  >
-                    <button
-                      type="button"
-                      class="pill-btn"
-                      class:active={subtitleStyle.useFileStyles}
-                      aria-pressed={subtitleStyle.useFileStyles}
-                      onclick={() => onSetFileStyles(true)}
-                      >{t("media.subtitles.modeDefault")}</button
+                  <div class="track-menu-card subtitle-style-card">
+                    <div
+                      class="pill-group subtitle-mode-switch"
+                      role="group"
+                      aria-label={t("media.subtitles.fileStyles")}
                     >
-                    <button
-                      type="button"
-                      class="pill-btn"
-                      class:active={!subtitleStyle.useFileStyles}
-                      aria-pressed={!subtitleStyle.useFileStyles}
-                      onclick={() => onSetFileStyles(false)}
-                      >{t("media.subtitles.modeCustom")}</button
-                    >
-                  </div>
+                      <button
+                        type="button"
+                        class="pill-btn"
+                        class:active={subtitleStyle.useFileStyles}
+                        aria-pressed={subtitleStyle.useFileStyles}
+                        onclick={() => onSetFileStyles(true)}
+                        >{t("media.subtitles.modeDefault")}</button
+                      >
+                      <button
+                        type="button"
+                        class="pill-btn"
+                        class:active={!subtitleStyle.useFileStyles}
+                        aria-pressed={!subtitleStyle.useFileStyles}
+                        onclick={() => onSetFileStyles(false)}
+                        >{t("media.subtitles.modeCustom")}</button
+                      >
+                    </div>
 
-                  {#if !subtitleStyle.useFileStyles}
-                    <div class="subtitle-pair-row">
-                      <div class="subtitle-field">
-                        <span class="subtitle-field-label"
-                          >{t("media.subtitles.size")}</span
-                        >
-                        <div class="track-menu-stepper subtitle-size-stepper">
-                          <button
-                            type="button"
-                            class="track-menu-small-button"
-                            aria-label={t("media.subtitles.sizeDecrease")}
-                            disabled={subtitleStyle.size === "small"}
-                            onclick={() => stepSize(-1)}>−</button
+                    {#if subtitleStyle.useFileStyles}
+                      <p class="subtitle-hint">
+                        {t("media.subtitles.fileStylesHint")}
+                      </p>
+                    {/if}
+
+                    {#if !subtitleStyle.useFileStyles}
+                      <div class="subtitle-pair-row">
+                        <div class="subtitle-field">
+                          <span class="subtitle-field-label"
+                            >{t("media.subtitles.size")}</span
                           >
-                          <span class="track-menu-delay">{sizeLabel()}</span>
-                          <button
-                            type="button"
-                            class="track-menu-small-button"
-                            aria-label={t("media.subtitles.sizeIncrease")}
-                            disabled={subtitleStyle.size === "large"}
-                            onclick={() => stepSize(1)}>+</button
+                          <div class="track-menu-stepper subtitle-size-stepper">
+                            <button
+                              type="button"
+                              class="track-menu-small-button"
+                              aria-label={t("media.subtitles.sizeDecrease")}
+                              data-tip={t("media.subtitles.sizeDecrease")}
+                              disabled={subtitleStyle.size === "small"}
+                              onclick={() => stepSize(-1)}>−</button
+                            >
+                            <span class="track-menu-delay">{sizeLabel()}</span>
+                            <button
+                              type="button"
+                              class="track-menu-small-button"
+                              aria-label={t("media.subtitles.sizeIncrease")}
+                              data-tip={t("media.subtitles.sizeIncrease")}
+                              disabled={subtitleStyle.size === "large"}
+                              onclick={() => stepSize(1)}>+</button
+                            >
+                          </div>
+                        </div>
+
+                        <div class="subtitle-field">
+                          <span class="subtitle-field-label"
+                            >{t("media.subtitles.font")}</span
                           >
+                          <SubtitleSelect
+                            value={subtitleStyle.fontFamily}
+                            options={fontOptions}
+                            ariaLabel={t("media.subtitles.font")}
+                            onchange={onSetFont}
+                          />
                         </div>
                       </div>
 
                       <div class="subtitle-field">
                         <span class="subtitle-field-label"
-                          >{t("media.subtitles.font")}</span
+                          >{t("media.subtitles.textColor")}</span
                         >
-                        <SubtitleSelect
-                          value={subtitleStyle.fontFamily}
-                          options={fontOptions}
-                          ariaLabel={t("media.subtitles.font")}
-                          onchange={onSetFont}
-                        />
+                        <div class="subtitle-color-row">
+                          {#each COLOR_OPTIONS as color, i (color)}
+                            <button
+                              type="button"
+                              class="subtitle-color-swatch"
+                              class:active={subtitleStyle.textColor === color}
+                              style="background:{color}"
+                              aria-label={t("media.subtitles.colorSwatch", {
+                                index: i + 1,
+                              })}
+                              data-tip={t("media.subtitles.colorSwatch", {
+                                index: i + 1,
+                              })}
+                              aria-pressed={subtitleStyle.textColor === color}
+                              onclick={() => onSetColor(color)}
+                            ></button>
+                          {/each}
+                          {#each customColors as color, i (i)}
+                            <label
+                              class="subtitle-color-swatch subtitle-color-custom"
+                              class:empty={!color}
+                              class:active={subtitleStyle.textColor === color &&
+                                color !== ""}
+                              style={color ? `background:${color}` : ""}
+                              aria-label={t("media.subtitles.customColor", {
+                                index: i + 1,
+                              })}
+                              data-tip={t("media.subtitles.customColor", {
+                                index: i + 1,
+                              })}
+                              oncontextmenu={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                onSetCustomColor(i, "");
+                              }}
+                            >
+                              <input
+                                class="subtitle-color-input"
+                                type="color"
+                                value={color || "#ffffff"}
+                                oninput={(event) =>
+                                  onSetCustomColor(
+                                    i,
+                                    event.currentTarget.value,
+                                  )}
+                              />
+                            </label>
+                          {/each}
+                        </div>
                       </div>
-                    </div>
 
-                    <div class="subtitle-field">
-                      <span class="subtitle-field-label"
-                        >{t("media.subtitles.textColor")}</span
-                      >
-                      <div class="subtitle-color-row">
-                        {#each COLOR_OPTIONS as color, i (color)}
-                          <button
-                            type="button"
-                            class="subtitle-color-swatch"
-                            class:active={subtitleStyle.textColor === color}
-                            style="background:{color}"
-                            aria-label={t("media.subtitles.colorSwatch", {
-                              index: i + 1,
-                            })}
-                            aria-pressed={subtitleStyle.textColor === color}
-                            onclick={() => onSetColor(color)}
-                          ></button>
-                        {/each}
-                        {#each customColors as color, i (i)}
-                          <label
-                            class="subtitle-color-swatch subtitle-color-custom"
-                            class:empty={!color}
-                            class:active={subtitleStyle.textColor === color &&
-                              color !== ""}
-                            style={color ? `background:${color}` : ""}
-                            aria-label={t("media.subtitles.customColor", {
-                              index: i + 1,
-                            })}
-                            oncontextmenu={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              onSetCustomColor(i, "");
-                            }}
+                      <div class="subtitle-split-row">
+                        <div class="subtitle-field">
+                          <span class="subtitle-field-label"
+                            >{t("media.subtitles.outline")}</span
                           >
-                            <input
-                              class="subtitle-color-input"
-                              type="color"
-                              value={color || "#ffffff"}
-                              oninput={(event) =>
-                                onSetCustomColor(i, event.currentTarget.value)}
-                            />
-                          </label>
-                        {/each}
+                          <SubtitleSelect
+                            value={subtitleStyle.outline}
+                            options={outlineOptions}
+                            ariaLabel={t("media.subtitles.outline")}
+                            onchange={(next) =>
+                              onSetOutline(next as SubtitleOutline)}
+                          />
+                        </div>
+                        <div class="subtitle-field">
+                          <span class="subtitle-field-label"
+                            >{t("media.subtitles.background")}</span
+                          >
+                          <SubtitleSelect
+                            value={subtitleStyle.background}
+                            options={backgroundOptions}
+                            ariaLabel={t("media.subtitles.background")}
+                            onchange={(next) =>
+                              onSetBackground(next as SubtitleBackground)}
+                          />
+                        </div>
                       </div>
-                    </div>
 
-                    <div class="subtitle-split-row">
-                      <div class="subtitle-field">
-                        <span class="subtitle-field-label"
-                          >{t("media.subtitles.outline")}</span
-                        >
-                        <SubtitleSelect
-                          value={subtitleStyle.outline}
-                          options={outlineOptions}
-                          ariaLabel={t("media.subtitles.outline")}
-                          onchange={(next) =>
-                            onSetOutline(next as SubtitleOutline)}
-                        />
+                      <div
+                        class="subtitle-style-preview"
+                        style={previewStyle()}
+                        aria-hidden="true"
+                      >
+                        {t("media.subtitles.preview")}
                       </div>
-                      <div class="subtitle-field">
-                        <span class="subtitle-field-label"
-                          >{t("media.subtitles.background")}</span
-                        >
-                        <SubtitleSelect
-                          value={subtitleStyle.background}
-                          options={backgroundOptions}
-                          ariaLabel={t("media.subtitles.background")}
-                          onchange={(next) =>
-                            onSetBackground(next as SubtitleBackground)}
-                        />
-                      </div>
-                    </div>
-
-                    <div
-                      class="subtitle-style-preview"
-                      style={previewStyle()}
-                      aria-hidden="true"
-                    >
-                      {t("media.subtitles.preview")}
-                    </div>
-                  {/if}
+                    {/if}
+                  </div>
                 </div>
               {:else if settingsPanel === "position"}
                 <div class="track-menu-setting subtitle-position-setting">
@@ -849,191 +888,194 @@
                       class="track-menu-reset"
                       disabled={offsetX === 0 && offsetY === 0}
                       aria-label={t("media.subtitles.resetPosition")}
-                      title={t("media.subtitles.resetPosition")}
+                      data-tip={t("media.subtitles.resetPosition")}
                       onclick={onResetPosition}
                       >{t("media.subtitles.reset")}</button
                     >
                   </div>
 
-                  <div class="subtitle-position-meta">
-                    <span class="subtitle-position-readout">
-                      X {offsetLabel(offsetX)} · Y {offsetLabel(offsetY)}
-                    </span>
-                    <div
-                      class="pill-group subtitle-step-group"
-                      role="group"
-                      aria-label={t("media.subtitles.positionStep")}
+                  <div
+                    class="pill-group subtitle-step-group subtitle-position-step-group"
+                    role="group"
+                    aria-label={t("media.subtitles.positionStep")}
+                  >
+                    <button
+                      type="button"
+                      class="pill-btn"
+                      class:active={positionStep === 1}
+                      aria-pressed={positionStep === 1}
+                      onclick={() => (positionStep = 1)}>1%</button
                     >
-                      <button
-                        type="button"
-                        class="pill-btn"
-                        class:active={positionStep === 1}
-                        aria-pressed={positionStep === 1}
-                        onclick={() => (positionStep = 1)}>1%</button
-                      >
-                      <button
-                        type="button"
-                        class="pill-btn"
-                        class:active={positionStep === 5}
-                        aria-pressed={positionStep === 5}
-                        onclick={() => (positionStep = 5)}>5%</button
-                      >
-                      <button
-                        type="button"
-                        class="pill-btn"
-                        class:active={positionStep === 10}
-                        aria-pressed={positionStep === 10}
-                        onclick={() => (positionStep = 10)}>10%</button
-                      >
-                      <button
-                        type="button"
-                        class="pill-btn"
-                        class:active={positionStep === 25}
-                        aria-pressed={positionStep === 25}
-                        onclick={() => (positionStep = 25)}>25%</button
-                      >
-                    </div>
+                    <button
+                      type="button"
+                      class="pill-btn"
+                      class:active={positionStep === 5}
+                      aria-pressed={positionStep === 5}
+                      onclick={() => (positionStep = 5)}>5%</button
+                    >
+                    <button
+                      type="button"
+                      class="pill-btn"
+                      class:active={positionStep === 10}
+                      aria-pressed={positionStep === 10}
+                      onclick={() => (positionStep = 10)}>10%</button
+                    >
+                    <button
+                      type="button"
+                      class="pill-btn"
+                      class:active={positionStep === 25}
+                      aria-pressed={positionStep === 25}
+                      onclick={() => (positionStep = 25)}>25%</button
+                    >
                   </div>
 
-                  <div class="subtitle-position-pad">
-                    <button
-                      type="button"
-                      class="subtitle-nudge up"
-                      aria-label={t("media.subtitles.positionUp")}
-                      onclick={() => nudge(0, -positionStep)}
-                    >
-                      <svg
-                        width="12"
-                        height="12"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                      >
-                        <path
-                          d="m6 14 6-6 6 6"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="subtitle-nudge left"
-                      aria-label={t("media.subtitles.positionLeft")}
-                      onclick={() => nudge(-positionStep, 0)}
-                    >
-                      <svg
-                        width="12"
-                        height="12"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                      >
-                        <path
-                          d="m6 14 6-6 6 6"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
-                    </button>
-                    <span class="subtitle-pad-center" aria-hidden="true"></span>
-                    <button
-                      type="button"
-                      class="subtitle-nudge right"
-                      aria-label={t("media.subtitles.positionRight")}
-                      onclick={() => nudge(positionStep, 0)}
-                    >
-                      <svg
-                        width="12"
-                        height="12"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                      >
-                        <path
-                          d="m6 14 6-6 6 6"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="subtitle-nudge down"
-                      aria-label={t("media.subtitles.positionDown")}
-                      onclick={() => nudge(0, positionStep)}
-                    >
-                      <svg
-                        width="12"
-                        height="12"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                      >
-                        <path
-                          d="m6 14 6-6 6 6"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
-                    </button>
-                  </div>
-
-                  <p class="subtitle-hint">
-                    {t("media.subtitles.positionHint")}
-                  </p>
-
-                  {#if canBurn}
-                    <div class="subtitle-burn-section">
+                  <div class="track-menu-card subtitle-position-pad-card">
+                    <div class="subtitle-position-pad">
                       <button
                         type="button"
-                        class="subtitle-burn-btn"
-                        class:is-on={subtitleBurn.enabled}
-                        aria-pressed={subtitleBurn.enabled}
-                        aria-label={subtitleBurn.enabled
-                          ? t("media.subtitles.burnDisable")
-                          : t("media.subtitles.burnEnable")}
-                        title={subtitleBurn.enabled
-                          ? t("media.subtitles.burnDisable")
-                          : t("media.subtitles.burnEnable")}
-                        onclick={() => subtitleBurn.toggle()}
+                        class="subtitle-nudge up"
+                        aria-label={t("media.subtitles.positionUp")}
+                        data-tip={t("media.subtitles.positionUp")}
+                        onclick={() => nudge(0, -positionStep)}
                       >
                         <svg
                           width="12"
                           height="12"
                           viewBox="0 0 24 24"
                           fill="none"
-                          aria-hidden="true"
                         >
-                          <rect
-                            x="3"
-                            y="5"
-                            width="18"
-                            height="14"
-                            rx="3"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                          />
                           <path
-                            d="M7 14h4M13 14h4"
+                            d="m6 14 6-6 6 6"
                             stroke="currentColor"
-                            stroke-width="1.8"
+                            stroke-width="2"
                             stroke-linecap="round"
+                            stroke-linejoin="round"
                           />
                         </svg>
-                        <span>{t("media.subtitles.burn")}</span>
                       </button>
-                      {#if subtitleBurn.enabled}
-                        <p class="subtitle-burn-warning" role="status">
-                          {t("media.subtitles.burnWarning")}
-                        </p>
-                      {/if}
+                      <button
+                        type="button"
+                        class="subtitle-nudge left"
+                        aria-label={t("media.subtitles.positionLeft")}
+                        data-tip={t("media.subtitles.positionLeft")}
+                        onclick={() => nudge(-positionStep, 0)}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                        >
+                          <path
+                            d="m6 14 6-6 6 6"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                      <span class="subtitle-pad-center" aria-hidden="true"
+                      ></span>
+                      <button
+                        type="button"
+                        class="subtitle-nudge right"
+                        aria-label={t("media.subtitles.positionRight")}
+                        data-tip={t("media.subtitles.positionRight")}
+                        onclick={() => nudge(positionStep, 0)}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                        >
+                          <path
+                            d="m6 14 6-6 6 6"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="subtitle-nudge down"
+                        aria-label={t("media.subtitles.positionDown")}
+                        data-tip={t("media.subtitles.positionDown")}
+                        onclick={() => nudge(0, positionStep)}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                        >
+                          <path
+                            d="m6 14 6-6 6 6"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
                     </div>
-                  {/if}
+                  </div>
+
+                  <span class="subtitle-position-readout">
+                    X {offsetLabel(offsetX)} · Y {offsetLabel(offsetY)}
+                  </span>
+
+                  <div class="subtitle-burn-section">
+                    <button
+                      type="button"
+                      class="subtitle-burn-btn"
+                      class:is-on={subtitleBurn.enabled && canBurn}
+                      class:is-unavailable={!canBurn}
+                      aria-pressed={subtitleBurn.enabled && canBurn}
+                      aria-disabled={!canBurn}
+                      aria-label={!canBurn
+                        ? t("media.subtitles.burnUnavailable")
+                        : subtitleBurn.enabled
+                          ? t("media.subtitles.burnDisable")
+                          : t("media.subtitles.burnEnable")}
+                      data-tip={!canBurn
+                        ? t("media.subtitles.burnUnavailable")
+                        : subtitleBurn.enabled
+                          ? t("media.subtitles.burnDisable")
+                          : t("media.subtitles.burnEnable")}
+                      onclick={() => {
+                        if (canBurn) subtitleBurn.toggle();
+                      }}
+                    >
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <rect
+                          x="3"
+                          y="5"
+                          width="18"
+                          height="14"
+                          rx="3"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                        />
+                        <path
+                          d="M7 14h4M13 14h4"
+                          stroke="currentColor"
+                          stroke-width="1.8"
+                          stroke-linecap="round"
+                        />
+                      </svg>
+                      <span>{t("media.subtitles.burn")}</span>
+                    </button>
+                  </div>
                 </div>
               {:else}
                 <div class="track-menu-setting">
@@ -1046,7 +1088,7 @@
                       class="track-menu-reset"
                       disabled={rescanning}
                       aria-label={t("media.subtitles.rescan")}
-                      title={t("media.subtitles.rescan")}
+                      data-tip={t("media.subtitles.rescan")}
                       onclick={onRescanSidecars}
                       >{t("media.subtitles.rescan")}</button
                     >
@@ -1143,8 +1185,11 @@
                     type="button"
                     class="subtitle-online-search"
                     disabled={loading}
-                    title={t("media.subtitles.searchOnlineHint")}
-                    onclick={onSearchOnline}
+                    data-tip={t("media.subtitles.searchOnlineHint")}
+                    onclick={() => {
+                      hideFloatingTooltip(SUBTITLE_TOOLTIP_ID);
+                      onSearchOnline();
+                    }}
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
                       <circle
@@ -1171,4 +1216,10 @@
       </div>
     </div>
   </div>
+  <div
+    id={SUBTITLE_TOOLTIP_ID}
+    class="filename-tooltip subtitle-menu-tooltip"
+    use:portalBody
+    style="position: fixed; opacity: 0; left: 0; top: 0; pointer-events: none; z-index: 10003"
+  ></div>
 {/if}

@@ -193,6 +193,7 @@
   "subtitles.positionReset": "字幕の位置をリセットしました。",
   "subtitles.preparing": "字幕を準備しています…",
   "subtitles.reset": "リセット",
+  "subtitles.resetTiming": "字幕のタイミングをリセット",
   "subtitles.resetPosition": "位置をリセット",
   "subtitles.size": "文字サイズ",
   "subtitles.sizeAria": "字幕の文字サイズ",
@@ -285,9 +286,12 @@
   "subtitles.burnEnable": "書き出した動画に字幕を焼き込む",
   "subtitles.burnDisable": "書き出しへの字幕の焼き込みを停止",
   "subtitles.burnWarning": "書き出した動画には字幕が完全に焼き込まれます。",
+  "subtitles.fileStylesHint": "字幕ファイルの書式を使用します。",
+  "subtitles.burnHint": "MP4、MKV、WebM の書き出しに適用されます。",
+  "subtitles.burnUnavailable": "テキスト字幕のみ対応しています。",
   "subtitles.searchOnlineConfirmTitle": "字幕検索を開きますか？",
   "subtitles.searchOnlineConfirmBody": "既定のブラウザーで OpenSubtitles を開き、「{name}」を検索します。",
-  "subtitles.searchOnlineConfirm": "ブラウザーを開く",
+  "subtitles.searchOnlineConfirm": "リンクを開く",
   "subtitles.resetStyle": "カスタムスタイルをリセット",
   "markers.heading": "マーカー"
 }

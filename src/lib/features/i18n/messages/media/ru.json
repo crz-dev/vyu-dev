@@ -204,6 +204,7 @@
   "subtitles.positionReset": "Положение субтитров сброшено.",
   "subtitles.preparing": "Подготовка субтитров…",
   "subtitles.reset": "Сбросить",
+  "subtitles.resetTiming": "Сбросить синхронизацию субтитров",
   "subtitles.resetPosition": "Сбросить положение",
   "subtitles.size": "Размер текста",
   "subtitles.sizeAria": "Размер текста субтитров",
@@ -299,9 +300,12 @@
   "subtitles.burnEnable": "Вшить субтитры в экспортируемые видео",
   "subtitles.burnDisable": "Прекратить вшивание субтитров в экспорт",
   "subtitles.burnWarning": "В экспортированных видео субтитры будут впечатаны навсегда.",
+  "subtitles.fileStylesHint": "Использует оформление из файла субтитров.",
+  "subtitles.burnHint": "Применяется к экспорту MP4, MKV и WebM.",
+  "subtitles.burnUnavailable": "Только текстовые субтитры.",
   "subtitles.searchOnlineConfirmTitle": "Открыть поиск субтитров?",
   "subtitles.searchOnlineConfirmBody": "Откроется браузер по умолчанию и выполнит поиск «{name}» на OpenSubtitles.",
-  "subtitles.searchOnlineConfirm": "Открыть браузер",
+  "subtitles.searchOnlineConfirm": "Открыть ссылку",
   "subtitles.resetStyle": "Сбросить пользовательский стиль",
   "markers.heading": "Маркеры"
 }

@@ -196,6 +196,7 @@
   "subtitles.positionReset": "Altyazı konumu sıfırlandı.",
   "subtitles.preparing": "Altyazılar hazırlanıyor…",
   "subtitles.reset": "Sıfırla",
+  "subtitles.resetTiming": "Altyazı zamanlamasını sıfırla",
   "subtitles.resetPosition": "Konumu sıfırla",
   "subtitles.size": "Metin boyutu",
   "subtitles.sizeAria": "Altyazı metin boyutu",
@@ -289,9 +290,12 @@
   "subtitles.burnEnable": "Dışa aktarılan videolara altyazıları işle",
   "subtitles.burnDisable": "Dışa aktarımlara altyazı işlemeyi durdur",
   "subtitles.burnWarning": "Dışa aktarımlar altyazıları videoya kalıcı olarak işler.",
+  "subtitles.fileStylesHint": "Altyazı dosyasının kendi stilini kullanır.",
+  "subtitles.burnHint": "MP4, MKV ve WebM dışa aktarımları için geçerlidir.",
+  "subtitles.burnUnavailable": "Yalnızca metin altyazıları.",
   "subtitles.searchOnlineConfirmTitle": "Altyazı araması açılsın mı?",
   "subtitles.searchOnlineConfirmBody": "Varsayılan tarayıcınız açılacak ve OpenSubtitles üzerinde “{name}” aranacak.",
-  "subtitles.searchOnlineConfirm": "Tarayıcıyı aç",
+  "subtitles.searchOnlineConfirm": "Bağlantıyı aç",
   "subtitles.resetStyle": "Özel stili sıfırla",
   "markers.heading": "İşaretler"
 }

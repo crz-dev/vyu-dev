@@ -193,6 +193,7 @@
   "subtitles.positionReset": "字幕位置已重設。",
   "subtitles.preparing": "正在準備字幕…",
   "subtitles.reset": "重設",
+  "subtitles.resetTiming": "重設字幕時間",
   "subtitles.resetPosition": "重設位置",
   "subtitles.size": "文字大小",
   "subtitles.sizeAria": "字幕文字大小",
@@ -285,9 +286,12 @@
   "subtitles.burnEnable": "將字幕燒錄到匯出的影片中",
   "subtitles.burnDisable": "停止將字幕燒錄到匯出檔案",
   "subtitles.burnWarning": "匯出的影片會將字幕永久燒錄到畫面中。",
+  "subtitles.fileStylesHint": "使用字幕檔案自帶的樣式。",
+  "subtitles.burnHint": "適用於 MP4、MKV 和 WebM 匯出。",
+  "subtitles.burnUnavailable": "僅支援文字字幕。",
   "subtitles.searchOnlineConfirmTitle": "開啟字幕搜尋？",
   "subtitles.searchOnlineConfirmBody": "這會開啟預設瀏覽器，並在 OpenSubtitles 上搜尋「{name}」。",
-  "subtitles.searchOnlineConfirm": "開啟瀏覽器",
+  "subtitles.searchOnlineConfirm": "開啟連結",
   "subtitles.resetStyle": "重設自訂樣式",
   "markers.heading": "標記"
 }

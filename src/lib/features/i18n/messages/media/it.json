@@ -196,6 +196,7 @@
   "subtitles.positionReset": "Posizione dei sottotitoli reimpostata.",
   "subtitles.preparing": "Preparazione dei sottotitoli…",
   "subtitles.reset": "Reimposta",
+  "subtitles.resetTiming": "Reimposta la temporizzazione dei sottotitoli",
   "subtitles.resetPosition": "Reimposta posizione",
   "subtitles.size": "Dimensione testo",
   "subtitles.sizeAria": "Dimensione testo sottotitoli",
@@ -289,9 +290,12 @@
   "subtitles.burnEnable": "Incorpora i sottotitoli nei video esportati",
   "subtitles.burnDisable": "Interrompi l’incorporazione dei sottotitoli negli export",
   "subtitles.burnWarning": "Gli export incideranno permanentemente i sottotitoli nel video.",
+  "subtitles.fileStylesHint": "Usa lo stile del file dei sottotitoli.",
+  "subtitles.burnHint": "Si applica agli export MP4, MKV e WebM.",
+  "subtitles.burnUnavailable": "Solo sottotitoli di testo.",
   "subtitles.searchOnlineConfirmTitle": "Aprire la ricerca dei sottotitoli?",
   "subtitles.searchOnlineConfirmBody": "Verrà aperto il browser predefinito e cercherà «{name}» su OpenSubtitles.",
-  "subtitles.searchOnlineConfirm": "Apri browser",
+  "subtitles.searchOnlineConfirm": "Apri link",
   "subtitles.resetStyle": "Reimposta stile personalizzato",
   "markers.heading": "Marcatori"
 }

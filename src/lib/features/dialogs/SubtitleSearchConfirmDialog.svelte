@@ -1,5 +1,9 @@
 <script lang="ts">
+  import { fade } from "svelte/transition";
+  import { showToast } from "$lib/components/toast.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { appearance } from "$lib/features/theme/appearance.svelte";
+  import { copyTextToClipboard } from "$lib/services/clipboard";
 
   let {
     open,
@@ -14,6 +18,26 @@
   } = $props();
 
   const t = locale.t;
+  const overlayFadeMs = $derived(appearance.reducedMotion ? 0 : 120);
+  const searchUrl = $derived(
+    `https://www.opensubtitles.com/en/search?q=${encodeURIComponent(name)}`,
+  );
+
+  async function copySearchLink() {
+    try {
+      await copyTextToClipboard(searchUrl);
+      showToast({
+        message: t("dialogs.dialog.toast.copied"),
+        color: "green",
+      });
+    } catch (error) {
+      console.error("Failed to copy the subtitle search link:", error);
+      showToast({
+        message: t("dialogs.dialog.toast.copyFailed"),
+        color: "red",
+      });
+    }
+  }
 
   $effect(() => {
     if (!open) return;
@@ -31,8 +55,12 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="delete-overlay subtitle-search-confirm"
+    out:fade={{ duration: overlayFadeMs }}
     role="presentation"
-    onmousedown={(e) => e.stopPropagation()}
+    onmousedown={(e) => {
+      e.stopPropagation();
+      if (e.target === e.currentTarget) onCancel();
+    }}
   >
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
@@ -82,8 +110,31 @@
           </svg>
         </button>
       </div>
-      <div class="edit-confirm-body-box">
-        {t("media.subtitles.searchOnlineConfirmBody", { name })}
+      <div class="edit-confirm-body-box subtitle-search-confirm-body">
+        <p class="subtitle-search-message">
+          {t("media.subtitles.searchOnlineConfirmBody", { name })}
+        </p>
+        <button
+          type="button"
+          class="subtitle-search-url"
+          onclick={copySearchLink}
+        >
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="9" y="9" width="13" height="13" rx="2" />
+            <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+          </svg>
+          <span>{searchUrl}</span>
+        </button>
       </div>
       <div class="edit-confirm-actions edit-confirm-actions-horizontal">
         <button class="delete-cancel" onclick={onCancel}>
