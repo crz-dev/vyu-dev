@@ -112,6 +112,7 @@ pub fn run() {
             get_thumbnails,
             get_video_preview,
             store_thumbnail,
+            remove_thumbnail,
             clear_thumbnail_cache,
             migrate_thumbnail_cache,
             prepare_display_image,

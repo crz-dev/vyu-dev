@@ -1,26 +1,46 @@
 import { untrack } from "svelte";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { invokeGetThumbnails } from "$lib/features/media/api";
-import { DOCUMENT_EXTS } from "$lib/shared/constants";
+import {
+  AUDIO_EXTS,
+  COMIC_EXTS,
+  DOCUMENT_EXTS,
+  IMAGE_EXTS,
+  VIDEO_EXTS,
+} from "$lib/shared/constants";
 import { isDiscPath } from "$lib/shared/mediaKind";
 import { getFileExt } from "$lib/services/files";
 
 // Single owner of thumbnail requests. Components ask for a path/size and read
 // the reactive entry back; they never keep their own queues, in-flight sets or
-// retry counters. Every queued key always reaches a terminal state (ready or
-// error), so a cell can never be left in the loading state by a dropped
-// request.
+// retry counters. Every queued key always reaches a terminal state (ready,
+// locked or error), so a cell can never be left in the loading state by a
+// dropped request.
 
 export type ThumbEntry = {
-  status: "ready" | "error";
+  status: "ready" | "error" | "locked";
   dataUrl: string;
   /** Timestamp of the last state change, used to cool down failed requests. */
   at: number;
 };
 
+export type DocumentThumbnailResult =
+  | { kind: "ready"; dataUrl: string }
+  | { kind: "locked" }
+  | { kind: "failed" };
+
 export type DocumentThumbnailRenderer = (
   path: string,
   size: number,
-) => Promise<string>;
+) => Promise<DocumentThumbnailResult>;
+
+const THUMB_EXTS: ReadonlySet<string> = new Set([
+  ...IMAGE_EXTS,
+  ...VIDEO_EXTS,
+  ...AUDIO_EXTS,
+  ...DOCUMENT_EXTS,
+  ...COMIC_EXTS,
+]);
 
 const MAX_ENTRIES = 500;
 const BATCH_SIZE = 8;
@@ -60,6 +80,34 @@ function markUnsupported(path: string, size: number): void {
   const key = keyFor(path, size);
   if (entries[key]?.status === "ready") return;
   entries[key] = { status: "error", dataUrl: "", at: Date.now() };
+}
+
+/** Terminal failure: no retry, so the cell stops shimmering immediately. */
+function failTerminal(key: string): void {
+  if (entries[key]?.status === "ready") return;
+  clearRetry(key);
+  attempts.delete(key);
+  entries[key] = { status: "error", dataUrl: "", at: Date.now() };
+}
+
+/** Password-protected documents get a lock badge and are never retried. */
+function markLocked(key: string): void {
+  clearRetry(key);
+  attempts.delete(key);
+  entries[key] = { status: "locked", dataUrl: "", at: Date.now() };
+}
+
+/** SVG previews are browser-native; the asset URL is the thumbnail. */
+function completeAsset(path: string, size: number): string {
+  const key = keyFor(path, size);
+  const existing = entries[key];
+  if (existing?.status === "ready") {
+    touch(key);
+    return existing.dataUrl;
+  }
+  const dataUrl = convertFileSrc(path);
+  complete(key, dataUrl);
+  return dataUrl;
 }
 
 function splitKey(key: string): [string, number] {
@@ -136,7 +184,12 @@ function fail(key: string): void {
 function enqueue(key: string): void {
   if (queued.has(key) || active.has(key) || retryTimers.has(key)) return;
   const entry = entries[key];
-  if (entry?.status === "ready" || entry?.status === "error") return;
+  if (
+    entry?.status === "ready" ||
+    entry?.status === "error" ||
+    entry?.status === "locked"
+  )
+    return;
   queued.add(key);
   queue.push(key);
   pending++;
@@ -166,7 +219,8 @@ function pump(): void {
   while (inflight < MAX_CONCURRENT && queue.length > 0) {
     const key = queue.shift()!;
     queued.delete(key);
-    if (entries[key]?.status === "ready") {
+    const state = entries[key]?.status;
+    if (state === "ready" || state === "error" || state === "locked") {
       pending = Math.max(0, pending - 1);
       continue;
     }
@@ -195,22 +249,30 @@ async function runBatch(paths: string[], size: number): Promise<void> {
       for (const path of backendPaths) {
         const key = keyFor(path, size);
         const dataUrl = results[path];
+        // The backend reports a missing thumbnail as an empty string. That is
+        // terminal (unsupported/decoder failure/no cover art), not a reason to
+        // shimmer through five retries.
         if (dataUrl) complete(key, dataUrl);
-        else fail(key);
+        else failTerminal(key);
       }
     }
 
     if (documentPaths.length > 0) {
       const renderer = documentRenderer;
       if (!renderer) {
-        for (const path of documentPaths) fail(keyFor(path, size));
+        for (const path of documentPaths) failTerminal(keyFor(path, size));
       } else {
         await Promise.all(
           documentPaths.map(async (path) => {
             const key = keyFor(path, size);
-            const dataUrl = await renderer(path, size);
-            if (dataUrl) complete(key, dataUrl);
-            else fail(key);
+            const result = await renderer(path, size);
+            if (result.kind === "ready" && result.dataUrl) {
+              complete(key, result.dataUrl);
+            } else if (result.kind === "locked") {
+              markLocked(key);
+            } else {
+              failTerminal(key);
+            }
           }),
         );
       }
@@ -244,9 +306,74 @@ export function isThumbnailFailed(path: string, size: number = 120): boolean {
   return entries[keyFor(path, size)]?.status === "error";
 }
 
+/** True when the document needs a password; the cell shows a lock badge. */
+export function isThumbnailLocked(path: string, size: number = 120): boolean {
+  return entries[keyFor(path, size)]?.status === "locked";
+}
+
+/**
+ * Drop every cached state for a path. Used when a protected document closes so
+ * its rendered preview does not outlive the viewer session.
+ */
+export function invalidatePath(path: string): void {
+  const prefix = `${path}\0`;
+  for (const key of Object.keys(entries)) {
+    if (!key.startsWith(prefix)) continue;
+    clearRetry(key);
+    attempts.delete(key);
+    queued.delete(key);
+    const index = queue.indexOf(key);
+    if (index >= 0) {
+      queue.splice(index, 1);
+      pending = Math.max(0, pending - 1);
+    }
+    lru.delete(key);
+    delete entries[key];
+  }
+}
+
 /** True while any thumbnail work is queued or running. Reactive. */
 export function isGenerating(): boolean {
   return pending > 0 || inflight > 0;
+}
+
+function requestPath(path: string, size: number): string {
+  if (isDiscPath(path)) {
+    markUnsupported(path, size);
+    return "";
+  }
+  const ext = getFileExt(path);
+  if (ext === "svg") {
+    // The asset protocol does not cover UNC shares; leave those with the
+    // normal static placeholder instead of a broken image.
+    if (path.startsWith("\\\\") || path.startsWith("//")) {
+      markUnsupported(path, size);
+      return "";
+    }
+    return completeAsset(path, size);
+  }
+  if (!THUMB_EXTS.has(ext)) {
+    markUnsupported(path, size);
+    return "";
+  }
+  const key = keyFor(path, size);
+  const entry = entries[key];
+  if (entry?.status === "ready") {
+    touch(key);
+    return entry.dataUrl;
+  }
+  if (entry?.status === "locked") return "";
+  if (entry?.status === "error") {
+    // A later visit to the same cells may retry, but never in a tight loop.
+    if (Date.now() - entry.at >= ERROR_RETRY_COOLDOWN_MS) {
+      delete entries[key];
+      attempts.delete(key);
+      enqueue(key);
+    }
+    return "";
+  }
+  enqueue(key);
+  return "";
 }
 
 /**
@@ -256,29 +383,7 @@ export function isGenerating(): boolean {
 export function requestThumbnail(path: string, size: number = 120): string {
   // Requests are imperative: never subscribe the calling effect to the cache,
   // or every completed thumbnail would re-trigger the whole folder prefetch.
-  return untrack(() => {
-    if (isDiscPath(path)) {
-      markUnsupported(path, size);
-      return "";
-    }
-    const key = keyFor(path, size);
-    const entry = entries[key];
-    if (entry?.status === "ready") {
-      touch(key);
-      return entry.dataUrl;
-    }
-    if (entry?.status === "error") {
-      // A later visit to the same cells may retry, but never in a tight loop.
-      if (Date.now() - entry.at >= ERROR_RETRY_COOLDOWN_MS) {
-        delete entries[key];
-        attempts.delete(key);
-        enqueue(key);
-      }
-      return "";
-    }
-    enqueue(key);
-    return "";
-  });
+  return untrack(() => requestPath(path, size));
 }
 
 /** Queue several paths at once (keeps the shared queue in request order). */
@@ -287,27 +392,7 @@ export function requestThumbnails(
   size: number = 120,
 ): void {
   untrack(() => {
-    for (const path of paths) {
-      if (isDiscPath(path)) {
-        markUnsupported(path, size);
-        continue;
-      }
-      const key = keyFor(path, size);
-      const entry = entries[key];
-      if (entry?.status === "ready") {
-        touch(key);
-        continue;
-      }
-      if (entry?.status === "error") {
-        if (Date.now() - entry.at >= ERROR_RETRY_COOLDOWN_MS) {
-          delete entries[key];
-          attempts.delete(key);
-          enqueue(key);
-        }
-        continue;
-      }
-      enqueue(key);
-    }
+    for (const path of paths) requestPath(path, size);
   });
 }
 

@@ -1877,7 +1877,8 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   pointer-events: none;
 }
 
-.thumbnail-pdf-icon {
+.thumbnail-pdf-icon,
+.thumbnail-lock-icon {
   position: absolute;
   inset: 0;
   display: flex;

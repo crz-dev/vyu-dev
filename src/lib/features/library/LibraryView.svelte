@@ -2481,6 +2481,29 @@
   onkeydowncapture={handleGlobalKeydown}
 />
 
+{#snippet lockedThumb(className: string, iconSize: number)}
+  <div
+    class="{className} pdf-placeholder locked-placeholder"
+    role="img"
+    aria-label={t("shell.viewer.pdf.passwordTitle")}
+  >
+    <svg
+      width={iconSize}
+      height={iconSize}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  </div>
+{/snippet}
+
 {#snippet folderCard(path: string, className: string, style: string)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -3149,6 +3172,8 @@
                             draggable="false"
                             decoding="async"
                           />
+                        {:else if library.isThumbnailLocked(path)}
+                          {@render lockedThumb("library-placeholder", 20)}
                         {:else if DOCUMENT_SET.has(getFileExt(path))}
                           <div class="library-placeholder pdf-placeholder">
                             <svg
@@ -3671,6 +3696,8 @@
                             decoding="async"
                             onload={(e) => onImageLoad(path, e)}
                           />
+                        {:else if library.isThumbnailLocked(path)}
+                          {@render lockedThumb("river-placeholder", 20)}
                         {:else if DOCUMENT_SET.has(getFileExt(path))}
                           <div class="river-placeholder pdf-placeholder">
                             <svg
@@ -3937,6 +3964,8 @@
                           decoding="async"
                           onload={(e) => onImageLoad(path, e)}
                         />
+                      {:else if library.isThumbnailLocked(path)}
+                        {@render lockedThumb("filmstrip-placeholder", 20)}
                       {:else if DOCUMENT_SET.has(getFileExt(path))}
                         <div class="filmstrip-placeholder pdf-placeholder">
                           <svg
@@ -4384,6 +4413,8 @@
                               draggable="false"
                               decoding="async"
                             />
+                          {:else if library.isThumbnailLocked(path)}
+                            {@render lockedThumb("list-placeholder", 16)}
                           {:else if DOCUMENT_SET.has(getFileExt(path))}
                             <div class="list-placeholder pdf-placeholder">
                               <svg
@@ -6852,6 +6883,16 @@
     animation: none;
     background: var(--bg-elevated);
     opacity: 0.6;
+  }
+
+  /* Password-protected documents render a lock instead of a shimmer. */
+  .locked-placeholder {
+    animation: none;
+    background: var(--bg-elevated);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
   }
 
   /* Shimmer repaints are pure paint work; freeze them while the user scrolls. */

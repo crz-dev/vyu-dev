@@ -190,6 +190,11 @@ export async function invokeStoreThumbnail(
   return invoke("store_thumbnail", { path, size, dataUrl });
 }
 
+/** Remove every cached thumbnail for a source path. */
+export async function invokeRemoveThumbnail(path: string): Promise<number> {
+  return invoke("remove_thumbnail", { path });
+}
+
 export async function invokeGetVideoPreview(
   path: string,
   bucket: number,

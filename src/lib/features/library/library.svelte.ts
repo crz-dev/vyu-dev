@@ -15,6 +15,7 @@ import {
   getCached as getCachedThumbnail,
   isGenerating as isGeneratingThumbnails,
   isThumbnailFailed as isThumbnailFailedThumbnail,
+  isThumbnailLocked as isThumbnailLockedThumbnail,
   requestThumbnail as requestThumbnailFromCache,
 } from "$lib/services/thumbnailCache.svelte";
 import {
@@ -279,6 +280,10 @@ function createLibrary() {
 
   function isThumbnailFailed(path: string) {
     return isThumbnailFailedThumbnail(path, thumbnailSize);
+  }
+
+  function isThumbnailLocked(path: string) {
+    return isThumbnailLockedThumbnail(path, thumbnailSize);
   }
 
   function setViewMode(mode: "grid" | "list" | "river" | "filmstrip") {
@@ -868,6 +873,7 @@ function createLibrary() {
     requestThumbnail,
     thumbnailUrl,
     isThumbnailFailed,
+    isThumbnailLocked,
     get thumbnailsPaused() {
       return thumbnailsPaused();
     },
