@@ -4021,34 +4021,6 @@
       </div>
 
       <div class="share-dest-bar">
-        {#if subtitleBurnPath}
-          <button
-            class="share-dest-btn share-burn-btn"
-            class:is-on={subtitleBurn.enabled}
-            aria-label={t("dialogs.dialog.share.burnSubtitles.label")}
-            aria-pressed={subtitleBurn.enabled}
-            data-share-tip={t("dialogs.dialog.share.burnSubtitles.hint")}
-            onclick={() => subtitleBurn.toggle()}
-          >
-            <svg
-              width="11"
-              height="11"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="5" width="18" height="14" rx="3" />
-              <path d="M7 14h4M13 14h4" />
-            </svg>
-            <span class="share-dest-name">
-              {t("dialogs.dialog.share.burnSubtitles.label")}
-            </span>
-          </button>
-        {/if}
         <button
           class="share-dest-btn"
           class:is-set={!!conversionPrefs.outputDir}
@@ -4151,6 +4123,31 @@
               <path d="M10 11v6" />
               <path d="M14 11v6" />
               <path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2" />
+            </svg>
+          </button>
+        {/if}
+        {#if !isPdf && subtitleBurnPath}
+          <button
+            class="share-delete-toggle share-burn-toggle"
+            class:is-on={subtitleBurn.enabled}
+            aria-label={t("dialogs.dialog.share.burnSubtitles.label")}
+            aria-pressed={subtitleBurn.enabled}
+            data-share-tip={t("dialogs.dialog.share.burnSubtitles.hint")}
+            onclick={() => subtitleBurn.toggle()}
+          >
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="5" width="18" height="14" rx="3" />
+              <path d="M7 14h4M13 14h4" />
             </svg>
           </button>
         {/if}

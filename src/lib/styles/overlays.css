@@ -3177,14 +3177,6 @@ main.fullscreen .pdf-page-panel {
   background: var(--yellow-bg-hover);
   color: var(--yellow-soft);
 }
-.share-burn-btn.is-on {
-  color: var(--blue-light);
-  background: var(--blue-bg);
-}
-.share-burn-btn.is-on:hover {
-  background: var(--blue-bg-hover);
-  color: var(--blue-light);
-}
 .share-delete-toggle {
   position: relative;
   flex: 0 0 30px;
@@ -3224,6 +3216,17 @@ main.fullscreen .pdf-page-panel {
 }
 .share-delete-toggle.is-on:hover {
   background: var(--red-bg-hover);
+}
+.share-burn-toggle:hover {
+  color: var(--blue-light);
+  background: var(--blue-bg-faint);
+}
+.share-burn-toggle.is-on {
+  background: var(--blue-bg);
+  color: var(--blue-light);
+}
+.share-burn-toggle.is-on:hover {
+  background: var(--blue-bg-hover);
 }
 
 .ffprobe-note {
@@ -8008,7 +8011,7 @@ main.fullscreen .pdf-page-panel {
 [data-theme="light"] .share-dest-btn.is-set {
   background: var(--yellow-bg);
 }
-[data-theme="light"] .share-burn-btn.is-on {
+[data-theme="light"] .share-burn-toggle.is-on {
   background: var(--blue-bg);
 }
 
