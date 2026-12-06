@@ -6,8 +6,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager};
 
 use crate::util::{
-    canonicalize_path, ffmpeg_command, ffprobe_command, hash_path_xxh3, replace_with_temp,
-    resolve_hardware_h264_encoder,
+    canonicalize_path, ensure_safe_ffmpeg_output, ffmpeg_command, ffprobe_command,
+    hash_path_xxh3, replace_with_temp, resolve_hardware_h264_encoder,
 };
 
 // Same-file applies must never hand ffmpeg its own input as output.
@@ -142,6 +142,7 @@ pub async fn export_cropped_media(
         if !input.exists() {
             return Err("Source file does not exist".into());
         }
+        ensure_safe_ffmpeg_output(Path::new(&output_path))?;
 
         let rot = ((rotation % 360.0) + 360.0) % 360.0;
         let is_quarter_turn = (rot - 90.0).abs() < 1.0 || (rot - 270.0).abs() < 1.0;
@@ -239,6 +240,7 @@ pub async fn export_edited_media(
         if !input.exists() {
             return Err("Source file does not exist".into());
         }
+        ensure_safe_ffmpeg_output(Path::new(&output_path))?;
 
         let mut filters: Vec<String> = Vec::new();
 
@@ -352,6 +354,7 @@ pub async fn export_edited_media(
         } else {
             (output, None)
         };
+        ensure_safe_ffmpeg_output(&write_path)?;
 
         let input_str = input.to_string_lossy().to_string();
         let write_str = write_path.to_string_lossy().to_string();

@@ -2,11 +2,13 @@ use serde::Serialize;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 use uuid::Uuid;
+
+const MAX_CONCURRENT_CONNECTIONS: usize = 4;
 
 #[derive(Default)]
 pub struct PhoneShareState {
@@ -15,6 +17,20 @@ pub struct PhoneShareState {
 
 struct PhoneSession {
     stop: Arc<AtomicBool>,
+}
+
+impl Drop for PhoneSession {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+struct ActiveConnection(Arc<AtomicUsize>);
+
+impl Drop for ActiveConnection {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 #[derive(Serialize)]
@@ -35,7 +51,7 @@ pub fn start_phone_share(
     }
 
     let ip = lan_ipv4().ok_or("NO_LAN")?;
-    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))
+    let listener = TcpListener::bind((ip, 0))
         .map_err(|e| format!("Could not start phone sharing: {e}"))?;
     listener
         .set_nonblocking(true)
@@ -151,6 +167,7 @@ fn serve(
     stop: Arc<AtomicBool>,
 ) {
     let expected = format!("/{token}");
+    let active = Arc::new(AtomicUsize::new(0));
 
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
@@ -159,13 +176,20 @@ fn serve(
                     let _ = respond(&stream, "404 Not Found", "Not found");
                     continue;
                 }
+                if active.fetch_add(1, Ordering::Relaxed) >= MAX_CONCURRENT_CONNECTIONS {
+                    active.fetch_sub(1, Ordering::Relaxed);
+                    let _ = respond(&stream, "503 Service Unavailable", "Busy");
+                    continue;
+                }
 
                 let path = path.clone();
                 let expected = expected.clone();
                 let file_name = file_name.clone();
                 let content_type = content_type.clone();
                 let stop = stop.clone();
+                let active = active.clone();
                 thread::spawn(move || {
+                    let _guard = ActiveConnection(active);
                     handle_connection(stream, &path, &expected, &file_name, &content_type, &stop);
                 });
             }
@@ -225,6 +249,9 @@ fn handle_connection(
         let _ = respond(&stream, "404 Not Found", "Not found");
         return;
     }
+    if stop.load(Ordering::Relaxed) {
+        return;
+    }
 
     let Ok(metadata) = std::fs::metadata(path) else {
         let _ = respond(&stream, "404 Not Found", "Not found");
@@ -271,6 +298,7 @@ Connection: close\r\n\
 }
 
 fn respond(mut stream: &TcpStream, status: &str, body: &str) -> std::io::Result<()> {
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
     let response = format!(
         "HTTP/1.1 {status}\r\n\
 Content-Type: text/plain; charset=utf-8\r\n\

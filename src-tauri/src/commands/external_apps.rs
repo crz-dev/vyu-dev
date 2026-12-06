@@ -749,7 +749,10 @@ fn open_in_spotify_sync(path: String, executable: Option<String>) -> Result<(), 
                 }
             }
         }
-        fs::copy(&p, &dest).map_err(|e| format!("Failed to copy file to Music/Vyu: {e}"))?;
+        if let Err(error) = fs::copy(&p, &dest) {
+            let _ = fs::remove_file(&dest);
+            return Err(format!("Failed to copy file to Music/Vyu: {error}"));
+        }
 
         let custom = executable
             .as_deref()
@@ -757,6 +760,7 @@ fn open_in_spotify_sync(path: String, executable: Option<String>) -> Result<(), 
             .filter(|value| !value.is_empty());
         let spotify_exe = if let Some(exe) = custom {
             if !Path::new(exe).is_file() {
+                let _ = fs::remove_file(&dest);
                 return Err("Custom Spotify path not found".into());
             }
             exe.to_string()
@@ -765,13 +769,17 @@ fn open_in_spotify_sync(path: String, executable: Option<String>) -> Result<(), 
             format!("{local_app}\\Spotify\\Spotify.exe")
         };
         if !Path::new(&spotify_exe).exists() {
+            let _ = fs::remove_file(&dest);
             return Err("APP_NOT_FOUND:Spotify:https://www.spotify.com/download/".into());
         }
-        Command::new(&spotify_exe)
+        if let Err(error) = Command::new(&spotify_exe)
             .creation_flags(CREATE_NO_WINDOW)
             .arg("spotify:localfiles")
             .spawn()
-            .map_err(|e| format!("Failed to launch Spotify: {e}"))?;
+        {
+            let _ = fs::remove_file(&dest);
+            return Err(format!("Failed to launch Spotify: {error}"));
+        }
     }
     #[cfg(not(target_os = "windows"))]
     {

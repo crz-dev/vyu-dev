@@ -13,7 +13,11 @@
     type OpticalDrive,
     type OpticalEntry,
   } from "$lib/features/media/discApi";
-  import { listNetworkDirectory, type NetworkEntry } from "./api";
+  import {
+    listNetworkDirectory,
+    sanitizeNetworkUrl,
+    type NetworkEntry,
+  } from "./api";
 
   type LinkType = "web" | "disc" | "smb" | "ftp" | "camera";
 
@@ -964,7 +968,9 @@
                 >
               </button>
               <span class="network-browser-path"
-                >{loading ? address.trim() : currentUrl || address.trim()}</span
+                >{loading
+                  ? sanitizeNetworkUrl(address.trim())
+                  : sanitizeNetworkUrl(currentUrl || address.trim())}</span
               >
             </div>
             <div class="network-list">

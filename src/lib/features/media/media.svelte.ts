@@ -26,7 +26,7 @@ import {
   isUncPath,
   needsPlaybackPreparation,
 } from "$lib/shared/mediaKind";
-import { networkFileUrl } from "$lib/features/network/api";
+import { networkFileUrl, releaseNetworkFile } from "$lib/features/network/api";
 import { resolveOpticalEntry } from "$lib/features/media/discApi";
 import { showToast } from "$lib/components/toast.svelte";
 import type {
@@ -106,6 +106,8 @@ const MAX_PREFETCH = 10;
 const PREFETCH_TTL_MS = 5 * 60_000;
 // Unique URL per load so WebView media caches can't serve a previous version of the file.
 let srcNonce = Date.now();
+// Loopback URLs are released as soon as playback moves on.
+let activeNetworkFileUrl: string | null = null;
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -121,7 +123,9 @@ async function displaySrcFor(
 ): Promise<string> {
   if (isUncPath(sourcePath) && displayPath === sourcePath) {
     try {
-      return `${await networkFileUrl(sourcePath)}?v=${++srcNonce}`;
+      const url = await networkFileUrl(sourcePath);
+      activeNetworkFileUrl = url;
+      return `${url}?v=${++srcNonce}`;
     } catch {
       // Fall through to the asset protocol; it may still handle the share.
     }
@@ -183,6 +187,10 @@ export function createMedia(
   }
 
   function releaseMediaResources() {
+    if (activeNetworkFileUrl) {
+      void releaseNetworkFile(activeNetworkFileUrl).catch(() => {});
+      activeNetworkFileUrl = null;
+    }
     const videoEl = videoElRef();
     if (videoEl) {
       videoEl.pause();
@@ -296,8 +304,12 @@ export function createMedia(
 
       const entry: PrefetchEntry = { at: Date.now() };
       if (displayPath) {
-        entry.src =
-          getPreloadedUrl(path) ?? (await displaySrcFor(path, displayPath));
+        const preloaded = getPreloadedUrl(path);
+        if (preloaded) {
+          entry.src = preloaded;
+        } else if (!isUncPath(path)) {
+          entry.src = await displaySrcFor(path, displayPath);
+        }
       }
       if (metaResult) {
         const timestamps: VideoMarker[] = [];

@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -17,6 +18,10 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
 static TEMP_NONCE: AtomicU64 = AtomicU64::new(0);
+
+/// Subtitle files are read into memory; refuse oversized ones instead of
+/// letting a crafted file exhaust the process.
+const MAX_SUBTITLE_BYTES: u64 = 64 * 1024 * 1024;
 
 fn probe_streams(path: &str) -> Result<Value, String> {
     if !Path::new(path).is_file() {
@@ -308,8 +313,22 @@ fn ffmpeg_error(output: &std::process::Output, fallback: &str) -> String {
     }
 }
 
+fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
+    let file = fs::File::open(path)
+        .map_err(|error| format!("Failed to read subtitle file: {error}"))?;
+    let mut reader = file.take(limit.saturating_add(1));
+    let mut bytes = Vec::new();
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Failed to read subtitle file: {error}"))?;
+    if bytes.len() as u64 > limit {
+        return Err("Subtitle file is too large".into());
+    }
+    Ok(bytes)
+}
+
 fn read_subtitle_text(path: &Path) -> Result<String, String> {
-    let bytes = fs::read(path).map_err(|error| format!("Failed to read subtitle file: {error}"))?;
+    let bytes = read_limited(path, MAX_SUBTITLE_BYTES)?;
     if bytes.starts_with(&[0xff, 0xfe]) {
         return Ok(decode_utf16(&bytes[2..], true));
     }
@@ -523,12 +542,10 @@ fn prepare_bitmap_stream(
     }
 
     let decoded = if extension == "sup" {
-        let data = fs::read(&temp_path)
-            .map_err(|error| format!("Failed to read extracted subtitle track: {error}"))?;
+        let data = read_limited(&temp_path, MAX_SUBTITLE_BYTES)?;
         bitmap::decode_pgs(&data, &cache_dir, &key)
     } else {
-        let data = fs::read(&temp_path)
-            .map_err(|error| format!("Failed to read extracted subtitle track: {error}"))?;
+        let data = read_limited(&temp_path, MAX_SUBTITLE_BYTES)?;
         bitmap::decode_vobsub_mks(&data, &cache_dir, &key)
     };
     let _ = fs::remove_file(&temp_path);
@@ -561,8 +578,7 @@ fn prepare_external_bitmap(
 
     let decoded = match extension {
         "sup" => {
-            let data = fs::read(path)
-                .map_err(|error| format!("Failed to read subtitle file: {error}"))?;
+            let data = read_limited(path, MAX_SUBTITLE_BYTES)?;
             bitmap::decode_pgs(&data, &cache_dir, &key)
         }
         "idx" => {
@@ -571,8 +587,7 @@ fn prepare_external_bitmap(
             if !sub_path.is_file() {
                 return Err("The matching .sub file is missing".into());
             }
-            let sub = fs::read(&sub_path)
-                .map_err(|error| format!("Failed to read subtitle file: {error}"))?;
+            let sub = read_limited(&sub_path, MAX_SUBTITLE_BYTES)?;
             bitmap::decode_vobsub_idx(&idx, sub, &cache_dir, &key)
         }
         _ => return Err("Choose a supported image subtitle file".into()),
@@ -1036,8 +1051,27 @@ pub async fn get_audio_loudness(
 
 #[cfg(test)]
 mod tests {
-    use super::{catalog_from_probe, extract_json_object, loudness_from_tags, parse_db_number};
+    use super::{
+        catalog_from_probe, extract_json_object, loudness_from_tags, parse_db_number,
+        read_limited, TEMP_NONCE,
+    };
     use crate::commands::subtitles;
+    use std::sync::atomic::Ordering;
+
+    #[test]
+    fn refuses_subtitle_reads_past_the_limit() {
+        let nonce = TEMP_NONCE.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "vyu-subtitle-limit-{}-{nonce}.txt",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"12345").unwrap();
+
+        assert!(read_limited(&path, 4).is_err());
+        assert_eq!(read_limited(&path, 5).unwrap(), b"12345");
+
+        let _ = std::fs::remove_file(path);
+    }
 
     #[test]
     fn parses_replaygain_tags_from_the_container() {

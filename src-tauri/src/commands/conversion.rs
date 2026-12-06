@@ -6,9 +6,9 @@ use std::process::Command;
 
 use crate::constants::{BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, BROWSER_UNSUPPORTED_VIDEO_EXTS_RUST};
 use crate::util::{
-    ffmpeg_binary_path, ffmpeg_command, ffmpeg_version, ffprobe_binary_path, ffprobe_command,
-    ffprobe_version, hardware_h264_encoders, hash_path_xxh3, open_image_auto,
-    resolve_hardware_h264_encoder, resolve_output_path, unique_path,
+    ensure_safe_ffmpeg_output, ffmpeg_binary_path, ffmpeg_command, ffmpeg_version,
+    ffprobe_binary_path, ffprobe_command, ffprobe_version, hardware_h264_encoders,
+    hash_path_xxh3, open_image_auto, resolve_hardware_h264_encoder, resolve_output_path, unique_path,
 };
 
 // Write PSD file — binary header follows the PSD spec (magic "8BPS", version 1, RGB color mode, 8-bit channel)
@@ -360,6 +360,7 @@ pub async fn convert_media(
                 }
             }
         }
+        ensure_safe_ffmpeg_output(&output_path)?;
 
         // PSD encoding: FFmpeg has no PSD encoder, so write it directly using the image crate.
         if ext == "psd" {
@@ -476,6 +477,7 @@ fn convert_audio_to_waveform_video_sync(
     if custom_output.is_none() && !overwrite {
         output_path = unique_path(output_path);
     }
+    ensure_safe_ffmpeg_output(&output_path)?;
 
     // Step 1: Generate background image to temp file
     let temp_dir = std::env::temp_dir().join("Vyu-temp");
@@ -671,6 +673,7 @@ pub async fn convert_image_to_pdf(
         if custom_output.is_none() && !overwrite {
             output_path = unique_path(output_path);
         }
+        ensure_safe_ffmpeg_output(&output_path)?;
 
         let img = open_image_auto(&input).map_err(|e| format!("Failed to open image: {e}"))?;
         let rgb = img.to_rgb8();

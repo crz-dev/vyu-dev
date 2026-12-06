@@ -33,6 +33,15 @@ export function networkFileUrl(path: string): Promise<string> {
   return invoke("network_file_url", { path });
 }
 
+export function releaseNetworkFile(url: string): Promise<void> {
+  return invoke("release_network_file", { url });
+}
+
+/** Hide any user:password@ login part before showing a network link. */
+export function sanitizeNetworkUrl(url: string): string {
+  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)(?:[^/@]*@)/i, "$1");
+}
+
 export function stopNetworkStream(sessionId: string): Promise<void> {
   return invoke("stop_network_stream", { sessionId });
 }

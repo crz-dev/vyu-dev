@@ -196,8 +196,9 @@ pub fn parse(text: &str) -> AssDocument {
 }
 
 fn strip_prefix_ci<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
-    if value.len() >= prefix.len() && value[..prefix.len()].eq_ignore_ascii_case(prefix) {
-        Some(&value[prefix.len()..])
+    let head = value.get(..prefix.len())?;
+    if head.eq_ignore_ascii_case(prefix) {
+        value.get(prefix.len()..)
     } else {
         None
     }
@@ -899,7 +900,7 @@ fn parse_color(raw: &str) -> Option<Rgba> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{parse, strip_prefix_ci};
 
     const HEADER: &str = r#"[Script Info]
 ScriptType: v4.00+
@@ -950,6 +951,13 @@ Dialogue: 0,0:00:04.00,0:00:05.00,Default,,0,0,0,,{\an8\pos(960,80)\c&H00FFFF&\b
         let document = parse(HEADER);
         let cue = &document.cues[1];
         assert_eq!(cue.lines[0][0].text, "Sign");
+    }
+
+    #[test]
+    fn ignores_prefix_matches_inside_multibyte_characters() {
+        assert_eq!(strip_prefix_ci("Format: text", "format:"), Some(" text"));
+        assert_eq!(strip_prefix_ci("フォーマット: text", "Format:"), None);
+        assert_eq!(strip_prefix_ci("ééé", "Format:"), None);
     }
 
     #[test]

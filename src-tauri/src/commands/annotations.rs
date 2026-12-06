@@ -128,7 +128,10 @@ pub async fn apply_markup_to_pdf(request: ApplyMarkupRequest) -> Result<(), Stri
         let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("bak");
         let hash = hash_path_xxh3(&path);
         let backup_path = temp_dir.join(format!("{}.{}", hash, ext));
-        std::fs::copy(&source, &backup_path).map_err(|e| format!("Failed to backup PDF: {e}"))?;
+        if let Err(e) = std::fs::copy(&source, &backup_path) {
+            let _ = std::fs::remove_file(&backup_path);
+            return Err(format!("Failed to backup PDF: {e}"));
+        }
 
         // Open the PDF with lopdf
         let mut doc = Document::load(&source).map_err(|e| format!("Failed to open PDF: {e}"))?;
@@ -215,9 +218,14 @@ pub async fn apply_markup_to_pdf(request: ApplyMarkupRequest) -> Result<(), Stri
 
         // Save to temp file then rename for atomicity
         let temp_path = source.with_extension("pdf_tmp_apply");
-        doc.save(&temp_path)
-            .map_err(|e| format!("Failed to save PDF: {e}"))?;
-        std::fs::rename(&temp_path, &source).map_err(|e| format!("Failed to replace PDF: {e}"))?;
+        if let Err(e) = doc.save(&temp_path) {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(format!("Failed to save PDF: {e}"));
+        }
+        if let Err(e) = std::fs::rename(&temp_path, &source) {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(format!("Failed to replace PDF: {e}"));
+        }
 
         Ok(())
     })
@@ -260,7 +268,7 @@ fn bbox_to_rect(geo: PageGeometry, min_x: f64, min_y: f64, max_x: f64, max_y: f6
 /// Parse hex color "#rrggbb" to [r, g, b] in 0..1 range
 fn parse_hex_color(hex: &str) -> Result<[f64; 3], String> {
     let hex = hex.trim_start_matches('#');
-    if hex.len() != 6 {
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(format!("Invalid hex color: {hex}"));
     }
     let r = u8::from_str_radix(&hex[0..2], 16).map_err(|_| "Invalid hex")?;
@@ -628,6 +636,13 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 0.001
+    }
+
+    #[test]
+    fn rejects_multibyte_color_codes_without_panicking() {
+        assert!(parse_hex_color("#ééé").is_err());
+        assert!(parse_hex_color("#ff00").is_err());
+        assert!(parse_hex_color("#ff0000").is_ok());
     }
 
     #[test]
