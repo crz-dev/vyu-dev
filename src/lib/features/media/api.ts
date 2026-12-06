@@ -1314,6 +1314,13 @@ function prepareDisplayOnce(
   return pending;
 }
 
+export async function getWaveformPeaks(
+  path: string,
+  peakCount: number,
+): Promise<number[]> {
+  return invoke("get_waveform_peaks", { path, peakCount });
+}
+
 export async function prepareDisplayPath(path: string): Promise<string> {
   if (isBrowserUnsupportedImage(path)) {
     return prepareDisplayOnce(`image:${path}`, async () => {

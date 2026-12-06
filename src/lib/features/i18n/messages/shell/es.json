@@ -21,6 +21,7 @@
   "files.filterMedia": "Medios",
   "fileName": "Nombre del archivo",
   "files.movedToTrash": "Archivo movido a la papelera",
+  "files.pasteTooLarge": "El archivo del portapapeles es demasiado grande para pegarlo",
   "files.pasted": "Imagen pegada desde el portapapeles",
   "files.resume": "Reanudar",
   "files.resumePrompt": "¿Reanudar desde {time}?",

@@ -21,6 +21,7 @@
   "files.filterMedia": "Elementi multimediali",
   "fileName": "Nome file",
   "files.movedToTrash": "File spostato nel cestino",
+  "files.pasteTooLarge": "Il file degli appunti è troppo grande per essere incollato",
   "files.pasted": "Immagine incollata dagli appunti",
   "files.resume": "Riprendi",
   "files.resumePrompt": "Riprendere da {time}?",

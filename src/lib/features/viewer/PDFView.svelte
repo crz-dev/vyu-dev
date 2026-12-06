@@ -1131,12 +1131,20 @@
     const container = pdfContainerEl;
     if (!container) return;
 
-    const refreshSelection = () => updateTextSelection();
+    let selectionFrame = 0;
+    const refreshSelection = () => {
+      if (selectionFrame) return;
+      selectionFrame = requestAnimationFrame(() => {
+        selectionFrame = 0;
+        updateTextSelection();
+      });
+    };
     document.addEventListener("selectionchange", refreshSelection);
     window.addEventListener("resize", refreshSelection);
     container.addEventListener("scroll", refreshSelection, { passive: true });
 
     return () => {
+      if (selectionFrame) cancelAnimationFrame(selectionFrame);
       document.removeEventListener("selectionchange", refreshSelection);
       window.removeEventListener("resize", refreshSelection);
       container.removeEventListener("scroll", refreshSelection);

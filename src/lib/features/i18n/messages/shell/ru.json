@@ -25,6 +25,7 @@
   "files.filterMedia": "Медиа",
   "fileName": "Имя файла",
   "files.movedToTrash": "Файл перемещён в корзину",
+  "files.pasteTooLarge": "Файл из буфера обмена слишком большой для вставки",
   "files.pasted": "Изображение вставлено из буфера обмена",
   "files.resume": "Продолжить",
   "files.resumePrompt": "Продолжить с {time}?",

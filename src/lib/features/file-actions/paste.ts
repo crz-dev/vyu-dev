@@ -18,6 +18,10 @@ export interface PasteDeps {
   openUrl: (url: string) => Promise<boolean>;
 }
 
+// Clipboard files are base64-encoded across IPC and held in memory, so refuse
+// oversized payloads instead of letting a paste exhaust the process.
+const MAX_PASTE_BYTES = 256 * 1024 * 1024;
+
 export function createPasteHandler(deps: PasteDeps) {
   return async function handlePaste(e: ClipboardEvent) {
     if (isTypingTarget(e.target)) return;
@@ -31,6 +35,13 @@ export function createPasteHandler(deps: PasteDeps) {
     if (mediaItem) {
       const file = mediaItem.getAsFile();
       if (file) {
+        if (file.size > MAX_PASTE_BYTES) {
+          showToast({
+            message: locale.t("shell.files.pasteTooLarge"),
+            color: "red",
+          });
+          return;
+        }
         const ext = file.type.split("/")[1]?.replace("jpeg", "jpg") ?? "png";
         const arrayBuffer = await file.arrayBuffer();
         try {

@@ -21,6 +21,7 @@
   "files.filterMedia": "Media",
   "fileName": "File name",
   "files.movedToTrash": "File moved to trash",
+  "files.pasteTooLarge": "Clipboard file is too large to paste",
   "files.pasted": "Image pasted from clipboard",
   "files.resume": "Resume",
   "files.resumePrompt": "Resume from {time}?",

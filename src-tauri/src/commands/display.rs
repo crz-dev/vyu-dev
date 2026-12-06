@@ -123,6 +123,11 @@ pub(crate) fn record_display_cache_write(written_bytes: u64, cache_dir: &Path) {
 fn commit_prepared_file(temp: &Path, cached: &Path, cache_dir: &Path) -> Result<(), String> {
     if let Err(e) = fs::rename(temp, cached) {
         let _ = fs::remove_file(temp);
+        // A concurrent preparation may have committed the same cache entry
+        // first (Windows rename fails when the target already exists).
+        if cached.exists() {
+            return Ok(());
+        }
         return Err(format!(
             "Failed to move prepared media into the display cache: {e}"
         ));
@@ -216,9 +221,16 @@ pub async fn prepare_display_image(
 
     let hash = hash_path_xxh3(&path);
     let cached_jpg = display_dir.join(format!("{hash}.jpg"));
+    // Write to a unique temp file and rename into place so a concurrent request
+    // never observes a partially written JPEG.
+    let temp_jpg = display_dir.join(format!(
+        "{hash}.tmp-{}",
+        PREPARE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
 
     let path_clone = path.clone();
     let cached_clone = cached_jpg.clone();
+    let temp_clone = temp_jpg.clone();
     let ext_clone = ext.clone();
     let is_ffmpeg = FFMPEG_IMAGE_EXTS_RUST.contains(&ext.as_str())
         || RAW_IMAGE_EXTS_RUST.contains(&ext.as_str());
@@ -235,21 +247,19 @@ pub async fn prepare_display_image(
                     &path_clone,
                     "-q:v",
                     "4",
-                    &cached_clone.to_string_lossy(),
+                    &temp_clone.to_string_lossy(),
                 ])
                 .status()
                 .map_err(|e| format!("Failed to run ffmpeg for {} display: {e}", ext_clone))?;
 
             if !status.success() {
-                let _ = fs::remove_file(&cached_clone);
+                let _ = fs::remove_file(&temp_clone);
                 return Err(format!(
                     "ffmpeg failed to convert {} for display",
                     ext_clone
                 ));
             }
-            if let Ok(meta) = fs::metadata(&cached_clone) {
-                record_display_cache_write(meta.len(), &display_dir);
-            }
+            commit_prepared_file(&temp_clone, &cached_clone, &display_dir)?;
             Ok(Some(cached_clone.to_string_lossy().to_string()))
         } else {
             let img = open_image_auto(Path::new(&path_clone))
@@ -267,13 +277,12 @@ pub async fn prepare_display_image(
                 )
                 .map_err(|e| format!("Failed to encode display JPEG: {e}"))?;
 
-            fs::write(&cached_clone, &jpeg_bytes)
-                .map_err(|e| format!("Failed to write display cache: {e}"))?;
+            fs::write(&temp_clone, &jpeg_bytes).map_err(|e| {
+                let _ = fs::remove_file(&temp_clone);
+                format!("Failed to write display cache: {e}")
+            })?;
 
-            if let Ok(meta) = fs::metadata(&cached_clone) {
-                record_display_cache_write(meta.len(), &display_dir);
-            }
-
+            commit_prepared_file(&temp_clone, &cached_clone, &display_dir)?;
             Ok(Some(cached_clone.to_string_lossy().to_string()))
         }
     })

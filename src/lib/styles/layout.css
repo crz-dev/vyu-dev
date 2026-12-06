@@ -675,29 +675,54 @@ main:not(.fullscreen).thumbnail-bar-open {
 }
 .pdf-info-input {
   width: 44px;
-  height: 24px;
+  min-width: 0;
+  height: 28px;
   box-sizing: border-box;
-  padding: 0 4px;
+  padding: 0 6px;
   border: 0.5px solid var(--bg-border);
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.05);
   color: var(--text-primary);
   font-size: 12px;
-  font-family: var(--font-family);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   line-height: 1;
   text-align: center;
   outline: none;
+  transform-origin: center;
+  animation: filenameInputIn 160ms ease-out both;
+  transition:
+    width 180ms ease,
+    min-width 180ms ease,
+    padding 180ms ease,
+    border-width 180ms ease,
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
 }
 .pdf-info-input:focus {
   border-color: var(--text-secondary);
 }
-.pdf-info-total {
-  font-size: 12px;
+.pdf-info-input.closing {
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-width: 0;
+  border-color: transparent;
+  background: transparent;
   color: var(--text-muted);
-  font-family: var(--font-family);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+}
+/* Keep the localized prefix/suffix glyphs (and their spaces) stable while the
+   page-number field grows and shrinks between them. */
+.pdf-info-affix {
+  white-space: pre;
+}
+.pdf-info-affix:first-child {
+  padding-left: 6px;
+}
+.pdf-info-affix:last-child {
+  padding-right: 6px;
 }
 [data-theme="light"] .pdf-info-segment:hover {
   background: rgba(0, 0, 0, 0.05);

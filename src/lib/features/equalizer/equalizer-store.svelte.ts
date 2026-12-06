@@ -93,7 +93,6 @@ function createEqualizerStore(): EqualizerStore {
       eqEngine.setBypass(false);
     }
     activePreset = "Custom";
-    saveForFile();
   }
 
   function setBypass(value: boolean) {
@@ -106,7 +105,6 @@ function createEqualizerStore(): EqualizerStore {
     const val = Math.round(value);
     outputGain = val;
     eqEngine.setOutputGain(val);
-    saveForFile();
   }
 
   function resetAll() {

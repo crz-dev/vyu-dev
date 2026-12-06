@@ -114,7 +114,7 @@ pub fn copy_file_unique(source: String, output_dir: String) -> Result<String, St
     } else {
         format!("{stem}.{ext}")
     };
-    let dest = unique_path(out_dir.join(&dest_name));
+    let dest = unique_path(out_dir.join(&dest_name))?;
     std::fs::copy(&src, &dest)
         .map(|_| dest.to_string_lossy().to_string())
         .map_err(|e| format!("Failed to copy file: {e}"))

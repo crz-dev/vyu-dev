@@ -21,6 +21,7 @@
   "files.filterMedia": "Medya",
   "fileName": "Dosya adı",
   "files.movedToTrash": "Dosya geri dönüşüm kutusuna taşındı",
+  "files.pasteTooLarge": "Pano dosyası yapıştırmak için çok büyük",
   "files.pasted": "Görsel panodan yapıştırıldı",
   "files.resume": "Devam et",
   "files.resumePrompt": "{time} konumundan devam edilsin mi?",

@@ -21,6 +21,7 @@
   "files.filterMedia": "Médias",
   "fileName": "Nom du fichier",
   "files.movedToTrash": "Fichier déplacé vers la corbeille",
+  "files.pasteTooLarge": "Le fichier du presse-papiers est trop volumineux pour être collé",
   "files.pasted": "Image collée depuis le presse-papiers",
   "files.resume": "Reprendre",
   "files.resumePrompt": "Reprendre à {time} ?",

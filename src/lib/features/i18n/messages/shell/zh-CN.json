@@ -21,6 +21,7 @@
   "files.filterMedia": "媒体",
   "fileName": "文件名",
   "files.movedToTrash": "文件已移至回收站",
+  "files.pasteTooLarge": "剪贴板文件太大，无法粘贴",
   "files.pasted": "已从剪贴板粘贴图片",
   "files.resume": "继续",
   "files.resumePrompt": "从 {time} 继续？",

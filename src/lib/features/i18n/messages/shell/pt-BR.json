@@ -21,6 +21,7 @@
   "files.filterMedia": "Mídia",
   "fileName": "Nome do arquivo",
   "files.movedToTrash": "Arquivo movido para a lixeira",
+  "files.pasteTooLarge": "O arquivo da área de transferência é grande demais para colar",
   "files.pasted": "Imagem colada da área de transferência",
   "files.resume": "Retomar",
   "files.resumePrompt": "Retomar de {time}?",

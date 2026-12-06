@@ -29,6 +29,16 @@ const PREVIEW_MAX_WIDTH: u32 = 320;
 const PREVIEW_MAX_BUCKET: u32 = 1_000_000;
 const FFMPEG_PREVIEW_TIMEOUT: Duration = Duration::from_secs(3);
 const FFMPEG_PREVIEW_ACCURATE_TIMEOUT: Duration = Duration::from_millis(500);
+/// Upper bound for a whole thumbnail job. FFmpeg work is already bounded, but a
+/// malformed image or a stuck decoder could otherwise hold a caller (and a
+/// semaphore permit) forever.
+const THUMBNAIL_JOB_TIMEOUT: Duration = Duration::from_secs(30);
+const THUMB_MIN_SIZE: u32 = 32;
+const THUMB_MAX_SIZE: u32 = 1024;
+
+fn clamp_thumb_size(size: u32) -> u32 {
+    size.clamp(THUMB_MIN_SIZE, THUMB_MAX_SIZE)
+}
 
 /// Configurable cache cap (driven by System settings)
 static CACHE_LIMIT_BYTES: AtomicU64 = AtomicU64::new(DEFAULT_MAX_CACHE_BYTES);
@@ -427,6 +437,9 @@ async fn thumbnail_for_path(
     path: &str,
     thumb_size: u32,
 ) -> Result<String, String> {
+    // Callers control this value over IPC; keep it inside a sane range instead
+    // of trusting it for cache keys and image resizes.
+    let thumb_size = clamp_thumb_size(thumb_size);
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
     let kind = MediaKind::from_ext(&ext);
 
@@ -455,12 +468,15 @@ async fn thumbnail_for_path(
     }
 
     let sem = state.sem_for_kind(&kind);
-    let _permit = sem.acquire().await;
-    let _permit = match _permit {
-        Ok(p) => p,
-        Err(e) => {
+    let _permit = match tokio::time::timeout(THUMBNAIL_JOB_TIMEOUT, sem.acquire()).await {
+        Ok(Ok(permit)) => permit,
+        Ok(Err(e)) => {
             state.inflight.cancel(&inflight_key).await;
             return Err(format!("Semaphore error: {e}"));
+        }
+        Err(_) => {
+            state.inflight.cancel(&inflight_key).await;
+            return Err("Timed out waiting for a thumbnail slot".into());
         }
     };
 
@@ -476,122 +492,133 @@ async fn thumbnail_for_path(
     let path_c = path.to_string();
     let cache_dir_c = cache_dir.to_path_buf();
 
-    let spawn_result = tauri::async_runtime::spawn_blocking(
-        move || -> Result<(Vec<u8>, String, String), String> {
-            let src_meta = fs::metadata(&path_c).map_err(|e| format!("Cannot access file: {e}"))?;
-            let mtime = src_meta
-                .modified()
-                .map_err(|e| format!("Cannot read mtime: {e}"))?
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
+    let spawn_result = match tokio::time::timeout(
+        THUMBNAIL_JOB_TIMEOUT,
+        tauri::async_runtime::spawn_blocking(
+            move || -> Result<(Vec<u8>, String, String), String> {
+                let src_meta =
+                    fs::metadata(&path_c).map_err(|e| format!("Cannot access file: {e}"))?;
+                let mtime = src_meta
+                    .modified()
+                    .map_err(|e| format!("Cannot read mtime: {e}"))?
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
 
-            let cache_key = format!("{hash}_{mtime}_{thumb_size}");
-            let thumb_path = cache_dir_c.join(format!("{cache_key}.jpg"));
-            let src_path = cache_dir_c.join(format!("{cache_key}.src"));
+                let cache_key = format!("{hash}_{mtime}_{thumb_size}");
+                let thumb_path = cache_dir_c.join(format!("{cache_key}.jpg"));
+                let src_path = cache_dir_c.join(format!("{cache_key}.src"));
 
-            if thumb_path.exists() {
-                if let Ok(jpeg_bytes) = fs::read(&thumb_path) {
-                    let data_url = format_data_url(&jpeg_bytes);
-                    return Ok((jpeg_bytes, cache_key, data_url));
-                }
-            }
-
-            // Non-JPEG images > 50MB use FFmpeg to avoid full-resolution memory spike
-            let is_jpeg = matches!(
-                path_c.rsplit('.').next().unwrap_or(""),
-                "jpg" | "jpeg" | "jfif"
-            );
-            let use_ffmpeg_for_large =
-                use_image_crate && !is_jpeg && src_meta.len() > 50 * 1024 * 1024;
-
-            let jpeg_bytes: Vec<u8> = if kind.is_comic {
-                let img = comic_first_page_image(&path_c)?;
-                encode_and_save_thumbnail(
-                    &img,
-                    &thumb_path,
-                    &src_path,
-                    thumb_size,
-                    Path::new(&path_c),
-                )?
-            } else if use_image_crate && !use_ffmpeg_for_large {
-                // Decode once and produce both common sizes (120 + 256) from the same image
-                let img = open_jpeg_scaled(Path::new(&path_c), thumb_size).or_else(|_| {
-                    open_image_auto(Path::new(&path_c))
-                        .map_err(|e| format!("Failed to open image: {e}"))
-                })?;
-
-                let primary = encode_and_save_thumbnail(
-                    &img,
-                    &thumb_path,
-                    &src_path,
-                    thumb_size,
-                    Path::new(&path_c),
-                )?;
-
-                // Generate complementary size only when the other size is also in-flight
-                if comp_needed {
-                    if let Some(other) = complementary_thumb_size(thumb_size) {
-                        let other_key = format!("{hash}_{mtime}_{other}");
-                        let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
-                        let other_src = cache_dir_c.join(format!("{other_key}.src"));
-                        if !other_thumb.exists() {
-                            let _ = encode_and_save_thumbnail(
-                                &img,
-                                &other_thumb,
-                                &other_src,
-                                other,
-                                Path::new(&path_c),
-                            );
-                            if let Ok(meta) = fs::metadata(&other_thumb) {
-                                record_cache_write(meta.len(), &cache_dir_c);
-                            }
-                        }
+                if thumb_path.exists() {
+                    if let Ok(jpeg_bytes) = fs::read(&thumb_path) {
+                        let data_url = format_data_url(&jpeg_bytes);
+                        return Ok((jpeg_bytes, cache_key, data_url));
                     }
                 }
 
-                primary
-            } else {
-                let primary =
-                    thumbnail_via_ffmpeg(&path_c, &thumb_path, &src_path, &kind, thumb_size)?;
+                // Non-JPEG images > 50MB use FFmpeg to avoid full-resolution memory spike
+                let is_jpeg = matches!(
+                    path_c.rsplit('.').next().unwrap_or(""),
+                    "jpg" | "jpeg" | "jfif"
+                );
+                let use_ffmpeg_for_large =
+                    use_image_crate && !is_jpeg && src_meta.len() > 50 * 1024 * 1024;
 
-                // Generate complementary size only when the other size is also in-flight
-                if comp_needed {
-                    if let Some(other) = complementary_thumb_size(thumb_size) {
-                        let other_key = format!("{hash}_{mtime}_{other}");
-                        let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
-                        let other_src = cache_dir_c.join(format!("{other_key}.src"));
-                        if !other_thumb.exists() {
-                            if let Ok(primary_jpeg) = fs::read(&thumb_path) {
-                                if let Ok(decoded) = image::load_from_memory(&primary_jpeg) {
-                                    let _ = encode_and_save_thumbnail(
-                                        &decoded,
-                                        &other_thumb,
-                                        &other_src,
-                                        other,
-                                        Path::new(&path_c),
-                                    );
-                                    if let Ok(meta) = fs::metadata(&other_thumb) {
-                                        record_cache_write(meta.len(), &cache_dir_c);
+                let jpeg_bytes: Vec<u8> = if kind.is_comic {
+                    let img = comic_first_page_image(&path_c)?;
+                    encode_and_save_thumbnail(
+                        &img,
+                        &thumb_path,
+                        &src_path,
+                        thumb_size,
+                        Path::new(&path_c),
+                    )?
+                } else if use_image_crate && !use_ffmpeg_for_large {
+                    // Decode once and produce both common sizes (120 + 256) from the same image
+                    let img = open_jpeg_scaled(Path::new(&path_c), thumb_size).or_else(|_| {
+                        open_image_auto(Path::new(&path_c))
+                            .map_err(|e| format!("Failed to open image: {e}"))
+                    })?;
+
+                    let primary = encode_and_save_thumbnail(
+                        &img,
+                        &thumb_path,
+                        &src_path,
+                        thumb_size,
+                        Path::new(&path_c),
+                    )?;
+
+                    // Generate complementary size only when the other size is also in-flight
+                    if comp_needed {
+                        if let Some(other) = complementary_thumb_size(thumb_size) {
+                            let other_key = format!("{hash}_{mtime}_{other}");
+                            let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
+                            let other_src = cache_dir_c.join(format!("{other_key}.src"));
+                            if !other_thumb.exists() {
+                                let _ = encode_and_save_thumbnail(
+                                    &img,
+                                    &other_thumb,
+                                    &other_src,
+                                    other,
+                                    Path::new(&path_c),
+                                );
+                                if let Ok(meta) = fs::metadata(&other_thumb) {
+                                    record_cache_write(meta.len(), &cache_dir_c);
+                                }
+                            }
+                        }
+                    }
+
+                    primary
+                } else {
+                    let primary =
+                        thumbnail_via_ffmpeg(&path_c, &thumb_path, &src_path, &kind, thumb_size)?;
+
+                    // Generate complementary size only when the other size is also in-flight
+                    if comp_needed {
+                        if let Some(other) = complementary_thumb_size(thumb_size) {
+                            let other_key = format!("{hash}_{mtime}_{other}");
+                            let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
+                            let other_src = cache_dir_c.join(format!("{other_key}.src"));
+                            if !other_thumb.exists() {
+                                if let Ok(primary_jpeg) = fs::read(&thumb_path) {
+                                    if let Ok(decoded) = image::load_from_memory(&primary_jpeg) {
+                                        let _ = encode_and_save_thumbnail(
+                                            &decoded,
+                                            &other_thumb,
+                                            &other_src,
+                                            other,
+                                            Path::new(&path_c),
+                                        );
+                                        if let Ok(meta) = fs::metadata(&other_thumb) {
+                                            record_cache_write(meta.len(), &cache_dir_c);
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+
+                    primary
+                };
+
+                if let Ok(meta) = fs::metadata(&thumb_path) {
+                    record_cache_write(meta.len(), &cache_dir_c);
                 }
 
-                primary
-            };
-
-            if let Ok(meta) = fs::metadata(&thumb_path) {
-                record_cache_write(meta.len(), &cache_dir_c);
-            }
-
-            let data_url = format_data_url(&jpeg_bytes);
-            Ok((jpeg_bytes, cache_key, data_url))
-        },
+                let data_url = format_data_url(&jpeg_bytes);
+                Ok((jpeg_bytes, cache_key, data_url))
+            },
+        ),
     )
-    .await;
+    .await
+    {
+        Ok(joined) => joined,
+        Err(_) => {
+            state.inflight.cancel(&inflight_key).await;
+            return Err("Thumbnail generation timed out".into());
+        }
+    };
 
     let (jpeg_bytes, _cache_key, data_url) = match spawn_result {
         Ok(Ok(result)) => result,
@@ -712,20 +739,18 @@ pub async fn get_video_preview(
         // Absolute last resort: the first decodable frame, so the hover frame
         // never collapses into a timestamp-only tooltip.
         if generated.is_none() {
-            generated =
-                generate_video_preview_frame(&path_c, &preview_path_c, 0.0, width, true)?;
+            generated = generate_video_preview_frame(&path_c, &preview_path_c, 0.0, width, true)?;
         }
         if generated.is_none() {
-            generated =
-                generate_video_preview_frame(&path_c, &preview_path_c, 0.0, width, false)?;
+            generated = generate_video_preview_frame(&path_c, &preview_path_c, 0.0, width, false)?;
         }
         if generated.is_none() {
             let _ = fs::remove_file(&preview_path_c);
             return Ok(Vec::new());
         }
 
-        let bytes = fs::read(&preview_path_c)
-            .map_err(|e| format!("Failed to read preview frame: {e}"))?;
+        let bytes =
+            fs::read(&preview_path_c).map_err(|e| format!("Failed to read preview frame: {e}"))?;
         if bytes.is_empty() {
             let _ = fs::remove_file(&preview_path_c);
             return Ok(Vec::new());
@@ -748,7 +773,10 @@ pub async fn get_video_preview(
         }
     };
 
-    state.inflight.complete(&inflight_key, Ok(bytes.clone())).await;
+    state
+        .inflight
+        .complete(&inflight_key, Ok(bytes.clone()))
+        .await;
     if bytes.is_empty() {
         return Ok(String::new());
     }

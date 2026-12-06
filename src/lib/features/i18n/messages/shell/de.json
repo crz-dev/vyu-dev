@@ -21,6 +21,7 @@
   "files.filterMedia": "Medien",
   "fileName": "Dateiname",
   "files.movedToTrash": "Datei in den Papierkorb verschoben",
+  "files.pasteTooLarge": "Zwischenablage-Datei ist zu groß zum Einfügen",
   "files.pasted": "Bild aus der Zwischenablage eingefügt",
   "files.resume": "Fortsetzen",
   "files.resumePrompt": "Ab {time} fortsetzen?",

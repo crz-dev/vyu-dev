@@ -60,7 +60,7 @@ pub async fn process_video_clips(
                     format_clip_tag(seg.end),
                     ext
                 );
-                let output_path = unique_path(out_dir.join(file_name));
+                let output_path = unique_path(out_dir.join(file_name))?;
                 ffmpeg_extract_segment(&input, &output_path, seg.start, seg.end)?;
                 outputs.push(output_path.to_string_lossy().to_string());
             }
@@ -75,7 +75,7 @@ pub async fn process_video_clips(
                     format_clip_tag(seg.end),
                     ext
                 );
-                let output_path = unique_path(out_dir.join(file_name));
+                let output_path = unique_path(out_dir.join(file_name))?;
                 ffmpeg_extract_segment(&input, &output_path, seg.start, seg.end)?;
                 outputs.push(output_path.to_string_lossy().to_string());
             } else {
@@ -92,53 +92,59 @@ pub async fn process_video_clips(
                 ));
                 fs::create_dir_all(&temp_dir)
                     .map_err(|e| format!("Failed creating temp dir: {e}"))?;
-                let mut temp_files: Vec<PathBuf> = Vec::new();
-                for (idx, seg) in clean_segments.iter().enumerate() {
-                    let temp_file = temp_dir.join(format!("seg-{:03}.{}", idx + 1, ext));
-                    ffmpeg_extract_segment(&input, &temp_file, seg.start, seg.end)?;
-                    temp_files.push(temp_file);
-                }
-                let list_file = temp_dir.join("concat-list.txt");
-                let list_text = temp_files
-                    .iter()
-                    .map(|p| {
-                        let escaped = p
-                            .to_string_lossy()
-                            .replace('\\', "/")
-                            .replace('\'', "'\\''");
-                        format!("file '{escaped}'")
-                    })
-                    .collect::<Vec<String>>()
-                    .join("\n");
-                fs::write(&list_file, list_text)
-                    .map_err(|e| format!("Failed writing concat list: {e}"))?;
-                let merged_name = format!("{}_clips_merged.{}", base_name, ext);
-                let merged_output = unique_path(out_dir.join(merged_name));
-                let merge_out = ffmpeg_command()
-                    .args([
-                        "-y",
-                        "-hide_banner",
-                        "-loglevel",
-                        "error",
-                        "-f",
-                        "concat",
-                        "-safe",
-                        "0",
-                        "-i",
-                        &list_file.to_string_lossy(),
-                        "-c",
-                        "copy",
-                        &merged_output.to_string_lossy(),
-                    ])
-                    .output()
-                    .map_err(|e| format!("Failed to run ffmpeg merge: {e}"))?;
-                if !merge_out.status.success() {
-                    return Err(String::from_utf8_lossy(&merge_out.stderr)
-                        .trim()
-                        .to_string());
-                }
-                outputs.push(merged_output.to_string_lossy().to_string());
+                // Keep the whole merge in a closure so the per-operation temp
+                // folder is removed on every exit path, including FFmpeg errors.
+                let merged = (|| -> Result<PathBuf, String> {
+                    let mut temp_files: Vec<PathBuf> = Vec::new();
+                    for (idx, seg) in clean_segments.iter().enumerate() {
+                        let temp_file = temp_dir.join(format!("seg-{:03}.{}", idx + 1, ext));
+                        ffmpeg_extract_segment(&input, &temp_file, seg.start, seg.end)?;
+                        temp_files.push(temp_file);
+                    }
+                    let list_file = temp_dir.join("concat-list.txt");
+                    let list_text = temp_files
+                        .iter()
+                        .map(|p| {
+                            let escaped = p
+                                .to_string_lossy()
+                                .replace('\\', "/")
+                                .replace('\'', "'\\''");
+                            format!("file '{escaped}'")
+                        })
+                        .collect::<Vec<String>>()
+                        .join("\n");
+                    fs::write(&list_file, list_text)
+                        .map_err(|e| format!("Failed writing concat list: {e}"))?;
+                    let merged_name = format!("{}_clips_merged.{}", base_name, ext);
+                    let merged_output = unique_path(out_dir.join(merged_name))?;
+                    let merge_out = ffmpeg_command()
+                        .args([
+                            "-y",
+                            "-hide_banner",
+                            "-loglevel",
+                            "error",
+                            "-f",
+                            "concat",
+                            "-safe",
+                            "0",
+                            "-i",
+                            &list_file.to_string_lossy(),
+                            "-c",
+                            "copy",
+                            &merged_output.to_string_lossy(),
+                        ])
+                        .output()
+                        .map_err(|e| format!("Failed to run ffmpeg merge: {e}"))?;
+                    if !merge_out.status.success() {
+                        return Err(String::from_utf8_lossy(&merge_out.stderr)
+                            .trim()
+                            .to_string());
+                    }
+                    Ok(merged_output)
+                })();
                 let _ = fs::remove_dir_all(&temp_dir);
+                let merged_output = merged?;
+                outputs.push(merged_output.to_string_lossy().to_string());
             }
         } else {
             return Err("Invalid clip mode".into());
@@ -224,7 +230,7 @@ pub async fn cut_media(
         } else {
             ext
         };
-        let output_path = unique_path(input.with_file_name(format!("{base_name}_cut.{out_ext}")));
+        let output_path = unique_path(input.with_file_name(format!("{base_name}_cut.{out_ext}")))?;
         ffmpeg_extract_segment(&input, &output_path, start, end)?;
         Ok(CutResult {
             output_path: output_path.to_string_lossy().to_string(),
