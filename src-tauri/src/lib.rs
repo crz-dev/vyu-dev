@@ -121,6 +121,7 @@ pub fn run() {
             resolve_network_source,
             list_network_directory,
             network_file_url,
+            release_network_file,
             stop_network_stream,
             stop_all_network_streams,
             list_optical_drives,

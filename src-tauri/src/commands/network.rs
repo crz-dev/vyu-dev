@@ -15,17 +15,31 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
+use uuid::Uuid;
 
 use crate::constants::{
     AUDIO_EXTS_RUST, COMIC_EXTS_RUST, DOCUMENT_EXTS_RUST, IMAGE_EXTS_RUST, VIDEO_EXTS_RUST,
 };
-use crate::util::{ffmpeg_command, ffprobe_command, hash_path_xxh3};
+use crate::util::{ffmpeg_command, ffprobe_command};
 
 const FTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const FTP_IO_TIMEOUT: Duration = Duration::from_secs(20);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const RELAY_START_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_DIRECTORY_ENTRIES: usize = 5000;
+/// Loopback file URLs stay valid while they keep being used. Once playback
+/// moves on, requests stop and the token is pruned on the next lookup.
+const FILE_URL_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+/// Webview origins allowed to reuse the loopback server.
+const APP_ORIGINS: &[&str] = &[
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "tauri://localhost",
+];
+#[cfg(debug_assertions)]
+const DEV_APP_ORIGINS: &[&str] = &["http://localhost:1420", "http://127.0.0.1:1420"];
+#[cfg(not(debug_assertions))]
+const DEV_APP_ORIGINS: &[&str] = &[];
 
 #[cfg(target_os = "windows")]
 use windows::core::{HSTRING, PWSTR};
@@ -48,11 +62,7 @@ impl NetworkState {
         &self,
         track: crate::commands::optical::CddaTrack,
     ) -> Result<String, String> {
-        let key = format!(
-            "cdda:{}:{}:{}",
-            track.letter, track.start_lba, track.sectors
-        );
-        let token = register_file(&self.inner, &key, FileSource::Cdda(track.clone()))?;
+        let token = register_file(&self.inner, FileSource::Cdda(track.clone()))?;
         let port = ensure_server(&self.inner)?;
         Ok(format!(
             "http://127.0.0.1:{port}/file/{token}/track-{}.wav",
@@ -64,9 +74,25 @@ impl NetworkState {
 #[derive(Default)]
 struct NetworkInner {
     port: Option<u16>,
-    files: HashMap<String, FileSource>,
+    files: HashMap<String, RegisteredFile>,
+    /// Credentials are kept backend-side so links shown in the UI never carry
+    /// a network-share login.
+    credentials: Vec<StoredCredentials>,
     streams: HashMap<String, StreamSession>,
-    sequence: u64,
+}
+
+struct RegisteredFile {
+    source: FileSource,
+    expires_at: Instant,
+}
+
+struct StoredCredentials {
+    scheme: String,
+    host: String,
+    port: Option<u16>,
+    path_prefix: String,
+    user: String,
+    pass: String,
 }
 
 struct StreamSession {
@@ -165,14 +191,97 @@ fn split_network_url(raw: &str) -> Result<NetworkUrl, String> {
     })
 }
 
+fn sanitized_authority(authority: &str) -> &str {
+    authority
+        .rsplit_once('@')
+        .map(|(_, host)| host)
+        .unwrap_or(authority)
+}
+
 fn join_network_url(base: &NetworkUrl, name: &str) -> String {
     let path = base.path.trim_end_matches('/');
     let encoded = encode_path_segment(name);
+    let authority = sanitized_authority(&base.authority);
     if path.is_empty() {
-        format!("{}://{}/{}", base.scheme, base.authority, encoded)
+        format!("{}://{}/{}", base.scheme, authority, encoded)
     } else {
-        format!("{}://{}{}/{}", base.scheme, base.authority, path, encoded)
+        format!("{}://{}{}/{}", base.scheme, authority, path, encoded)
     }
+}
+
+fn trim_path_prefix(path: &str) -> String {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        "/".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+fn remember_credentials(
+    inner: &Arc<Mutex<NetworkInner>>,
+    url: &NetworkUrl,
+) -> Result<(), String> {
+    let (credentials, host, port) = split_authority(&url.authority);
+    let Some((user, pass)) = credentials else {
+        return Ok(());
+    };
+    if user.is_empty() {
+        return Ok(());
+    }
+    let scheme = url.scheme.clone();
+    let host = host.to_ascii_lowercase();
+    let path_prefix = trim_path_prefix(&url.path);
+    let mut guard = inner
+        .lock()
+        .map_err(|_| "Network state is unavailable".to_string())?;
+    guard.credentials.retain(|entry| {
+        !(entry.scheme == scheme
+            && entry.host == host
+            && entry.port == port
+            && entry.path_prefix == path_prefix)
+    });
+    guard.credentials.push(StoredCredentials {
+        scheme,
+        host,
+        port,
+        path_prefix,
+        user,
+        pass,
+    });
+    if guard.credentials.len() > 64 {
+        guard.credentials.remove(0);
+    }
+    Ok(())
+}
+
+fn lookup_credentials(
+    inner: &Arc<Mutex<NetworkInner>>,
+    url: &NetworkUrl,
+) -> Result<Option<(String, String)>, String> {
+    let (_, host, port) = split_authority(&url.authority);
+    let host = host.to_ascii_lowercase();
+    let path = trim_path_prefix(&url.path);
+    let guard = inner
+        .lock()
+        .map_err(|_| "Network state is unavailable".to_string())?;
+    let mut best: Option<(usize, &StoredCredentials)> = None;
+    for entry in &guard.credentials {
+        if entry.scheme != url.scheme || entry.host != host || entry.port != port {
+            continue;
+        }
+        let matches = entry.path_prefix == "/"
+            || path == entry.path_prefix
+            || path.starts_with(&format!("{}/", entry.path_prefix));
+        if !matches {
+            continue;
+        }
+        let length = entry.path_prefix.len();
+        if best.map_or(true, |(best_length, _)| length >= best_length) {
+            best = Some((length, entry));
+        }
+    }
+    Ok(best.map(|(_, entry)| (entry.user.clone(), entry.pass.clone())))
 }
 
 fn last_path_segment(raw_path: &str) -> String {
@@ -284,7 +393,15 @@ struct SmbLocation {
     pass: Option<String>,
 }
 
+#[cfg(test)]
 fn parse_smb(url: &NetworkUrl) -> Result<SmbLocation, String> {
+    parse_smb_with(url, None)
+}
+
+fn parse_smb_with(
+    url: &NetworkUrl,
+    stored: Option<&(String, String)>,
+) -> Result<SmbLocation, String> {
     let (credentials, host, _) = split_authority(&url.authority);
     let segments: Vec<String> = url
         .path
@@ -296,7 +413,7 @@ fn parse_smb(url: &NetworkUrl) -> Result<SmbLocation, String> {
         .first()
         .cloned()
         .ok_or_else(|| "SMB addresses need a share, for example smb://server/share".to_string())?;
-    let (user, pass) = match credentials {
+    let (user, pass) = match credentials.or_else(|| stored.cloned()) {
         Some((user, pass)) => (Some(user), Some(pass)),
         None => (None, None),
     };
@@ -349,8 +466,11 @@ fn connect_smb(location: &SmbLocation) {
 #[cfg(not(target_os = "windows"))]
 fn connect_smb(_location: &SmbLocation) {}
 
-fn list_smb(url: &NetworkUrl) -> Result<Vec<NetworkEntry>, String> {
-    let location = parse_smb(url)?;
+fn list_smb(
+    url: &NetworkUrl,
+    stored: Option<&(String, String)>,
+) -> Result<Vec<NetworkEntry>, String> {
+    let location = parse_smb_with(url, stored)?;
     connect_smb(&location);
     let unc = location.unc();
     let dir = Path::new(&unc);
@@ -693,9 +813,17 @@ fn parse_dos_list_line(line: &str) -> Option<FtpEntry> {
     })
 }
 
+#[cfg(test)]
 fn parse_ftp(url: &NetworkUrl) -> Result<FtpLocation, String> {
+    parse_ftp_with(url, None)
+}
+
+fn parse_ftp_with(
+    url: &NetworkUrl,
+    stored: Option<&(String, String)>,
+) -> Result<FtpLocation, String> {
     let (credentials, host, port) = split_authority(&url.authority);
-    let (user, pass) = match credentials {
+    let (user, pass) = match credentials.or_else(|| stored.cloned()) {
         Some((user, pass)) => (user, pass),
         None => ("anonymous".to_string(), "anonymous@".to_string()),
     };
@@ -711,8 +839,11 @@ fn parse_ftp(url: &NetworkUrl) -> Result<FtpLocation, String> {
     })
 }
 
-fn list_ftp(url: &NetworkUrl) -> Result<Vec<NetworkEntry>, String> {
-    let location = parse_ftp(url)?;
+fn list_ftp(
+    url: &NetworkUrl,
+    stored: Option<&(String, String)>,
+) -> Result<Vec<NetworkEntry>, String> {
+    let location = parse_ftp_with(url, stored)?;
     let mut client = FtpClient::connect(&location)?;
     let list_path = if location.path == "/" || location.path.is_empty() {
         ""
@@ -741,10 +872,12 @@ fn list_ftp(url: &NetworkUrl) -> Result<Vec<NetworkEntry>, String> {
 
 fn resolve_source(inner: &Arc<Mutex<NetworkInner>>, raw: &str) -> Result<NetworkResolved, String> {
     let url = split_network_url(raw)?;
+    remember_credentials(inner, &url)?;
+    let stored = lookup_credentials(inner, &url)?;
     match url.scheme.as_str() {
         "http" | "https" => Err("HTTP links are opened by the viewer directly".to_string()),
         "smb" => {
-            let location = parse_smb(&url)?;
+            let location = parse_smb_with(&url, stored.as_ref())?;
             let name = last_path_segment(&url.path);
             let Some(kind) = media_kind_for_url(&url.path) else {
                 return Ok(directory_result(name));
@@ -772,10 +905,10 @@ fn resolve_source(inner: &Arc<Mutex<NetworkInner>>, raw: &str) -> Result<Network
             if kind == MediaKind::Document || kind == MediaKind::Comic {
                 return Err("Documents and comics are not supported over FTP".to_string());
             }
-            let mut location = parse_ftp(&url)?;
+            let mut location = parse_ftp_with(&url, stored.as_ref())?;
             let mut client = FtpClient::connect(&location)?;
             location.size = client.size(&location.path)?;
-            let token = register_file(inner, raw, FileSource::Ftp(location))?;
+            let token = register_file(inner, FileSource::Ftp(location))?;
             let port = ensure_server(inner)?;
             Ok(NetworkResolved {
                 kind: "url".to_string(),
@@ -800,7 +933,7 @@ fn resolve_source(inner: &Arc<Mutex<NetworkInner>>, raw: &str) -> Result<Network
             // audio-only streams; AudioPlayer has no HLS path.
             let media_kind = "video";
             let name = if last_path_segment(&url.path).is_empty() {
-                url.authority.clone()
+                sanitized_authority(&url.authority).to_string()
             } else {
                 last_path_segment(&url.path)
             };
@@ -831,11 +964,16 @@ fn directory_result(name: String) -> NetworkResolved {
     }
 }
 
-fn list_directory(raw: &str) -> Result<Vec<NetworkEntry>, String> {
+fn list_directory(
+    raw: &str,
+    inner: &Arc<Mutex<NetworkInner>>,
+) -> Result<Vec<NetworkEntry>, String> {
     let url = split_network_url(raw)?;
+    remember_credentials(inner, &url)?;
+    let stored = lookup_credentials(inner, &url)?;
     match url.scheme.as_str() {
-        "smb" => list_smb(&url),
-        "ftp" => list_ftp(&url),
+        "smb" => list_smb(&url, stored.as_ref()),
+        "ftp" => list_ftp(&url, stored.as_ref()),
         "ftps" | "sftp" | "sftps" => Err("Encrypted FTP (FTPS/SFTP) is not supported".to_string()),
         other => Err(format!("{other} is not a browseable folder")),
     }
@@ -943,8 +1081,7 @@ fn start_relay(
     codecs: &StreamCodecs,
 ) -> Result<(String, String), String> {
     let port = ensure_server(inner)?;
-    let sequence = next_sequence(inner)?;
-    let session_id = format!("{}-{sequence}", now_millis());
+    let session_id = random_token();
     let dir = std::env::temp_dir()
         .join("Vyu-temp")
         .join("network")
@@ -1051,14 +1188,11 @@ fn start_relay(
     Ok((session_id, playback_url))
 }
 
-fn next_sequence(inner: &Arc<Mutex<NetworkInner>>) -> Result<u64, String> {
-    let mut guard = inner
-        .lock()
-        .map_err(|_| "Network state is unavailable".to_string())?;
-    guard.sequence += 1;
-    Ok(guard.sequence)
+fn random_token() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
+#[cfg(test)]
 fn now_millis() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1119,17 +1253,27 @@ fn ensure_server(inner: &Arc<Mutex<NetworkInner>>) -> Result<u16, String> {
     Ok(port)
 }
 
+fn prune_expired_files(guard: &mut NetworkInner) {
+    let now = Instant::now();
+    guard.files.retain(|_, file| file.expires_at > now);
+}
+
 fn register_file(
     inner: &Arc<Mutex<NetworkInner>>,
-    key: &str,
     source: FileSource,
 ) -> Result<String, String> {
-    let token = hash_path_xxh3(key);
-    inner
+    let mut guard = inner
         .lock()
-        .map_err(|_| "Network state is unavailable".to_string())?
-        .files
-        .insert(token.clone(), source);
+        .map_err(|_| "Network state is unavailable".to_string())?;
+    prune_expired_files(&mut guard);
+    let token = random_token();
+    guard.files.insert(
+        token.clone(),
+        RegisteredFile {
+            source,
+            expires_at: Instant::now() + FILE_URL_TTL,
+        },
+    );
     Ok(token)
 }
 
@@ -1137,6 +1281,7 @@ struct Request {
     method: String,
     path: String,
     headers: HashMap<String, String>,
+    allow_origin: Option<String>,
 }
 
 fn serve_connection(mut stream: TcpStream, inner: &Arc<Mutex<NetworkInner>>) -> io::Result<()> {
@@ -1165,14 +1310,20 @@ fn serve_connection(mut stream: TcpStream, inner: &Arc<Mutex<NetworkInner>>) -> 
     let method = parts.next().unwrap_or("").to_ascii_uppercase();
     let target = parts.next().unwrap_or("");
     let path = target.split('?').next().unwrap_or("").to_string();
+    let allow_origin = request_allow_origin(&headers);
     let request = Request {
         method,
         path,
         headers,
+        allow_origin,
     };
 
+    if !request_is_app(&request) {
+        return write_head(&mut stream, &request, 403, "text/plain", 0, &[]);
+    }
+
     if request.method == "OPTIONS" {
-        return write_head(&mut stream, 204, "text/plain", 0, &[]).and_then(|_| Ok(()));
+        return write_head(&mut stream, &request, 204, "text/plain", 0, &[]).and_then(|_| Ok(()));
     }
 
     let segments: Vec<&str> = request.path.trim_start_matches('/').split('/').collect();
@@ -1185,28 +1336,78 @@ fn serve_connection(mut stream: TcpStream, inner: &Arc<Mutex<NetworkInner>>) -> 
                     .map(|session| session.dir.clone())
             });
             let Some(dir) = dir else {
-                return write_head(&mut stream, 404, "text/plain", 0, &[]);
+                return write_head(&mut stream, &request, 404, "text/plain", 0, &[]);
             };
             if file.contains("..") || file.contains('\\') || file.contains('/') {
-                return write_head(&mut stream, 400, "text/plain", 0, &[]);
+                return write_head(&mut stream, &request, 400, "text/plain", 0, &[]);
             }
             let path = dir.join(file);
             serve_local(&mut stream, &request, &path, true)
         }
         ["file", token, _name] => {
-            let source = inner
-                .lock()
-                .ok()
-                .and_then(|guard| guard.files.get(*token).cloned());
+            let source = inner.lock().ok().and_then(|mut guard| {
+                prune_expired_files(&mut guard);
+                guard.files.get_mut(*token).map(|file| {
+                    file.expires_at = Instant::now() + FILE_URL_TTL;
+                    file.source.clone()
+                })
+            });
             match source {
                 Some(FileSource::Local(path)) => serve_local(&mut stream, &request, &path, false),
                 Some(FileSource::Ftp(location)) => serve_ftp(&mut stream, &request, &location),
                 Some(FileSource::Cdda(track)) => serve_cdda(&mut stream, &request, &track),
-                None => write_head(&mut stream, 404, "text/plain", 0, &[]),
+                None => write_head(&mut stream, &request, 404, "text/plain", 0, &[]),
             }
         }
-        _ => write_head(&mut stream, 404, "text/plain", 0, &[]),
+        _ => write_head(&mut stream, &request, 404, "text/plain", 0, &[]),
     }
+}
+
+fn is_app_origin(origin: &str) -> bool {
+    APP_ORIGINS
+        .iter()
+        .chain(DEV_APP_ORIGINS.iter())
+        .any(|allowed| origin.eq_ignore_ascii_case(allowed))
+}
+
+fn origin_from_referer(referer: &str) -> Option<&str> {
+    let scheme_end = referer.find("://")? + 3;
+    let rest = &referer[scheme_end..];
+    let end = rest
+        .find('/')
+        .map(|index| scheme_end + index)
+        .unwrap_or(referer.len());
+    Some(&referer[..end])
+}
+
+fn request_allow_origin(headers: &HashMap<String, String>) -> Option<String> {
+    headers
+        .get("origin")
+        .filter(|origin| is_app_origin(origin))
+        .cloned()
+}
+
+fn request_is_app(request: &Request) -> bool {
+    // A rebinding hostname that resolves to 127.0.0.1 must not be accepted.
+    let Some(host) = request.headers.get("host") else {
+        return false;
+    };
+    let host = host
+        .rsplit_once(':')
+        .map(|(host, _)| host)
+        .unwrap_or(host);
+    if !host.eq_ignore_ascii_case("127.0.0.1") && !host.eq_ignore_ascii_case("localhost") {
+        return false;
+    }
+    if let Some(origin) = request.headers.get("origin") {
+        return is_app_origin(origin);
+    }
+    if let Some(referer) = request.headers.get("referer") {
+        return origin_from_referer(referer).is_some_and(is_app_origin);
+    }
+    // Media element requests may omit both headers; the random token is the
+    // credential in that case.
+    true
 }
 
 fn serve_local(
@@ -1217,7 +1418,7 @@ fn serve_local(
 ) -> io::Result<()> {
     let file = match open_retry(path) {
         Ok(file) => file,
-        Err(_) => return write_head(stream, 404, "text/plain", 0, &[]),
+        Err(_) => return write_head(stream, request, 404, "text/plain", 0, &[]),
     };
     let length = file.metadata()?.len();
     let range_header = request.headers.get("range");
@@ -1225,6 +1426,7 @@ fn serve_local(
     if range_header.is_some() && range.is_none() {
         return write_head(
             stream,
+            request,
             416,
             "text/plain",
             0,
@@ -1244,6 +1446,7 @@ fn serve_local(
     }
     write_head(
         stream,
+        request,
         if range.is_some() { 206 } else { 200 },
         content_type,
         body_length,
@@ -1265,6 +1468,7 @@ fn serve_ftp(stream: &mut TcpStream, request: &Request, location: &FtpLocation) 
     if range_header.is_some() && range.is_none() {
         return write_head(
             stream,
+            request,
             416,
             "text/plain",
             0,
@@ -1281,6 +1485,7 @@ fn serve_ftp(stream: &mut TcpStream, request: &Request, location: &FtpLocation) 
     }
     write_head(
         stream,
+        request,
         if range.is_some() { 206 } else { 200 },
         content_type,
         body_length,
@@ -1314,6 +1519,7 @@ fn serve_cdda(
     if range_header.is_some() && range.is_none() {
         return write_head(
             stream,
+            request,
             416,
             "text/plain",
             0,
@@ -1330,6 +1536,7 @@ fn serve_cdda(
     extra.push(("Cache-Control", "no-store, no-cache"));
     write_head(
         stream,
+        request,
         if range.is_some() { 206 } else { 200 },
         "audio/wav",
         body_length,
@@ -1392,6 +1599,7 @@ fn parse_range(value: &str, length: u64) -> Option<(u64, u64)> {
 
 fn write_head(
     stream: &mut TcpStream,
+    request: &Request,
     status: u16,
     content_type: &str,
     content_length: u64,
@@ -1402,13 +1610,19 @@ fn write_head(
         204 => "No Content",
         206 => "Partial Content",
         400 => "Bad Request",
+        403 => "Forbidden",
         404 => "Not Found",
         416 => "Range Not Satisfiable",
         _ => "Error",
     };
     let mut head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {content_length}\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\nAccept-Ranges: bytes\r\n"
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {content_length}\r\nConnection: close\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\nAccept-Ranges: bytes\r\n"
     );
+    if let Some(origin) = &request.allow_origin {
+        head.push_str(&format!(
+            "Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n"
+        ));
+    }
     for (key, value) in extra {
         head.push_str(&format!("{key}: {value}\r\n"));
     }
@@ -1463,9 +1677,10 @@ pub async fn resolve_network_source(
 #[tauri::command]
 pub async fn list_network_directory(
     url: String,
-    _state: State<'_, NetworkState>,
+    state: State<'_, NetworkState>,
 ) -> Result<Vec<NetworkEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || list_directory(&url))
+    let inner = state.inner.clone();
+    tauri::async_runtime::spawn_blocking(move || list_directory(&url, &inner))
         .await
         .map_err(|error| error.to_string())?
 }
@@ -1477,7 +1692,7 @@ pub async fn network_file_url(
 ) -> Result<String, String> {
     let inner = state.inner.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let token = register_file(&inner, &path, FileSource::Local(PathBuf::from(&path)))?;
+        let token = register_file(&inner, FileSource::Local(PathBuf::from(&path)))?;
         let port = ensure_server(&inner)?;
         Ok(format!(
             "http://127.0.0.1:{port}/file/{token}/{}",
@@ -1486,6 +1701,24 @@ pub async fn network_file_url(
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub fn release_network_file(
+    url: String,
+    state: State<'_, NetworkState>,
+) -> Result<(), String> {
+    let token = url
+        .split("/file/")
+        .nth(1)
+        .and_then(|rest| rest.split(['/', '?']).next())
+        .unwrap_or(url.as_str());
+    let mut guard = state
+        .inner
+        .lock()
+        .map_err(|_| "Network state is unavailable".to_string())?;
+    guard.files.remove(token);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1527,6 +1760,97 @@ mod tests {
             join_network_url(&url, "my movie.mkv"),
             "ftp://nas/media/my%20movie.mkv"
         );
+    }
+
+    #[test]
+    fn child_urls_hide_network_credentials() {
+        let ftp = split_network_url("ftp://user:secret@nas/media").unwrap();
+        assert_eq!(
+            join_network_url(&ftp, "movie.mkv"),
+            "ftp://nas/media/movie.mkv"
+        );
+        let smb = split_network_url("smb://DOMAIN;user:secret@nas/share").unwrap();
+        assert_eq!(
+            join_network_url(&smb, "Clip.mkv"),
+            "smb://nas/share/Clip.mkv"
+        );
+    }
+
+    #[test]
+    fn credentials_are_recalled_by_origin() {
+        let inner = Arc::new(Mutex::new(NetworkInner::default()));
+        let initial = split_network_url("ftp://user:secret@nas/media").unwrap();
+        remember_credentials(&inner, &initial).unwrap();
+        let child = split_network_url("ftp://nas/media/movie.mkv").unwrap();
+        assert_eq!(
+            lookup_credentials(&inner, &child).unwrap(),
+            Some(("user".to_string(), "secret".to_string()))
+        );
+    }
+
+    #[test]
+    fn credentials_are_scoped_to_the_opened_path() {
+        let inner = Arc::new(Mutex::new(NetworkInner::default()));
+        let alice = split_network_url("ftp://alice:one@nas/a").unwrap();
+        let bob = split_network_url("ftp://bob:two@nas/b").unwrap();
+        remember_credentials(&inner, &alice).unwrap();
+        remember_credentials(&inner, &bob).unwrap();
+
+        let alice_child = split_network_url("ftp://nas/a/movie.mkv").unwrap();
+        let bob_child = split_network_url("ftp://nas/b/movie.mkv").unwrap();
+        assert_eq!(
+            lookup_credentials(&inner, &alice_child).unwrap(),
+            Some(("alice".to_string(), "one".to_string()))
+        );
+        assert_eq!(
+            lookup_credentials(&inner, &bob_child).unwrap(),
+            Some(("bob".to_string(), "two".to_string()))
+        );
+    }
+
+    #[test]
+    fn file_tokens_are_random_and_not_path_derived() {
+        let inner = Arc::new(Mutex::new(NetworkInner::default()));
+        let first = register_file(&inner, FileSource::Local(PathBuf::from("clip.mkv"))).unwrap();
+        let second = register_file(&inner, FileSource::Local(PathBuf::from("clip.mkv"))).unwrap();
+        assert_ne!(first, second);
+        assert_eq!(first.len(), 64);
+        assert!(first.chars().all(|character| character.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn loopback_requests_require_the_app_context() {
+        let mut headers = HashMap::new();
+        headers.insert("origin".to_string(), "https://evil.example".to_string());
+        let request = Request {
+            method: "GET".to_string(),
+            path: "/file/token/clip.mkv".to_string(),
+            headers,
+            allow_origin: None,
+        };
+        assert!(!request_is_app(&request));
+
+        let mut headers = HashMap::new();
+        headers.insert("host".to_string(), "attacker.example".to_string());
+        headers.insert("origin".to_string(), "http://tauri.localhost".to_string());
+        let request = Request {
+            method: "GET".to_string(),
+            path: "/file/token/clip.mkv".to_string(),
+            headers,
+            allow_origin: Some("http://tauri.localhost".to_string()),
+        };
+        assert!(!request_is_app(&request));
+
+        let mut headers = HashMap::new();
+        headers.insert("host".to_string(), "127.0.0.1:9000".to_string());
+        headers.insert("origin".to_string(), "http://tauri.localhost".to_string());
+        let request = Request {
+            method: "GET".to_string(),
+            path: "/file/token/clip.mkv".to_string(),
+            headers,
+            allow_origin: Some("http://tauri.localhost".to_string()),
+        };
+        assert!(request_is_app(&request));
     }
 
     #[test]
@@ -1601,12 +1925,7 @@ mod tests {
 
         let inner = Arc::new(Mutex::new(NetworkInner::default()));
         let port = ensure_server(&inner).unwrap();
-        let token = register_file(
-            &inner,
-            &path.to_string_lossy(),
-            FileSource::Local(path.clone()),
-        )
-        .unwrap();
+        let token = register_file(&inner, FileSource::Local(path.clone())).unwrap();
 
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
         let request = format!(

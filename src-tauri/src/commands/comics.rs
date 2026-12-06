@@ -4,7 +4,7 @@
 
 use std::cmp::Ordering;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
@@ -26,6 +26,50 @@ const MAX_DISPLAY_DIMENSION: u32 = 4096;
 const JPEG_QUALITY: u8 = 88;
 const OCR_MAX_DIMENSION: u32 = 2400;
 const OCR_UNAVAILABLE: &str = "OCR_UNAVAILABLE";
+
+/// Stops an unpacker as soon as a page would exceed the size cap instead of
+/// letting it allocate an unbounded buffer first.
+struct LimitedWriter {
+    bytes: Vec<u8>,
+    limit: u64,
+    exceeded: bool,
+}
+
+impl LimitedWriter {
+    fn new(limit: u64) -> Self {
+        Self {
+            bytes: Vec::with_capacity(limit.min(1024 * 1024) as usize),
+            limit,
+            exceeded: false,
+        }
+    }
+
+    fn into_inner(self) -> Vec<u8> {
+        self.bytes
+    }
+}
+
+impl Write for LimitedWriter {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        if buffer.is_empty() {
+            return Ok(0);
+        }
+        let used = self.bytes.len() as u64;
+        if buffer.len() as u64 > self.limit.saturating_sub(used) {
+            self.exceeded = true;
+            return Err(io::Error::new(
+                io::ErrorKind::Other,
+                "comic page exceeds the size limit",
+            ));
+        }
+        self.bytes.extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ArchiveKind {
@@ -261,14 +305,18 @@ fn read_zip_entry(path: &str, entry: &ComicEntry) -> Result<Vec<u8>, String> {
 fn read_rar_entry(path: &str, entry: &ComicEntry) -> Result<Vec<u8>, String> {
     let mut archive = rar_reader::Archive::open_path(path, rar_reader::Limits::default())
         .map_err(|e| format!("Failed to read CBR: {e}"))?;
-    let mut bytes = Vec::with_capacity(entry.size.min(MAX_PAGE_BYTES) as usize);
-    archive
-        .extract(entry.archive_index, &mut bytes)
-        .map_err(|e| format!("Failed to extract CBR page: {e}"))?;
-    if bytes.len() as u64 > MAX_PAGE_BYTES {
+    let mut writer = LimitedWriter::new(MAX_PAGE_BYTES);
+    if let Err(error) = archive.extract(entry.archive_index, &mut writer) {
+        return Err(if writer.exceeded {
+            "Comic page is too large".into()
+        } else {
+            format!("Failed to extract CBR page: {error}")
+        });
+    }
+    if writer.exceeded {
         return Err("Comic page is too large".into());
     }
-    Ok(bytes)
+    Ok(writer.into_inner())
 }
 
 fn read_entry_bytes(path: &str, kind: ArchiveKind, entry: &ComicEntry) -> Result<Vec<u8>, String> {
@@ -307,13 +355,18 @@ fn extract_rar_pages(
             continue;
         }
 
-        let mut bytes = Vec::new();
-        archive
-            .extract(archive_index, &mut bytes)
-            .map_err(|e| format!("Failed to extract CBR page: {e}"))?;
-        if bytes.len() as u64 > MAX_PAGE_BYTES {
+        let mut writer = LimitedWriter::new(MAX_PAGE_BYTES);
+        if let Err(error) = archive.extract(archive_index, &mut writer) {
+            return Err(if writer.exceeded {
+                "Comic page is too large".into()
+            } else {
+                format!("Failed to extract CBR page: {error}")
+            });
+        }
+        if writer.exceeded {
             return Err("Comic page is too large".into());
         }
+        let bytes = writer.into_inner();
         let jpeg = normalize_page(&bytes, MAX_DISPLAY_DIMENSION)?;
         fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
         record_display_cache_write(jpeg.len() as u64, &display_cache_dir(app));
@@ -734,6 +787,17 @@ mod tests {
         assert!(image::load_from_memory(&bytes).is_ok());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn limited_writer_stops_before_exceeding_the_cap() {
+        use std::io::Write;
+
+        let mut writer = LimitedWriter::new(4);
+        assert!(writer.write_all(b"1234").is_ok());
+        assert!(writer.write_all(b"5").is_err());
+        assert!(writer.exceeded);
+        assert_eq!(writer.into_inner(), b"1234");
     }
 
     #[test]

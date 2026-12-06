@@ -474,6 +474,15 @@ pub fn check_cache(path: &Path, cache_dir: &Path, ext: &str) -> Option<PathBuf> 
     }
 }
 
+/// FFmpeg parses arguments that start with `-` as options, so a user-chosen
+/// output path must never be passed to it in that form.
+pub fn ensure_safe_ffmpeg_output(path: &Path) -> Result<(), String> {
+    if path.as_os_str().to_string_lossy().starts_with('-') {
+        return Err("Output name cannot start with '-'".into());
+    }
+    Ok(())
+}
+
 /// Resolve output path
 pub fn resolve_output_path(
     input: &Path,
@@ -511,6 +520,13 @@ pub fn resolve_output_path(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_option_like_output_paths() {
+        assert!(ensure_safe_ffmpeg_output(Path::new("-output.mp4")).is_err());
+        assert!(ensure_safe_ffmpeg_output(Path::new("C:\\Media\\output.mp4")).is_ok());
+        assert!(ensure_safe_ffmpeg_output(Path::new("output.mp4")).is_ok());
+    }
 
     #[test]
     fn test_hash_path_xxh3_deterministic() {

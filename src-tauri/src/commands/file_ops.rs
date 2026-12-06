@@ -4,6 +4,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 
+use crate::constants::{AUDIO_EXTS_RUST, IMAGE_EXTS_RUST, VIDEO_EXTS_RUST};
 use crate::types::BatchStatItem;
 use crate::util::{canonicalize_path, hash_path_xxh3};
 
@@ -262,7 +263,7 @@ fn allowed_output_extension(path: &Path) -> bool {
         .to_ascii_lowercase();
     matches!(
         ext.as_str(),
-        "png" | "jpg" | "jpeg" | "webp" | "json" | "m3u" | "m3u8" | "pls"
+        "png" | "jpg" | "jpeg" | "webp" | "txt" | "json" | "m3u" | "m3u8" | "pls"
     )
 }
 
@@ -351,6 +352,13 @@ pub async fn write_temp_file(data_base64: String, ext: String) -> Result<String,
         .map_err(|e| format!("Thread join error: {e}"))?
 }
 
+fn allowed_temp_extension(ext: &str) -> bool {
+    ext == "svg"
+        || IMAGE_EXTS_RUST.contains(&ext)
+        || VIDEO_EXTS_RUST.contains(&ext)
+        || AUDIO_EXTS_RUST.contains(&ext)
+}
+
 fn write_temp_file_sync(data_base64: String, ext: String) -> Result<String, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_base64.as_bytes())
@@ -366,6 +374,9 @@ fn write_temp_file_sync(data_base64: String, ext: String) -> Result<String, Stri
     } else {
         clean_ext
     };
+    if !allowed_temp_extension(&ext) {
+        return Err("Unsupported clipboard media format".into());
+    }
     let dir = std::env::temp_dir().join("Vyu-temp");
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create temp directory: {e}"))?;
     let nanos = SystemTime::now()
@@ -411,8 +422,18 @@ pub async fn get_files_total_size(paths: Vec<String>) -> Result<u64, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::allowed_output_extension;
+    use super::{allowed_output_extension, allowed_temp_extension};
     use std::path::Path;
+
+    #[test]
+    fn pasted_files_keep_media_extensions_only() {
+        for ext in ["png", "jpg", "webp", "svg", "mp4", "mkv", "mp3", "flac"] {
+            assert!(allowed_temp_extension(ext), "{ext} should be allowed");
+        }
+        for ext in ["exe", "bat", "cmd", "ps1", "scr", "lnk", ""] {
+            assert!(!allowed_temp_extension(ext), "{ext} should be rejected");
+        }
+    }
 
     #[cfg(target_os = "windows")]
     #[test]

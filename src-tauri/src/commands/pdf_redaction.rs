@@ -55,10 +55,14 @@ fn redact_pdf_sync(request: RedactPdfRequest) -> Result<(), String> {
     apply_redaction(&mut doc, &prepared, request.clear_metadata)?;
 
     let temp_path = source.with_extension("pdf_redact_tmp");
-    doc.save(&temp_path)
-        .map_err(|e| format!("Failed to save redacted PDF: {e}"))?;
-    std::fs::rename(&temp_path, &source)
-        .map_err(|e| format!("Failed to replace PDF: {e}"))?;
+    if let Err(e) = doc.save(&temp_path) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("Failed to save redacted PDF: {e}"));
+    }
+    if let Err(e) = std::fs::rename(&temp_path, &source) {
+        let _ = std::fs::remove_file(&temp_path);
+        return Err(format!("Failed to replace PDF: {e}"));
+    }
     Ok(())
 }
 

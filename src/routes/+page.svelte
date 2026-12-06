@@ -1,7 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
-  import { writeTextFile } from "@tauri-apps/plugin-fs";
   import {
     createPlaybackUI,
     formatTime,
@@ -59,8 +58,10 @@
     invokeCleanupTempFolder,
     invokeCopyFile,
     invokeGetAudioLoudness,
+    invokeWriteFileAtomic,
     renderMarkupOnCanvas,
   } from "$lib/features/media/api";
+  import { stringToBase64 } from "$lib/shared/base64";
   import {
     showFilenameTooltip,
     hideFilenameTooltip,
@@ -1817,7 +1818,10 @@
           const text = await pdf.getPageText(i);
           if (text) parts.push(text);
         }
-        await writeTextFile(outputPath, parts.join("\n\n"));
+        await invokeWriteFileAtomic(
+          outputPath,
+          stringToBase64(parts.join("\n\n")),
+        );
       } else {
         const canvas = pdf.state.pages[page - 1]?.canvasRef;
         if (!canvas) throw new Error("PDF page is not rendered");
