@@ -1,10 +1,7 @@
 use std::fs;
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::process::Command;
 
-use crate::constants::{CREATE_NO_WINDOW, RAW_IMAGE_EXTS_RUST};
+use crate::constants::RAW_IMAGE_EXTS_RUST;
 use crate::util::{ffmpeg_command, hash_path_xxh3, open_image_auto};
 
 #[tauri::command]
@@ -142,24 +139,63 @@ pub async fn get_clipboard_text() -> Option<String> {
 fn get_clipboard_file_path_sync() -> Option<String> {
     #[cfg(target_os = "windows")]
     {
-        let output = Command::new("powershell")
-            .creation_flags(CREATE_NO_WINDOW)
-            .args([
-                "-NoProfile",
-                "-Command",
-                "Add-Type -Assembly PresentationCore; $files = [System.Windows.Clipboard]::GetFileDropList(); if ($files.Count -gt 0) { $files[0] }",
-            ])
-            .output()
-            .ok()?;
-        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if path.is_empty() {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        use std::time::Duration;
+
+        use windows::Win32::System::DataExchange::{
+            CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+        };
+        use windows::Win32::System::Ole::CF_HDROP;
+        use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
+
+        let format = CF_HDROP.0 as u32;
+        if unsafe { IsClipboardFormatAvailable(format) }.is_err() {
             return None;
         }
-        let p = Path::new(&path);
-        if !p.has_root() || path.contains('\n') {
+
+        // Another process can briefly own the clipboard. Retry before giving
+        // up so a paste right after Explorer copies the file still resolves.
+        let mut opened = false;
+        for _ in 0..8 {
+            if unsafe { OpenClipboard(None) }.is_ok() {
+                opened = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        if !opened {
             return None;
         }
-        Some(path)
+
+        let result = (|| -> Option<String> {
+            let handle = unsafe { GetClipboardData(format) }.ok()?;
+            let hdrop = HDROP(handle.0);
+
+            let count = unsafe { DragQueryFileW(hdrop, u32::MAX, None) };
+            if count == 0 {
+                return None;
+            }
+            let len = unsafe { DragQueryFileW(hdrop, 0, None) };
+            if len == 0 {
+                return None;
+            }
+
+            let mut buffer = vec![0u16; len as usize + 1];
+            let copied = unsafe { DragQueryFileW(hdrop, 0, Some(&mut buffer)) };
+            if copied == 0 {
+                return None;
+            }
+
+            let path = Path::new(&OsString::from_wide(&buffer[..copied as usize])).to_path_buf();
+            if !path.is_file() {
+                return None;
+            }
+            Some(path.to_string_lossy().to_string())
+        })();
+
+        let _ = unsafe { CloseClipboard() };
+        result
     }
     #[cfg(not(target_os = "windows"))]
     None

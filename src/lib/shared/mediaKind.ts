@@ -1,7 +1,9 @@
 import { getFileExt } from "$lib/services/files";
 import {
+  IMAGE_EXTS,
   VIDEO_EXTS,
   AUDIO_EXTS,
+  ALL_EXTS_SET,
   DOCUMENT_EXTS,
   COMIC_EXTS,
   BROWSER_UNSUPPORTED_IMAGE_EXTS,
@@ -33,6 +35,75 @@ export function isDiscPath(path: string): boolean {
 
 export function isTimedMedia(path: string): boolean {
   return isVideo(path) || isAudio(path);
+}
+
+// MIME types whose subtype is not a usable extension. Clipboard blobs from
+// browsers and media apps can report e.g. `audio/mpeg`, which would otherwise
+// produce an `.mpeg` file and make an audio file load as a video.
+const MIME_EXT_OVERRIDES: Readonly<Record<string, string>> = {
+  "image/jpeg": "jpg",
+  "image/svg+xml": "svg",
+  "image/vnd.microsoft.icon": "ico",
+  "image/x-icon": "ico",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/mp4": "m4a",
+  "audio/m4a": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/wav": "wav",
+  "audio/wave": "wav",
+  "audio/x-wav": "wav",
+  "audio/flac": "flac",
+  "audio/x-flac": "flac",
+  "audio/ogg": "ogg",
+  "application/ogg": "ogg",
+  "audio/x-ms-wma": "wma",
+  "audio/aiff": "aiff",
+  "audio/x-aiff": "aiff",
+  "video/quicktime": "mov",
+  "video/x-msvideo": "avi",
+  "video/x-matroska": "mkv",
+  "video/x-ms-wmv": "wmv",
+  "video/mp2t": "ts",
+  "video/x-m4v": "m4v",
+};
+
+/**
+ * Map a clipboard blob MIME type to an extension the backend accepts.
+ * Returns null when the type does not describe a supported media file.
+ */
+export function extensionForMimeType(mime: string): string | null {
+  const normalized = mime.split(";")[0]?.trim().toLowerCase() ?? "";
+  const override = MIME_EXT_OVERRIDES[normalized];
+  if (override) return override;
+
+  const slash = normalized.indexOf("/");
+  if (slash < 0) return null;
+  const kind = normalized.slice(0, slash);
+  const subtype = normalized
+    .slice(slash + 1)
+    .replace(/^x-/, "")
+    .replace(/^vnd\./, "")
+    .split("+")[0];
+
+  if (kind === "image") {
+    return IMAGE_EXTS.includes(subtype) ? subtype : "png";
+  }
+  if (kind === "video") {
+    return VIDEO_EXTS.includes(subtype) ? subtype : "mp4";
+  }
+  if (kind === "audio") {
+    return AUDIO_EXTS.includes(subtype) ? subtype : "mp3";
+  }
+  return null;
+}
+
+/** Pick an extension from a blob's MIME type or, when absent, its filename. */
+export function extensionForClipboardFile(file: File): string {
+  const fromType = extensionForMimeType(file.type);
+  if (fromType) return fromType;
+  const fromName = getFileExt(file.name);
+  return ALL_EXTS_SET.has(fromName) ? fromName : "png";
 }
 
 export function isBrowserUnsupportedImage(path: string): boolean {

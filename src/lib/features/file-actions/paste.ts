@@ -1,6 +1,10 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { isTypingTarget } from "$lib/features/keybinds/keybindUtils";
-import { isRemoteUrl, isUncPath } from "$lib/shared/mediaKind";
+import {
+  isRemoteUrl,
+  isUncPath,
+  extensionForClipboardFile,
+} from "$lib/shared/mediaKind";
 import {
   invokeGetClipboardFilePath,
   invokeGetClipboardText,
@@ -25,6 +29,21 @@ const MAX_PASTE_BYTES = 256 * 1024 * 1024;
 export function createPasteHandler(deps: PasteDeps) {
   return async function handlePaste(e: ClipboardEvent) {
     if (isTypingTarget(e.target)) return;
+
+    // A file copied in Explorer also arrives as a File blob in WebView2. Read
+    // the real clipboard path first so the original file opens instead of
+    // cloning its bytes into the app temp folder.
+    try {
+      const clipboardFile = await invokeGetClipboardFilePath();
+      if (clipboardFile) {
+        const ext = getFileExt(clipboardFile);
+        if (ALL_EXTS_SET.has(ext)) {
+          await deps.loadFile(clipboardFile);
+          return;
+        }
+      }
+    } catch {}
+
     const mediaItem = Array.from(e.clipboardData?.items ?? []).find(
       (item) =>
         item.kind === "file" &&
@@ -42,7 +61,7 @@ export function createPasteHandler(deps: PasteDeps) {
           });
           return;
         }
-        const ext = file.type.split("/")[1]?.replace("jpeg", "jpg") ?? "png";
+        const ext = extensionForClipboardFile(file);
         const arrayBuffer = await file.arrayBuffer();
         try {
           const dest = await invokeWriteTempFile(
@@ -95,17 +114,6 @@ export function createPasteHandler(deps: PasteDeps) {
       }
       return;
     }
-
-    try {
-      const clipboardFile = await invokeGetClipboardFilePath();
-      if (clipboardFile) {
-        const ext = getFileExt(clipboardFile);
-        if (ALL_EXTS_SET.has(ext)) {
-          await deps.loadFile(clipboardFile);
-          return;
-        }
-      }
-    } catch {}
 
     // WebView2's paste event has no data outside editable contexts, so the
     // clipboard text is read through the backend when the event is empty.

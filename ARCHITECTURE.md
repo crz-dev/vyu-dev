@@ -139,3 +139,4 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - `displayFile` uses a load generation counter; `onBeforeSwitch` saves the current position, and `onReset` resets zoom, editing, and markup for the next file.
 - Cross-volume renames fall back to copy+delete on `ERROR_NOT_SAME_DEVICE` (error 17).
 - Temp files and directories must use unique per-operation paths; clean them up after failures where practical.
+- A file copied in Explorer is loaded from its original path (native `CF_HDROP` lookup). Only clipboard blobs with no filesystem path — browser images, screenshots, copied audio/video bits — are written to `%TEMP%\Vyu-temp`, which is cleared on the next launch. The media picker uses the non-blocking `pick_media_file` command rather than the JavaScript dialog `open` command, and the shell dialog COM/folder view is prewarmed at startup because the first native picker otherwise pays a one-time process initialization cost.
