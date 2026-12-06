@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
+use tauri_plugin_dialog::DialogExt;
+use tokio::sync::oneshot;
 
 use crate::constants::{AUDIO_EXTS_RUST, IMAGE_EXTS_RUST, VIDEO_EXTS_RUST};
 use crate::types::BatchStatItem;
@@ -12,6 +14,92 @@ use crate::util::{canonicalize_path, hash_path_xxh3};
 use std::ffi::OsStr;
 #[cfg(target_os = "windows")]
 use std::os::windows::ffi::OsStrExt;
+
+/// Load the Windows file-dialog COM implementation in the background at
+/// startup. The first native picker otherwise pays a process-wide shell/DLL
+/// initialization cost inside the click handler.
+#[cfg(target_os = "windows")]
+pub fn prewarm_file_dialog() {
+    use std::path::PathBuf;
+
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED,
+    };
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName,
+        FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST,
+    };
+
+    unsafe {
+        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
+            return;
+        }
+        let result = (|| {
+            let dialog: IFileOpenDialog =
+                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            dialog.SetOptions(
+                FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST,
+            )?;
+
+            // Creating and assigning a shell item also initializes the shell
+            // folder view and any loaded namespace extensions.
+            if let Some(home) = std::env::var_os("USERPROFILE") {
+                let pictures = PathBuf::from(&home).join("Pictures");
+                let folder = if pictures.is_dir() {
+                    pictures
+                } else {
+                    PathBuf::from(home)
+                };
+                let folder = HSTRING::from(folder.to_string_lossy().as_ref());
+                if let Ok(item) =
+                    SHCreateItemFromParsingName::<_, _, IShellItem>(&folder, None)
+                {
+                    let _ = dialog.SetFolder(&item);
+                }
+            }
+            Ok::<(), windows::core::Error>(())
+        })();
+        drop(result);
+        CoUninitialize();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn prewarm_file_dialog() {}
+
+static DIALOG_PREWARM: std::sync::Once = std::sync::Once::new();
+
+/// Prewarm once and block later callers until the one-time shell setup is done.
+pub fn ensure_file_dialog_prewarmed() {
+    DIALOG_PREWARM.call_once(prewarm_file_dialog);
+}
+
+/// Open the native media picker without blocking a runtime worker and without
+/// parenting it to the custom-decorated app window. The plugin's JavaScript
+/// `open` command uses a blocking picker and always sets the parent window.
+#[tauri::command]
+pub async fn pick_media_file(
+    app: tauri::AppHandle,
+    extensions: Vec<String>,
+    label: Option<String>,
+) -> Option<String> {
+    let _ = tauri::async_runtime::spawn_blocking(ensure_file_dialog_prewarmed).await;
+    let (tx, rx) = oneshot::channel();
+    let label = label.unwrap_or_else(|| "Media".to_string());
+    let extensions: Vec<&str> = extensions.iter().map(String::as_str).collect();
+    app.dialog()
+        .file()
+        .add_filter(label, &extensions)
+        .pick_file(move |path| {
+            let selected = path
+                .and_then(|p| p.into_path().ok())
+                .map(|p| p.to_string_lossy().to_string());
+            let _ = tx.send(selected);
+        });
+    rx.await.ok().flatten()
+}
 
 #[tauri::command]
 pub async fn batch_stat(paths: Vec<String>) -> Result<Vec<BatchStatItem>, String> {

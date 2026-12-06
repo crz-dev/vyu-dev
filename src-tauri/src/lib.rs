@@ -95,6 +95,7 @@ pub fn run() {
             cut_media,
             rename_file,
             copy_file,
+            pick_media_file,
             copy_file_unique,
             set_file_modified_time,
             cleanup_temp_folder,
@@ -212,6 +213,11 @@ pub fn run() {
             unsafe {
                 let _ = SetCurrentProcessExplicitAppUserModelID(w!("com.vyu.app"));
             }
+
+            // Warm the native picker shell/DLL path off the click path.
+            let _ = std::thread::Builder::new()
+                .name("vyu-dialog-prewarm".into())
+                .spawn(commands::file_ops::ensure_file_dialog_prewarmed);
 
             let config_dir = app
                 .path()
