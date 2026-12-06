@@ -165,29 +165,6 @@ export async function invokeWriteTempFile(
   return invoke("write_temp_file", { dataBase64, ext });
 }
 
-export async function exportCroppedImage(
-  filePath: string,
-  bounds: { left: number; top: number; right: number; bottom: number },
-  outputPath: string,
-) {
-  const { img, url } = await loadImageAsElement(filePath);
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  const cropX = Math.round(bounds.left * w);
-  const cropY = Math.round(bounds.top * h);
-  const cropW = Math.round(w * (1 - bounds.left - bounds.right));
-  const cropH = Math.round(h * (1 - bounds.top - bounds.bottom));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, cropW);
-  canvas.height = Math.max(1, cropH);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not create canvas context");
-  ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-  URL.revokeObjectURL(url);
-  await saveCanvasToFile(canvas, outputPath);
-}
-
 // ── File operations ──
 
 export async function invokeBatchStat(
@@ -197,13 +174,6 @@ export async function invokeBatchStat(
 }
 
 // ── Thumbnails ──
-
-export async function invokeGetThumbnail(
-  path: string,
-  size?: number,
-): Promise<string> {
-  return invoke("get_thumbnail", { path, size: size ?? null });
-}
 
 export async function invokeGetThumbnails(
   paths: string[],
@@ -384,30 +354,6 @@ export async function invokeGetClipboardFilePath(): Promise<string | null> {
 
 export async function invokeGetClipboardText(): Promise<string | null> {
   return invoke("get_clipboard_text");
-}
-
-export async function invokeExportCroppedMedia(
-  path: string,
-  outputPath: string,
-  left: number,
-  top: number,
-  right: number,
-  bottom: number,
-  width: number,
-  height: number,
-  rotation: number,
-): Promise<void> {
-  return invoke("export_cropped_media", {
-    path,
-    outputPath,
-    left,
-    top,
-    right,
-    bottom,
-    width,
-    height,
-    rotation,
-  });
 }
 
 // ── Conversion ──

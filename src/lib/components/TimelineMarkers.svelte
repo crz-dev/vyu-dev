@@ -481,17 +481,20 @@
       }
       updateHoverPosition(ev.clientX);
     };
-    const stopScrub = (ev: MouseEvent) => {
+    const stopScrub = (ev: Event) => {
       isScrubbing = false;
       window.removeEventListener("mousemove", onScrubMove);
       window.removeEventListener("mouseup", stopScrub);
+      window.removeEventListener("blur", stopScrub);
       const rect = barEl?.getBoundingClientRect();
-      const over = rect
-        ? ev.clientX >= rect.left &&
-          ev.clientX <= rect.right &&
-          ev.clientY >= rect.top - 24 &&
-          ev.clientY <= rect.bottom + 24
-        : false;
+      const pointer = ev instanceof MouseEvent ? ev : null;
+      const over =
+        rect && pointer
+          ? pointer.clientX >= rect.left &&
+            pointer.clientX <= rect.right &&
+            pointer.clientY >= rect.top - 24 &&
+            pointer.clientY <= rect.bottom + 24
+          : false;
       if (!over) {
         hidePreview();
       }
@@ -499,6 +502,7 @@
 
     window.addEventListener("mousemove", onScrubMove);
     window.addEventListener("mouseup", stopScrub);
+    window.addEventListener("blur", stopScrub);
   }
 
   function isWithinBarRect(rect: DOMRect, clientX: number, clientY: number) {

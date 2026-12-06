@@ -206,6 +206,17 @@ function createLibrary() {
   let viewInfo = $state<LibraryViewInfo | null>(null);
   let viewInfoRequestId = 0;
 
+  // Folder handoff for drops and external opens; LibraryView consumes it.
+  let requestedFolderPath = $state<string | null>(null);
+
+  function requestFolder(path: string) {
+    requestedFolderPath = path;
+  }
+
+  function clearRequestedFolder() {
+    requestedFolderPath = null;
+  }
+
   // Stat cache for sort by size/date-modified
   let stats = $state<Record<string, BatchStatItem>>({});
   let statsLoading = $state(false);
@@ -887,6 +898,11 @@ function createLibrary() {
       return recentTimestamps;
     },
     getRecentPaths,
+    get requestedFolderPath() {
+      return requestedFolderPath;
+    },
+    requestFolder,
+    clearRequestedFolder,
     get recentsDisabled() {
       return recentsDisabled;
     },

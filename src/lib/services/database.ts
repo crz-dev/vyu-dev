@@ -191,28 +191,6 @@ async function clearField(path: string, field: string): Promise<void> {
 
 // Timestamps
 
-export async function readTimestamps(filePath: string): Promise<VideoMarker[]> {
-  if (!filePath) return [];
-  try {
-    const meta = await getMeta(filePath);
-    if (!meta?.timestamp_data) return [];
-    const parsed = JSON.parse(meta.timestamp_data) as Array<
-      Partial<VideoMarker>
-    >;
-    return parsed
-      .filter((ts) => typeof ts?.time === "number")
-      .map((ts) => ({
-        id:
-          ts.id || `ts-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        time: ts.time as number,
-        title: typeof ts.title === "string" ? ts.title : "",
-      }))
-      .sort((a, b) => a.time - b.time);
-  } catch {
-    return [];
-  }
-}
-
 export async function writeTimestamps(
   filePath: string,
   timestamps: VideoMarker[],
@@ -227,34 +205,6 @@ export async function deleteTimestamps(filePath: string): Promise<void> {
 
 // Clip boundaries
 
-export async function readClipBoundaries(
-  filePath: string,
-): Promise<ClipBoundary[]> {
-  if (!filePath) return [];
-  try {
-    const meta = await getMeta(filePath);
-    if (!meta?.clips_data) return [];
-    const parsed = JSON.parse(meta.clips_data) as Array<Partial<ClipBoundary>>;
-    return parsed
-      .filter(
-        (m) =>
-          typeof m?.time === "number" &&
-          (m.kind === "start" || m.kind === "end"),
-      )
-      .map((m) => ({
-        id:
-          m.id ||
-          `${m.kind}-${m.time}-${Math.random().toString(36).slice(2, 8)}`,
-        time: m.time as number,
-        kind: m.kind as "start" | "end",
-        title: typeof m.title === "string" ? m.title : "",
-      }))
-      .sort((a, b) => a.time - b.time);
-  } catch {
-    return [];
-  }
-}
-
 export async function writeClipBoundaries(
   filePath: string,
   boundaries: ClipBoundary[],
@@ -268,26 +218,6 @@ export async function deleteClipBoundaries(filePath: string): Promise<void> {
 }
 
 // Cut markers
-
-export async function readCutMarkers(filePath: string): Promise<CutMarkers> {
-  if (!filePath) return { start: null, end: null };
-  try {
-    const meta = await getMeta(filePath);
-    if (!meta?.cut_data) return { start: null, end: null };
-    const parsed = JSON.parse(meta.cut_data) as Partial<CutMarkers>;
-    const start =
-      typeof parsed?.start === "number" && isFinite(parsed.start)
-        ? parsed.start
-        : null;
-    const end =
-      typeof parsed?.end === "number" && isFinite(parsed.end)
-        ? parsed.end
-        : null;
-    return { start, end };
-  } catch {
-    return { start: null, end: null };
-  }
-}
 
 export async function writeCutMarkers(
   filePath: string,

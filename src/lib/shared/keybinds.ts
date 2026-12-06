@@ -54,6 +54,14 @@ export function createKeybindHandler(deps: KeybindActions) {
       return;
     }
 
+    // Escape closes a dialog even when focus is inside a text field or a
+    // checkbox, so handle it before the typing guard.
+    if (deps.areDialogsOpen() && e.key === "Escape") {
+      e.preventDefault();
+      deps.closeDialogs();
+      return;
+    }
+
     if (isTypingTarget(e.target)) return;
 
     // Keep the sheet reachable while dialogs or the library are open.
@@ -64,11 +72,6 @@ export function createKeybindHandler(deps: KeybindActions) {
     }
 
     if (deps.areDialogsOpen()) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        deps.closeDialogs();
-        return;
-      }
       if (keybindStore.matches("toggle-library", e)) {
         e.preventDefault();
         if (!e.repeat) deps.actions["toggle-library"]?.();

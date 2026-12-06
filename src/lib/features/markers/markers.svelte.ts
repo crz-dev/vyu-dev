@@ -612,9 +612,11 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
 
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("blur", onMouseUp);
     activeWindowListeners = [
       { type: "mousemove", handler: onMouseMove as EventListener },
       { type: "mouseup", handler: onMouseUp as EventListener },
+      { type: "blur", handler: onMouseUp as EventListener },
     ];
   }
 
@@ -775,9 +777,11 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
 
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("blur", onMouseUp);
     activeWindowListeners = [
       { type: "mousemove", handler: onMouseMove as EventListener },
       { type: "mouseup", handler: onMouseUp as EventListener },
+      { type: "blur", handler: onMouseUp as EventListener },
     ];
   }
 
@@ -841,9 +845,11 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
 
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("blur", onMouseUp);
     activeWindowListeners = [
       { type: "mousemove", handler: onMouseMove as EventListener },
       { type: "mouseup", handler: onMouseUp as EventListener },
+      { type: "blur", handler: onMouseUp as EventListener },
     ];
   }
 
@@ -897,9 +903,11 @@ export function createMarkerActions(deps: MarkerActionsDeps) {
 
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("blur", onMouseUp);
     activeWindowListeners = [
       { type: "mousemove", handler: onMouseMove as EventListener },
       { type: "mouseup", handler: onMouseUp as EventListener },
+      { type: "blur", handler: onMouseUp as EventListener },
     ];
   }
 

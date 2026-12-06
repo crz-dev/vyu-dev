@@ -637,19 +637,6 @@ async fn thumbnail_for_path(
     Ok(data_url)
 }
 
-/// Single thumbnail command
-#[tauri::command]
-pub async fn get_thumbnail(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, ThumbState>,
-    path: String,
-    size: Option<u32>,
-) -> Result<String, String> {
-    let thumb_size = size.unwrap_or(THUMB_SHORT_SIDE);
-    let cache_dir = thumb_cache_dir(&app).to_path_buf();
-    thumbnail_for_path(&app, &state, &cache_dir, &path, thumb_size).await
-}
-
 /// Single frame from a video at a bucketed timestamp, cached in the shared
 /// thumbnail cache. Returns an empty string when a frame cannot be produced.
 #[tauri::command]
@@ -952,16 +939,6 @@ fn try_evict_cache(cache_dir: &Path) -> u64 {
     }
     CACHE_USED.fetch_sub(freed, Ordering::Relaxed);
     freed
-}
-
-/// Cache total size
-#[tauri::command]
-pub async fn get_thumbnail_cache_size(app: tauri::AppHandle) -> Result<u64, String> {
-    let cache_dir = thumb_cache_dir(&app);
-    let size = compute_cache_size(cache_dir);
-    // Re-sync the shared counter with ground truth.
-    CACHE_USED.store(size, Ordering::Relaxed);
-    Ok(size)
 }
 
 /// Clear cache

@@ -145,10 +145,6 @@ function redactArg(arg: string): string {
   return arg;
 }
 
-export function redactArgs(args: string[]): string[] {
-  return args.map(redactArg);
-}
-
 function currentFileSummary(file: DebugFileInfo) {
   return {
     name: file.fileName,

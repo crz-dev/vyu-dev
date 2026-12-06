@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { editing } from "$lib/features/editing/editing.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
@@ -65,6 +66,7 @@
 
     window.addEventListener("mousemove", handleMouseMove);
     window.addEventListener("mouseup", handleMouseUp);
+    window.addEventListener("blur", handleMouseUp);
   }
 
   function handleMouseMove(e: MouseEvent) {
@@ -223,7 +225,16 @@
     dragging = null;
     window.removeEventListener("mousemove", handleMouseMove);
     window.removeEventListener("mouseup", handleMouseUp);
+    window.removeEventListener("blur", handleMouseUp);
   }
+
+  onDestroy(() => {
+    resizeObs?.disconnect();
+    resizeObs = null;
+    window.removeEventListener("mousemove", handleMouseMove);
+    window.removeEventListener("mouseup", handleMouseUp);
+    window.removeEventListener("blur", handleMouseUp);
+  });
 
   $effect(() => {
     if (!editing.cropMode || overlayRect.width <= 0 || overlayRect.height <= 0)

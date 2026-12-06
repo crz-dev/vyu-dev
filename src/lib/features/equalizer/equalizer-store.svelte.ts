@@ -35,13 +35,18 @@ function createEqualizerStore(): EqualizerStore {
   let outputGain = $state(0);
   let activePreset = $state("Flat");
   let currentFilePath = $state("");
+  let loadGen = 0;
 
   async function loadForFile(filePath: string) {
     if (!filePath) return;
+    const gen = ++loadGen;
     currentFilePath = filePath;
     const settings =
       (await dbLoadEqSettings(filePath).catch(() => null)) ??
       loadEqSettings(filePath);
+    // A newer file started loading while this read was in flight. Do not apply
+    // or persist this file's settings under the new current path.
+    if (gen !== loadGen) return;
     if (settings) {
       bands = [...settings.bands];
       bypass = settings.bypass;

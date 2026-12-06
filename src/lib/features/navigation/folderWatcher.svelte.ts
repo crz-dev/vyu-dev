@@ -63,11 +63,12 @@ export function createFolderWatcher(opts: {
       });
   }
 
-  async function onFolderChanged(folderPath: string) {
+  async function onFolderChanged(folderPath: string, force = false) {
     // Suppress the initial watchImmediate callback — it fires right after
     // startWatching but no real filesystem change occurred yet. A 1s window
     // covers the loadFile + rescan cascade without missing real events.
-    if (Date.now() - lastStartedAt < 1000) return;
+    // Manual re-sorting passes force so the guard never drops it.
+    if (!force && Date.now() - lastStartedAt < 1000) return;
 
     const prevPath = opts.getFilePath();
     const prevList = [...opts.getFileList()];

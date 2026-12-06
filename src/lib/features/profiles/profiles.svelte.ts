@@ -13,6 +13,7 @@ import {
   type ProfileRegistry,
 } from "$lib/services/storage";
 import { locale } from "$lib/features/i18n/locale.svelte";
+import { library } from "$lib/features/library/library.svelte";
 
 const NAME_MAX = 32;
 
@@ -82,6 +83,9 @@ function createProfiles() {
     }
 
     const current = activeRecord();
+    // Recents are written on a short debounce; flush them so the snapshot
+    // includes the file opened just before switching.
+    library.flushRecentSave();
     current.settings = collectProfileSettings(
       registry.preferences.libraryIsolation,
       registry.preferences.universalAccessibility,
@@ -212,6 +216,7 @@ function createProfiles() {
     if (enabled === registry.preferences.libraryIsolation) return;
 
     if (enabled) {
+      library.flushRecentSave();
       const current = activeRecord();
       const sharedLibrary = collectLibrarySettings();
       current.settings = {
@@ -284,6 +289,7 @@ function createProfiles() {
 
   function importInto(id: string, settings: Record<string, string>): void {
     if (id === registry.activeId) {
+      library.flushRecentSave();
       replaceProfileSettings(
         settings,
         registry.preferences.libraryIsolation,

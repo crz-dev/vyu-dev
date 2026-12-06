@@ -1,7 +1,7 @@
 import { onMount } from "svelte";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { exists } from "@tauri-apps/plugin-fs";
+import { exists, stat } from "@tauri-apps/plugin-fs";
 import { confirm } from "@tauri-apps/plugin-dialog";
 import { powerStatus } from "$lib/features/system/powerStatus.svelte";
 import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
@@ -20,6 +20,8 @@ import {
 } from "$lib/services/storage";
 import { migrateFromLocalStorage } from "$lib/services/database";
 import type { LoopMode } from "$lib/shared/constants";
+import { ALL_EXTS_SET } from "$lib/shared/constants";
+import { getFileExt } from "$lib/services/files";
 import { createPasteHandler } from "$lib/features/file-actions/paste";
 
 export interface InitState {
@@ -47,6 +49,8 @@ export interface InitState {
   openUrl: (url: string) => Promise<boolean>;
   setDragDropActive: (active: boolean) => void;
   openLibrary: () => void;
+  openLibraryFolder: (path: string) => void;
+  enqueueFiles: (paths: string[]) => void;
   saveResumePosition: () => void;
   hasPlayback: () => boolean;
   pausePlayback: () => void;
@@ -145,6 +149,31 @@ export function setupInit(s: InitState) {
       if (s.isPlaying.get()) s.saveResumePosition();
     }, 10_000);
 
+    async function handleDrop(paths: string[]) {
+      const files: string[] = [];
+      let folder: string | null = null;
+      for (const path of paths) {
+        try {
+          const info = await stat(path);
+          if (info.isDirectory) {
+            folder ??= path;
+            continue;
+          }
+        } catch {
+          continue;
+        }
+        if (ALL_EXTS_SET.has(getFileExt(path))) files.push(path);
+      }
+      if (folder) {
+        s.openLibraryFolder(folder);
+        return;
+      }
+      if (files.length === 0) return;
+      const [first, ...rest] = files;
+      await s.loadFile(first);
+      if (rest.length > 0) s.enqueueFiles(rest);
+    }
+
     let unlistenDragDrop: () => void = () => {};
     getCurrentWindow()
       .onDragDropEvent((event) => {
@@ -155,7 +184,7 @@ export function setupInit(s: InitState) {
         }
         if (payload.type === "drop") {
           s.setDragDropActive(false);
-          if (payload.paths.length > 0) s.loadFile(payload.paths[0]);
+          if (payload.paths.length > 0) void handleDrop(payload.paths);
           return;
         }
         s.setDragDropActive(true);

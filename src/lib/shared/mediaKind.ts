@@ -26,10 +26,6 @@ export function isComic(path: string): boolean {
   return COMIC_EXTS.includes(getFileExt(path));
 }
 
-export function isPagedDocument(path: string): boolean {
-  return isPdf(path) || isComic(path);
-}
-
 /** Optical disc entries exposed by the backend as virtual media paths. */
 export function isDiscPath(path: string): boolean {
   return path.startsWith("vyu-disc://");
@@ -116,18 +112,6 @@ const NETWORK_SCHEME_SET = new Set<string>(NETWORK_URL_SCHEMES);
 export function isNetworkUrl(value: string): boolean {
   const scheme = value.trim().split("://")[0]?.toLowerCase();
   return scheme !== undefined && NETWORK_SCHEME_SET.has(scheme);
-}
-
-export function isLiveStreamUrl(value: string): boolean {
-  const scheme = value.trim().split("://")[0]?.toLowerCase();
-  return (
-    scheme === "rtsp" ||
-    scheme === "rtsps" ||
-    scheme === "rtmp" ||
-    scheme === "rtmps" ||
-    scheme === "udp" ||
-    scheme === "rtp"
-  );
 }
 
 /** Windows SMB shares are opened through their native UNC path. */
