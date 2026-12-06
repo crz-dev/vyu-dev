@@ -2,6 +2,7 @@
   import CropOverlay from "$lib/features/editing/CropOverlay.svelte";
   import DrawOverlay from "$lib/features/markup/DrawOverlay.svelte";
   import Controls from "$lib/components/Controls.svelte";
+  import OcrTextLayer from "./OcrTextLayer.svelte";
   import SubtitleOverlay from "$lib/features/viewer/SubtitleOverlay.svelte";
   import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
   import {
@@ -14,6 +15,7 @@
 
   let {
     fileSrc,
+    filePath,
     isRemote,
     crossOrigin = false,
     tracks,
@@ -38,6 +40,7 @@
     currentIndex,
   }: {
     fileSrc: string;
+    filePath: string;
     isRemote: boolean;
     crossOrigin?: boolean;
     tracks: TrackSelectionStore;
@@ -131,6 +134,12 @@
         </video>
       </div>
     {/key}
+    <OcrTextLayer
+      sourcePath={filePath}
+      mediaEl={videoEl}
+      isVideo
+      enabled={!isRemote}
+    />
   </div>
   <CropOverlay containerEl={cropContainerEl} mediaEl={videoInnerEl} />
   <DrawOverlay containerEl={cropContainerEl} mediaEl={videoInnerEl} />

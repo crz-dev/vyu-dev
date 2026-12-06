@@ -685,6 +685,8 @@
     {:else if fileSrc && !isVideo && !isAudio && !isPdf}
       <ImageView
         {fileSrc}
+        {filePath}
+        {isRemote}
         {fileName}
         bind:imageEl
         onImageLoad={handleImageLoad}
@@ -698,6 +700,7 @@
     {:else if fileSrc && isVideo}
       <VideoView
         {fileSrc}
+        {filePath}
         {isRemote}
         crossOrigin={isDiscPath(filePath)}
         {tracks}

@@ -132,6 +132,7 @@ pub fn run() {
             list_comic_pages,
             extract_comic_page,
             ocr_comic_page,
+            ocr_image,
             extract_cover_art,
             save_cover_art,
             copy_image_to_clipboard,
