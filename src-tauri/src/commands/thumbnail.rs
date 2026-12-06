@@ -344,7 +344,10 @@ fn thumbnail_via_ffmpeg(
 ) -> Result<Vec<u8>, String> {
     let result = if kind.is_video {
         generate_video_frame(path, thumb_path, size)
-    } else if kind.is_ffmpeg_image {
+    } else if kind.is_ffmpeg_image || (kind.is_image && !kind.is_raw) {
+        // ICO and a few other image containers can contain frames that the
+        // `image` crate refuses (for example RGB PNG entries inside ICO). This
+        // is also the fallback when the native decoder fails.
         generate_ffmpeg_image_frame(path, thumb_path, size)
     } else if kind.is_raw {
         // Fast path: extract embedded JPEG preview, decode + scale via image crate
@@ -393,6 +396,29 @@ fn thumbnail_via_ffmpeg(
         Err(e) => {
             let _ = fs::remove_file(thumb_path);
             Err(e)
+        }
+    }
+}
+
+/// Generate the complementary thumbnail size from an already encoded primary.
+fn write_complementary_from_jpeg(
+    primary_jpeg: &[u8],
+    cache_dir: &Path,
+    hash: &str,
+    mtime: u64,
+    other: u32,
+    orig_path: &Path,
+) {
+    let other_key = format!("{hash}_{mtime}_{other}");
+    let other_thumb = cache_dir.join(format!("{other_key}.jpg"));
+    let other_src = cache_dir.join(format!("{other_key}.src"));
+    if other_thumb.exists() {
+        return;
+    }
+    if let Ok(decoded) = image::load_from_memory(primary_jpeg) {
+        let _ = encode_and_save_thumbnail(&decoded, &other_thumb, &other_src, other, orig_path);
+        if let Ok(meta) = fs::metadata(&other_thumb) {
+            record_cache_write(meta.len(), cache_dir);
         }
     }
 }
@@ -535,41 +561,72 @@ async fn thumbnail_for_path(
                     )?
                 } else if use_image_crate && !use_ffmpeg_for_large {
                     // Decode once and produce both common sizes (120 + 256) from the same image
-                    let img = open_jpeg_scaled(Path::new(&path_c), thumb_size).or_else(|_| {
+                    let decoded = open_jpeg_scaled(Path::new(&path_c), thumb_size).or_else(|_| {
                         open_image_auto(Path::new(&path_c))
                             .map_err(|e| format!("Failed to open image: {e}"))
-                    })?;
+                    });
 
-                    let primary = encode_and_save_thumbnail(
-                        &img,
-                        &thumb_path,
-                        &src_path,
-                        thumb_size,
-                        Path::new(&path_c),
-                    )?;
+                    match decoded {
+                        Ok(img) => {
+                            let primary = encode_and_save_thumbnail(
+                                &img,
+                                &thumb_path,
+                                &src_path,
+                                thumb_size,
+                                Path::new(&path_c),
+                            )?;
 
-                    // Generate complementary size only when the other size is also in-flight
-                    if comp_needed {
-                        if let Some(other) = complementary_thumb_size(thumb_size) {
-                            let other_key = format!("{hash}_{mtime}_{other}");
-                            let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
-                            let other_src = cache_dir_c.join(format!("{other_key}.src"));
-                            if !other_thumb.exists() {
-                                let _ = encode_and_save_thumbnail(
-                                    &img,
-                                    &other_thumb,
-                                    &other_src,
-                                    other,
-                                    Path::new(&path_c),
-                                );
-                                if let Ok(meta) = fs::metadata(&other_thumb) {
-                                    record_cache_write(meta.len(), &cache_dir_c);
+                            // Generate complementary size only when the other size is also in-flight
+                            if comp_needed {
+                                if let Some(other) = complementary_thumb_size(thumb_size) {
+                                    let other_key = format!("{hash}_{mtime}_{other}");
+                                    let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
+                                    let other_src = cache_dir_c.join(format!("{other_key}.src"));
+                                    if !other_thumb.exists() {
+                                        let _ = encode_and_save_thumbnail(
+                                            &img,
+                                            &other_thumb,
+                                            &other_src,
+                                            other,
+                                            Path::new(&path_c),
+                                        );
+                                        if let Ok(meta) = fs::metadata(&other_thumb) {
+                                            record_cache_write(meta.len(), &cache_dir_c);
+                                        }
+                                    }
                                 }
                             }
+
+                            primary
+                        }
+                        Err(_) => {
+                            // Some standard image extensions have containers the
+                            // native decoder rejects (notably ICO entries stored
+                            // as non-RGBA PNG). Let FFmpeg try before giving up.
+                            let primary = thumbnail_via_ffmpeg(
+                                &path_c,
+                                &thumb_path,
+                                &src_path,
+                                &kind,
+                                thumb_size,
+                            )?;
+
+                            if comp_needed {
+                                if let Some(other) = complementary_thumb_size(thumb_size) {
+                                    write_complementary_from_jpeg(
+                                        &primary,
+                                        &cache_dir_c,
+                                        &hash,
+                                        mtime,
+                                        other,
+                                        Path::new(&path_c),
+                                    );
+                                }
+                            }
+
+                            primary
                         }
                     }
-
-                    primary
                 } else {
                     let primary =
                         thumbnail_via_ffmpeg(&path_c, &thumb_path, &src_path, &kind, thumb_size)?;
@@ -852,6 +909,45 @@ pub async fn store_thumbnail(
         let _ = fs::write(&src_path, path.as_ref());
         record_cache_write(bytes.len() as u64, &cache_dir);
         Ok(())
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+/// Remove every cached thumbnail for one source path. Used when a protected
+/// document is closed so its rendered pages do not outlive the viewer session.
+#[tauri::command]
+pub async fn remove_thumbnail(app: tauri::AppHandle, path: String) -> Result<u64, String> {
+    let cache_dir = thumb_cache_dir(&app).to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+        let target = canonicalize_path(&path)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or(path);
+        let entries = fs::read_dir(&cache_dir).map_err(|e| e.to_string())?;
+        let mut freed = 0u64;
+        for entry in entries.flatten() {
+            let src_path = entry.path();
+            if src_path.extension().and_then(|e| e.to_str()) != Some("src") {
+                continue;
+            }
+            let stored = match fs::read_to_string(&src_path) {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            if stored.trim() != target {
+                continue;
+            }
+            let thumb_path = src_path.with_extension("jpg");
+            freed += fs::metadata(&thumb_path).map(|m| m.len()).unwrap_or(0);
+            freed += entry.metadata().map(|m| m.len()).unwrap_or(0);
+            let _ = fs::remove_file(&thumb_path);
+            let _ = fs::remove_file(&src_path);
+        }
+        if freed > 0 {
+            // Force a recount on the next cache write instead of tracking deltas.
+            CACHE_USED.store(u64::MAX, Ordering::Release);
+        }
+        Ok(freed)
     })
     .await
     .map_err(|e| format!("Thread join error: {e}"))?

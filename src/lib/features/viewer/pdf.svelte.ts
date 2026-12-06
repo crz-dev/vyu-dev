@@ -1,10 +1,16 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { untrack } from "svelte";
 import {
   getCached,
+  invalidatePath,
   registerDocumentThumbnailRenderer,
   setCached,
 } from "$lib/services/thumbnailCache.svelte";
-import { invokeStoreThumbnail } from "$lib/features/media/api";
+import type { DocumentThumbnailResult } from "$lib/services/thumbnailCache.svelte";
+import {
+  invokeRemoveThumbnail,
+  invokeStoreThumbnail,
+} from "$lib/features/media/api";
 import { getFileExt } from "$lib/services/files";
 import { loadPdfNightMode, savePdfNightMode } from "$lib/services/storage";
 import {
@@ -28,7 +34,9 @@ const PDF_THUMB_CONCURRENT = 2;
 const PDF_THUMB_TIMEOUT_MS = 15_000;
 let pdfThumbActive = 0;
 let pdfThumbQueue: Array<() => void> = [];
-const pdfThumbRequests = new Map<string, Promise<string>>();
+const pdfThumbRequests = new Map<string, Promise<DocumentThumbnailResult>>();
+// Paths already reported as locked, so we only prune stale cache entries once.
+const lockedPdfPaths = new Set<string>();
 
 async function acquirePdfSlot(): Promise<void> {
   if (pdfThumbActive < PDF_THUMB_CONCURRENT) {
@@ -59,7 +67,18 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-async function renderPdfThumbnail(path: string, size: number): Promise<string> {
+function isPdfPasswordError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { name?: unknown }).name === "PasswordException"
+  );
+}
+
+async function renderPdfThumbnail(
+  path: string,
+  size: number,
+): Promise<DocumentThumbnailResult> {
   await acquirePdfSlot();
   let loadingTask: PDFDocumentLoadingTask | null = null;
   let pdfDoc: PDFDocumentProxy | null = null;
@@ -86,15 +105,25 @@ async function renderPdfThumbnail(path: string, size: number): Promise<string> {
     canvas.width = Math.floor(renderVp.width);
     canvas.height = Math.floor(renderVp.height);
     const ctx = canvas.getContext("2d");
-    if (!ctx) return "";
+    if (!ctx) return { kind: "failed" };
 
     await withTimeout(
       page.render({ canvasContext: ctx, viewport: renderVp }).promise,
       PDF_THUMB_TIMEOUT_MS,
     );
-    return canvas.toDataURL("image/jpeg", 0.7);
-  } catch {
-    return "";
+    return { kind: "ready", dataUrl: canvas.toDataURL("image/jpeg", 0.7) };
+  } catch (err) {
+    if (isPdfPasswordError(err)) {
+      // Never cache or keep a preview for a locked document. Pruning may find
+      // entries left by an older build or a previous unlocked session.
+      invalidatePath(path);
+      if (!lockedPdfPaths.has(path)) {
+        lockedPdfPaths.add(path);
+        void invokeRemoveThumbnail(path).catch(() => {});
+      }
+      return { kind: "locked" };
+    }
+    return { kind: "failed" };
   } finally {
     // Release the slot before cleanup so a slow destroy cannot block others.
     releasePdfSlot();
@@ -109,22 +138,23 @@ async function renderPdfThumbnail(path: string, size: number): Promise<string> {
 export function generatePdfThumbnail(
   path: string,
   size: number,
-): Promise<string> {
+): Promise<DocumentThumbnailResult> {
   const cached = getCached(path, size);
-  if (cached) return Promise.resolve(cached);
+  if (cached) return Promise.resolve({ kind: "ready", dataUrl: cached });
 
   const key = `${path}\0${size}`;
   const existing = pdfThumbRequests.get(key);
   if (existing) return existing;
 
   const request = renderPdfThumbnail(path, size)
-    .then((dataUrl) => {
-      if (dataUrl) {
-        setCached(path, size, dataUrl);
+    .then((result) => {
+      if (result.kind === "ready" && result.dataUrl) {
+        lockedPdfPaths.delete(path);
+        setCached(path, size, result.dataUrl);
         // Persist so later sessions can return it from the backend cache.
-        void invokeStoreThumbnail(path, size, dataUrl).catch(() => {});
+        void invokeStoreThumbnail(path, size, result.dataUrl).catch(() => {});
       }
-      return dataUrl;
+      return result;
     })
     .finally(() => {
       pdfThumbRequests.delete(key);
@@ -1303,6 +1333,13 @@ export function createPdf() {
   }
 
   function cleanup() {
+    // A password-protected document exists in memory only while it is open.
+    // Keep that promise when the viewer closes or moves to another file.
+    // cleanup() runs inside the viewer's load effect, so read reactive state
+    // untracked: otherwise the password prompt would re-trigger the load.
+    const protectedPath = untrack(() =>
+      state.encrypted ? currentFilePath : "",
+    );
     loadGen++;
     disposed = true;
     for (const [, timer] of renderTimers) clearTimeout(timer);
@@ -1403,6 +1440,10 @@ export function createPdf() {
     annotationCache.clear();
     pageProxies.clear();
     pageLoads.clear();
+    if (protectedPath) {
+      untrack(() => invalidatePath(protectedPath));
+      void invokeRemoveThumbnail(protectedPath).catch(() => {});
+    }
   }
 
   let pageThumbnailCache: Map<number, string> = new Map();
