@@ -1,9 +1,12 @@
 <script lang="ts">
   import CropOverlay from "$lib/features/editing/CropOverlay.svelte";
   import DrawOverlay from "$lib/features/markup/DrawOverlay.svelte";
+  import OcrTextLayer from "./OcrTextLayer.svelte";
 
   let {
     fileSrc,
+    filePath,
+    isRemote,
     fileName,
     imageEl = $bindable(null),
     onImageLoad,
@@ -15,6 +18,8 @@
     currentIndex,
   }: {
     fileSrc: string;
+    filePath: string;
+    isRemote: boolean;
     fileName: string;
     imageEl: HTMLImageElement | null;
     onImageLoad: (e: Event) => void;
@@ -38,17 +43,30 @@
         ? `transition-${slideshowTransition}`
         : ""}
     >
-      <img
-        bind:this={imageEl}
-        src={fileSrc}
-        alt={fileName}
-        decoding="async"
-        onload={onImageLoad}
-        onerror={onImageError}
-        style={imageStyle}
-      />
+      <div class="image-frame" style={imageStyle}>
+        <img
+          bind:this={imageEl}
+          src={fileSrc}
+          alt={fileName}
+          decoding="async"
+          onload={onImageLoad}
+          onerror={onImageError}
+          style="display: block; max-width: none; max-height: none;"
+        />
+        <OcrTextLayer
+          sourcePath={filePath}
+          mediaEl={imageEl}
+          enabled={!isRemote}
+        />
+      </div>
     </div>
   {/key}
   <CropOverlay containerEl={cropContainerEl} mediaEl={imageEl} />
   <DrawOverlay containerEl={cropContainerEl} mediaEl={imageEl} />
 </div>
+
+<style>
+  .image-frame {
+    position: relative;
+  }
+</style>

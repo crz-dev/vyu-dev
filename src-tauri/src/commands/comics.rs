@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTIT
 
 use crate::commands::display::{display_cache_dir, record_display_cache_write};
 use crate::constants::{COMIC_EXTS_RUST, COMIC_PAGE_EXTS_RUST};
-use crate::util::{canonicalize_path, hash_path_xxh3};
+use crate::util::{canonicalize_path, ffmpeg_command, hash_path_xxh3, open_image_auto};
 
 const MAX_COMIC_ENTRIES: usize = 5000;
 const MAX_COMIC_PAGES: usize = 2000;
@@ -699,6 +699,56 @@ pub async fn ocr_comic_page(
     .map_err(|e| format!("Thread join error: {e}"))?
 }
 
+fn decode_image_for_ocr(path: &str) -> Result<image::DynamicImage, String> {
+    if let Ok(img) = open_image_auto(Path::new(path)) {
+        return Ok(img);
+    }
+    // Formats the image crate cannot decode (HEIC, PSD, JXL, RAW) already
+    // render through FFmpeg in the display pipeline, so reuse it here.
+    let output = ffmpeg_command()
+        .args([
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            path,
+            "-frames:v",
+            "1",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "png",
+            "-",
+        ])
+        .output()
+        .map_err(|e| format!("Failed to run ffmpeg for OCR: {e}"))?;
+    if !output.status.success() || output.stdout.is_empty() {
+        return Err("Could not decode image for OCR".into());
+    }
+    image::load_from_memory(&output.stdout)
+        .map_err(|e| format!("Failed to decode image for OCR: {e}"))
+}
+
+fn recognize_image_path(path: &str) -> Result<ComicOcrPage, String> {
+    let img = decode_image_for_ocr(path)?;
+    let img = fit_page(img, OCR_MAX_DIMENSION);
+    let initialized = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok();
+    let result = recognize_page(&img);
+    if initialized {
+        unsafe { RoUninitialize() };
+    }
+    result
+}
+
+/// OCR a standalone image (screenshots, scans and extracted video frames).
+#[tauri::command]
+pub async fn ocr_image(path: String) -> Result<ComicOcrPage, String> {
+    tauri::async_runtime::spawn_blocking(move || recognize_image_path(&path))
+        .await
+        .map_err(|e| format!("Thread join error: {e}"))?
+}
+
 /// First page decoded for the shared thumbnail pipeline.
 pub(crate) fn comic_first_page_image(path: &str) -> Result<image::DynamicImage, String> {
     let (kind, entries) = page_entries(path)?;
@@ -820,14 +870,7 @@ mod tests {
         let Ok(path) = std::env::var("VYU_OCR_TEST_IMAGE") else {
             return;
         };
-        let initialized = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok();
-        let result = image::open(&path)
-            .map_err(|e| e.to_string())
-            .and_then(|img| recognize_page(&fit_page(img, OCR_MAX_DIMENSION)));
-        if initialized {
-            unsafe { RoUninitialize() };
-        }
-        let page = result.expect("OCR failed");
+        let page = recognize_image_path(&path).expect("OCR failed");
         let text = page
             .words
             .iter()

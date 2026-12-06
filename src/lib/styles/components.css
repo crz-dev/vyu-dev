@@ -12,6 +12,7 @@
   outline-color: color-mix(in srgb, var(--text-primary) 28%, var(--bg-border));
 }
 .video-inner {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -38,6 +39,7 @@
   left: 0;
   right: auto;
   width: var(--video-controls-width, 100%);
+  z-index: 4;
   box-sizing: border-box;
   padding: 4px 12px 10px;
   background: linear-gradient(transparent 15%, rgba(0, 0, 0, 0.85));

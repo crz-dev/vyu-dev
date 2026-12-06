@@ -1250,6 +1250,23 @@ export async function ocrComicPage(
   return invoke("ocr_comic_page", { path, index });
 }
 
+export async function ocrImage(path: string): Promise<ComicOcrPage> {
+  return invoke("ocr_image", { path });
+}
+
+/** OCR the displayed video frame after extracting it through FFmpeg. */
+export async function ocrVideoFrame(
+  path: string,
+  timeSecs: number,
+): Promise<ComicOcrPage> {
+  const framePath = await invokeExtractVideoFrame(path, timeSecs);
+  try {
+    return await ocrImage(framePath);
+  } finally {
+    void invokeDeleteFile(framePath).catch(() => {});
+  }
+}
+
 const pendingDisplayPreparations = new Map<string, Promise<string>>();
 
 function prepareDisplayOnce(
