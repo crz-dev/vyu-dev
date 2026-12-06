@@ -14,6 +14,7 @@
     invokeClearAllCaches,
     invokeGetCacheStats,
     invokeGetExplorerContextMenu,
+    invokeGetStartOnLogin,
     invokeGetSystemConfig,
     invokeGetSystemRestartStatus,
     invokeOpenAppFolder,
@@ -22,7 +23,10 @@
     invokeSetExplorerContextMenu,
     invokeSetHardwareAcceleration,
     invokeSetClearCacheOnExit,
+    invokeSetLaunchMinimized,
+    invokeSetStartOnLogin,
     type CacheStats,
+    type LoginStartState,
     type SystemConfig,
     type UpdateCheckResult,
   } from "$lib/features/system/api";
@@ -47,6 +51,10 @@
     hardwareAcceleration: boolean;
   }>({ hardwareAcceleration: true });
   let cacheStats = $state<CacheStats | null>(null);
+  let loginStart = $state<LoginStartState>({
+    supported: false,
+    enabled: false,
+  });
   let clearingCache = $state(false);
   let clearCacheConfirming = $state(false);
   let clearCacheTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -73,11 +81,12 @@
   ];
 
   async function load() {
-    const [cfg, restart, stats, menu] = await Promise.allSettled([
+    const [cfg, restart, stats, menu, login] = await Promise.allSettled([
       invokeGetSystemConfig(),
       invokeGetSystemRestartStatus(),
       invokeGetCacheStats(),
       invokeGetExplorerContextMenu(),
+      invokeGetStartOnLogin(),
     ]);
     if (cfg.status === "fulfilled") {
       config = cfg.value;
@@ -95,6 +104,7 @@
     }
     if (stats.status === "fulfilled") cacheStats = stats.value;
     if (menu.status === "fulfilled") contextMenu = menu.value;
+    if (login.status === "fulfilled") loginStart = login.value;
     try {
       appVersion = await getVersion();
     } catch {
@@ -155,6 +165,24 @@
     try {
       await invokeSetExplorerContextMenu(enabled);
       contextMenu = enabled;
+    } catch (e) {
+      showToast({ message: String(e), color: "red" });
+    }
+  }
+
+  async function handleStartOnLogin(enabled: boolean) {
+    try {
+      await invokeSetStartOnLogin(enabled);
+      loginStart = { ...loginStart, enabled };
+    } catch (e) {
+      showToast({ message: String(e), color: "red" });
+    }
+  }
+
+  async function handleLaunchMinimized(enabled: boolean) {
+    try {
+      await invokeSetLaunchMinimized(enabled);
+      config = { ...config, launchMinimized: enabled };
     } catch (e) {
       showToast({ message: String(e), color: "red" });
     }
@@ -365,6 +393,46 @@
             onchange={(e) => handleContextMenu(e.currentTarget.checked)}
           />
           <span class="toggle-track" class:on={contextMenu}
+            ><span class="toggle-thumb"></span></span
+          >
+        </label>
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.system.startOnLogin.label")}
+      hint={loginStart.supported
+        ? t("settings.system.startOnLogin.hint")
+        : t("settings.system.startOnLogin.unsupported")}
+    >
+      {#snippet control()}
+        <label class="toggle-row">
+          <input
+            type="checkbox"
+            checked={loginStart.enabled}
+            disabled={loading || !loginStart.supported}
+            onchange={(e) => handleStartOnLogin(e.currentTarget.checked)}
+          />
+          <span class="toggle-track" class:on={loginStart.enabled}
+            ><span class="toggle-thumb"></span></span
+          >
+        </label>
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.system.launchMinimized.label")}
+      hint={t("settings.system.launchMinimized.hint")}
+    >
+      {#snippet control()}
+        <label class="toggle-row">
+          <input
+            type="checkbox"
+            checked={config.launchMinimized}
+            disabled={loading}
+            onchange={(e) => handleLaunchMinimized(e.currentTarget.checked)}
+          />
+          <span class="toggle-track" class:on={config.launchMinimized}
             ><span class="toggle-thumb"></span></span
           >
         </label>

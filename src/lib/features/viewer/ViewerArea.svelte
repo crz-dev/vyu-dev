@@ -628,10 +628,10 @@
       >
         <button
           class="nav-btn tooltip-ctrl tooltip-right"
-          data-tooltip="Previous file"
+          data-tooltip={locale.t("shell.viewer.nav.previous")}
           transition:fly={{ x: -24, duration: 220 }}
           onclick={() => navigate(-1)}
-          aria-label="previous file"
+          aria-label={locale.t("shell.viewer.nav.previous")}
         >
           <svg
             width="16"
@@ -929,8 +929,10 @@
             </span>
           </span>
           <span class="empty-copy">
-            <span class="empty-text">Open a file</span>
-            <span class="empty-hint">Drag &amp; drop or paste a file</span>
+            <span class="empty-text">{locale.t("shell.viewer.empty.open")}</span
+            >
+            <span class="empty-hint">{locale.t("shell.viewer.empty.hint")}</span
+            >
           </span>
         </button>
         <button class="empty-link-btn" onclick={onOpenLink}>
@@ -981,10 +983,10 @@
     {#if fileSrc}
       <button
         class="nav-btn tooltip-ctrl tooltip-left"
-        data-tooltip="Next file"
+        data-tooltip={locale.t("shell.viewer.nav.next")}
         transition:fly={{ x: 24, duration: 220 }}
         onclick={() => navigate(1)}
-        aria-label="next file"
+        aria-label={locale.t("shell.viewer.nav.next")}
       >
         <svg
           width="16"

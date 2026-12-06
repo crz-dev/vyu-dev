@@ -225,6 +225,14 @@
   let libraryDirFiles = $state<string[]>([]);
   let folderStats = $state<Record<string, BatchStatItem>>({});
 
+  $effect(() => {
+    const path = library.requestedFolderPath;
+    if (!path) return;
+    library.clearRequestedFolder();
+    libraryDirPath = path;
+    libraryBasePath = path;
+  });
+
   let libCtxMenu = $state<{
     visible: boolean;
     x: number;

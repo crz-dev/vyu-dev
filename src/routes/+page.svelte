@@ -10,7 +10,10 @@
     createScrubbingActions,
     discScrubStore,
   } from "$lib/features/media/scrubbing.svelte";
-  import { loopModeStore } from "$lib/features/media/loopMode.svelte";
+  import {
+    loopModeStore,
+    shouldLoopNatively,
+  } from "$lib/features/media/loopMode.svelte";
   import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
   import { sleepTimer } from "$lib/features/media/sleepTimer.svelte";
   import { backgroundAudio } from "$lib/features/media/backgroundAudio.svelte";
@@ -1199,10 +1202,11 @@
   // A pending queue is an explicit "play next" request. Stop native looping
   // while items remain so the ended event can advance the queue.
   $effect(() => {
-    const shouldLoop =
-      loopModeStore.loopMode === "loop" &&
-      queue.length === 0 &&
-      !slideshow.active;
+    const shouldLoop = shouldLoopNatively(
+      loopModeStore.loopMode,
+      queue.length,
+      slideshow.active,
+    );
     if (videoEl) videoEl.loop = shouldLoop;
     if (audioEl) audioEl.loop = shouldLoop;
   });
@@ -2180,6 +2184,14 @@
     openUrl,
     setDragDropActive: (active) => (dragDropActive = active),
     openLibrary: () => (menuStore.libraryOpen = true),
+    openLibraryFolder: (path) => {
+      library.setActiveTab("library");
+      library.requestFolder(path);
+      menuStore.libraryOpen = true;
+    },
+    enqueueFiles: (paths) => {
+      queue.enqueue(paths);
+    },
     saveResumePosition: saveCurrentPosition,
     hasPlayback,
     pausePlayback,
@@ -2201,12 +2213,6 @@
     if (mode === keepAwakeMode) return;
     keepAwakeMode = mode;
     void invokeSetKeepAwake(mode);
-  });
-
-  $effect(() => {
-    const mode = loopModeStore.loopMode;
-    if (videoEl) videoEl.loop = mode === "loop";
-    if (audioEl) audioEl.loop = mode === "loop";
   });
 
   $effect(() => {
@@ -2392,6 +2398,17 @@
   $effect(() => {
     const path = filePath;
     const el = videoEl;
+    if (!path || path !== lastLoadedPath) {
+      // A file switch or close must not leave a timeline/marker drag and its
+      // EQ bypass running against the next file. Keep these out of the
+      // effect's dependency graph: hideTsTooltip reads and writes marker state.
+      untrack(() => {
+        scrubbing.cleanupWindowListeners();
+        isScrubbing = false;
+        markerActions.cleanupWindowListeners();
+        markerActions.hideTsTooltip();
+      });
+    }
     if (!path) return;
 
     if (path !== lastLoadedPath) {

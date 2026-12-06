@@ -238,6 +238,54 @@
   const t = locale.t;
   const tp = locale.tp;
 
+  const FOCUSABLE_SELECTOR =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  // Move focus into a dialog, keep Tab inside it, and restore the trigger's
+  // focus when the dialog closes.
+  function modalFocus(node: HTMLElement) {
+    const previous = document.activeElement as HTMLElement | null;
+    const focusable = () =>
+      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (el) => el.getClientRects().length > 0,
+      );
+
+    function onKeydown(e: KeyboardEvent) {
+      if (e.key !== "Tab") return;
+      const items = focusable();
+      if (items.length === 0) {
+        e.preventDefault();
+        node.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (active === first || active === node || !node.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !node.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    node.addEventListener("keydown", onKeydown);
+    requestAnimationFrame(() => {
+      if (!node.isConnected) return;
+      (focusable()[0] ?? node).focus();
+    });
+
+    return {
+      destroy() {
+        node.removeEventListener("keydown", onKeydown);
+        if (previous?.isConnected) previous.focus();
+      },
+    };
+  }
+
   let overlayFadeMs = $derived(appearance.reducedMotion ? 0 : 120);
 
   let pinned = $state(false);
@@ -2100,6 +2148,7 @@
       role="dialog"
       aria-modal="true"
       tabindex="-1"
+      use:modalFocus
       onmousedown={(e) => e.stopPropagation()}
     >
       <div class="edit-confirm-header">
@@ -2248,6 +2297,7 @@
       role="dialog"
       aria-modal="true"
       tabindex="-1"
+      use:modalFocus
       onmousedown={(e) => e.stopPropagation()}
     >
       <div class="edit-confirm-header">
@@ -2399,7 +2449,13 @@
       if (e.target === e.currentTarget) closeProperties();
     }}
   >
-    <div class="delete-dialog props-dialog" role="dialog" aria-modal="true">
+    <div
+      class="delete-dialog props-dialog"
+      role="dialog"
+      aria-modal="true"
+      tabindex="-1"
+      use:modalFocus
+    >
       <div class="props-header-bar">
         <svg
           width="18"
@@ -3194,6 +3250,8 @@
       class="delete-dialog share-dialog"
       role="dialog"
       aria-modal="true"
+      tabindex="-1"
+      use:modalFocus
       use:shareTipDelegation
     >
       <div class="share-header-bar">
@@ -4083,6 +4141,7 @@
         role="dialog"
         aria-modal="true"
         tabindex="-1"
+        use:modalFocus
         onmousedown={(e) => e.stopPropagation()}
       >
         <div class="edit-confirm-header">
@@ -4152,6 +4211,8 @@
       class="delete-dialog share-dialog phone-share-dialog"
       role="dialog"
       aria-modal="true"
+      tabindex="-1"
+      use:modalFocus
       aria-label={t("dialogs.dialog.phone.title")}
     >
       <div class="share-header-bar">

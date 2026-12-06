@@ -1223,6 +1223,7 @@ export function createPdf() {
       }
       state.pages = pages;
       state.loading = false;
+      state.error = "";
       clearTimeout(timeoutId);
 
       // Let the page wrappers mount, then pre-set canvas dimensions so layout

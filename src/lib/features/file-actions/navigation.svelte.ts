@@ -7,6 +7,7 @@ import { markerStore } from "$lib/features/markers/markers.svelte";
 import { viewer } from "$lib/features/viewer/viewer.svelte";
 import { slideshow } from "$lib/features/media/slideshow.svelte";
 import { queue } from "$lib/features/media/queue.svelte";
+import { shouldLoopNatively } from "$lib/features/media/loopMode.svelte";
 import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
 import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
 import {
@@ -115,7 +116,8 @@ export function createNavigation(deps: NavigationDeps) {
     deps.getAudioEl,
     deps.getVolume,
     deps.getMuted,
-    () => deps.getLoopMode() === "loop",
+    () =>
+      shouldLoopNatively(deps.getLoopMode(), queue.length, slideshow.active),
     (newPath?: string) => {
       markerStore.tsTooltip = { ...markerStore.tsTooltip, visible: false };
       markerStore.tsEditMenu = { ...markerStore.tsEditMenu, visible: false };
@@ -349,10 +351,11 @@ export function createNavigation(deps: NavigationDeps) {
     refresh = false,
     opts?: { preservePlayback?: boolean },
   ) {
-    networkOpenGen++;
+    const openGen = ++networkOpenGen;
     remoteErrorHandled = false;
     menuStore.networkOpen = false;
     await stopActiveNetworkSession();
+    if (openGen !== networkOpenGen) return;
     if (isDiscPath(path)) {
       const existing = deps.getFileList();
       const index = existing.indexOf(path);
@@ -375,6 +378,7 @@ export function createNavigation(deps: NavigationDeps) {
       path,
       setMediaState,
       (list, index) => {
+        if (openGen !== networkOpenGen) return;
         loadedIndex = index >= 0 ? index : 0;
         deps.setFileList(list);
         deps.setCurrentIndex(loadedIndex);
@@ -385,6 +389,9 @@ export function createNavigation(deps: NavigationDeps) {
       deps.getSortDesc(),
       refresh,
     );
+    // A newer open superseded this one while it was resolving; it owns the
+    // folder watch, last-file value, and preloads now.
+    if (openGen !== networkOpenGen) return;
     if (!isUncPath(path) && deps.getFilePath() === path)
       systemPrefs.setLastFile(path);
     const folder = getParentFolder(path);
@@ -635,20 +642,20 @@ export function createNavigation(deps: NavigationDeps) {
     }
     slideshow.stop();
     editing.exitCropMode();
+    const fileList = deps.getFileList();
+    if (fileList.length === 0) return false;
+    // Advance the index before awaiting so a second fast press targets the
+    // following file instead of recomputing the same target.
+    const next =
+      (deps.getCurrentIndex() + direction + fileList.length) % fileList.length;
+    const nextPath = fileList[next];
+    deps.setCurrentIndex(next);
     try {
-      const next = await media.navigate(
-        direction,
-        deps.getFileList(),
-        deps.getCurrentIndex(),
-        setMediaState,
-      );
-      if (next === null) return false;
-      deps.setCurrentIndex(next);
-      const nextPath = deps.getFileList()[next];
+      if (!(await media.displayFile(nextPath, setMediaState))) return false;
       if (isDiscPath(nextPath)) deps.setFileName(discNameFor(nextPath));
       else library.addRecent(nextPath);
       if (warmNeighbours) {
-        media.prefetchAdjacent(deps.getFileList(), next);
+        media.prefetchAdjacent(fileList, next);
       }
       return true;
     } catch (e) {
@@ -859,7 +866,11 @@ export function createNavigation(deps: NavigationDeps) {
     audioEl.volume = volumeToActual(deps.getVolume());
     audioEl.playbackRate = deps.getPlaybackUI().playbackSpeed;
     audioEl.muted = deps.getMuted();
-    audioEl.loop = deps.getLoopMode() === "loop";
+    audioEl.loop = shouldLoopNatively(
+      deps.getLoopMode(),
+      queue.length,
+      slideshow.active,
+    );
     deps.getPlaybackUI().initSliderMode(true, true);
     const pendingSeek = backgroundAudio.consumePendingSeek(deps.getFilePath());
     if (pendingSeek !== null) {
@@ -892,7 +903,7 @@ export function createNavigation(deps: NavigationDeps) {
     const filePath = deps.getFilePath();
     if (filePath) {
       const folder = getParentFolder(filePath);
-      if (folder) folderWatcher.onFolderChanged(folder);
+      if (folder) folderWatcher.onFolderChanged(folder, true);
     }
   }
 

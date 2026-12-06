@@ -162,9 +162,9 @@
 {#snippet unfullscreenButton()}
   <button
     class="fs-ctrl-btn tooltip-ctrl"
-    data-tooltip={`Unfullscreen${shortcutSuffix("fullscreen")}`}
+    data-tooltip={`${t("media.bar.unfullscreen")}${shortcutSuffix("fullscreen")}`}
     onclick={toggleFullscreen}
-    aria-label="exit fullscreen"
+    aria-label={t("media.bar.exitFullscreenAria")}
     ><svg width="14" height="14" viewBox="0 0 12 12" fill="none"
       ><path
         d="M4 1v3h-3M8 1v3h3M8 11v-3h3M4 11v-3h-3"
@@ -206,7 +206,7 @@
         <button
           class="fs-wc-btn"
           onclick={minimizeWindow}
-          aria-label="minimize"
+          aria-label={t("menus.app.minimize")}
         >
           <svg
             width="10"
@@ -226,7 +226,7 @@
         <button
           class="fs-wc-btn"
           onclick={maximizeWindow}
-          aria-label="maximize"
+          aria-label={t("menus.app.maximize")}
         >
           <svg
             width="10"
@@ -249,7 +249,7 @@
         <button
           class="fs-wc-btn close"
           onclick={closeWindow}
-          aria-label="close"
+          aria-label={t("common.close")}
         >
           <svg
             width="10"
@@ -276,10 +276,10 @@
     >
       <button
         class="fs-nav-btn tooltip-ctrl tooltip-right"
-        data-tooltip="Previous file"
+        data-tooltip={t("shell.viewer.nav.previous")}
         transition:fly={{ x: -24, duration: 220 }}
         onclick={() => navigate(-1)}
-        aria-label="previous file"
+        aria-label={t("shell.viewer.nav.previous")}
       >
         <svg
           width="16"
@@ -305,10 +305,10 @@
     >
       <button
         class="fs-nav-btn tooltip-ctrl tooltip-left"
-        data-tooltip="Next file"
+        data-tooltip={t("shell.viewer.nav.next")}
         transition:fly={{ x: 24, duration: 220 }}
         onclick={() => navigate(1)}
-        aria-label="next file"
+        aria-label={t("shell.viewer.nav.next")}
       >
         <svg
           width="16"
@@ -364,7 +364,7 @@
           <button
             class="fs-wc-btn"
             onclick={minimizeWindow}
-            aria-label="minimize"
+            aria-label={t("menus.app.minimize")}
           >
             <svg
               width="10"
@@ -384,7 +384,7 @@
           <button
             class="fs-wc-btn"
             onclick={maximizeWindow}
-            aria-label="maximize"
+            aria-label={t("menus.app.maximize")}
           >
             <svg
               width="10"
@@ -407,7 +407,7 @@
           <button
             class="fs-wc-btn close"
             onclick={closeWindow}
-            aria-label="close"
+            aria-label={t("common.close")}
           >
             <svg
               width="10"
@@ -429,9 +429,9 @@
       <div class="fs-nav-left">
         <button
           class="fs-nav-btn tooltip-ctrl tooltip-right"
-          data-tooltip="Previous file"
+          data-tooltip={t("shell.viewer.nav.previous")}
           onclick={() => navigate(-1)}
-          aria-label="previous file"
+          aria-label={t("shell.viewer.nav.previous")}
         >
           <svg
             width="16"
@@ -453,9 +453,9 @@
       <div class="fs-nav-right">
         <button
           class="fs-nav-btn tooltip-ctrl tooltip-left"
-          data-tooltip="Next file"
+          data-tooltip={t("shell.viewer.nav.next")}
           onclick={() => navigate(1)}
-          aria-label="next file"
+          aria-label={t("shell.viewer.nav.next")}
         >
           <svg
             width="16"

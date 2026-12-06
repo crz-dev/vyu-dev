@@ -162,9 +162,13 @@ export function createScrubbingActions(deps: ScrubbingDeps) {
 
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
+    // Catch a release outside the window: mouseup is not delivered, so end
+    // the drag on blur instead of leaving scrubbing and EQ bypass stuck.
+    window.addEventListener("blur", onMouseUp);
     activeWindowListeners = [
       { type: "mousemove", handler: onMouseMove as EventListener },
       { type: "mouseup", handler: onMouseUp as EventListener },
+      { type: "blur", handler: onMouseUp as EventListener },
     ];
   }
 

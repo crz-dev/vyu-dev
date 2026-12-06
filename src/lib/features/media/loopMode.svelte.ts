@@ -1,6 +1,15 @@
 import { loadLoopMode, saveLoopMode } from "$lib/services/storage";
 import { LOOP_MODES, type LoopMode } from "$lib/shared/constants";
 
+/** Native looping is only safe when no queue item or slideshow can advance. */
+export function shouldLoopNatively(
+  mode: LoopMode,
+  queueLength: number,
+  slideshowActive: boolean,
+): boolean {
+  return mode === "loop" && queueLength === 0 && !slideshowActive;
+}
+
 function createLoopModeStore() {
   let loopMode = $state<LoopMode>(loadLoopMode());
 
