@@ -788,6 +788,38 @@ main:not(.fullscreen).thumbnail-bar-open {
   color: var(--text-primary);
   background: rgba(255, 255, 255, 0.05);
 }
+.record-stream {
+  gap: 5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.record-dot {
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--red);
+  border-radius: 50%;
+  background: transparent;
+  opacity: 0.6;
+  transition:
+    opacity 0.2s ease,
+    background 0.2s ease;
+}
+.record-stream:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.record-stream.recording {
+  color: var(--red);
+}
+.record-stream.recording .record-dot {
+  background: var(--red);
+  opacity: 1;
+  animation: recordPulse 1.4s ease-in-out infinite;
+}
+[data-reduce-motion="true"] .record-stream.recording .record-dot {
+  animation: none;
+}
 .zoom-lock-icon {
   flex-shrink: 0;
   margin-right: 2px;

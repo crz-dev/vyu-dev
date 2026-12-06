@@ -217,6 +217,8 @@
   "select.selectedFile": "{name} selected",
   "select.selectAll": "Select all",
   "select.selectAllAria": "Select all files",
+  "select.unselectAll": "Unselect all",
+  "select.unselectAllAria": "Unselect all files",
   "select.unfavorite": "Unfavorite",
   "sleep.activeHint": "Stops playback when it ends.",
   "sleep.closeApp": "Close Vyu when timer ends",

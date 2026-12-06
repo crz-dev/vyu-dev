@@ -4111,7 +4111,9 @@
                       role="checkbox"
                       tabindex="0"
                       aria-checked={allFilesSelected}
-                      aria-label={t("library.list.selectAll")}
+                      aria-label={allFilesSelected
+                        ? t("menus.select.unselectAllAria")
+                        : t("library.list.selectAll")}
                       onclick={() => {
                         if (allFilesSelected) {
                           library.clearSelection();

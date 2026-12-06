@@ -49,3 +49,14 @@ export function stopNetworkStream(sessionId: string): Promise<void> {
 export function stopAllNetworkStreams(): Promise<void> {
   return invoke("stop_all_network_streams");
 }
+
+export function startNetworkRecording(
+  url: string,
+  outputPath: string,
+): Promise<void> {
+  return invoke("start_network_recording", { url, outputPath });
+}
+
+export function stopNetworkRecording(): Promise<void> {
+  return invoke("stop_network_recording");
+}

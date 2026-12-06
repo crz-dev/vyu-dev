@@ -121,6 +121,8 @@
   "dialog.properties.version": "Versão",
   "dialog.share.bluetooth": "Bluetooth",
   "dialog.share.browser": "Navegador",
+  "dialog.share.burnSubtitles.label": "Gravar legendas",
+  "dialog.share.burnSubtitles.hint": "Incorpora a faixa de legendas ativa ao vídeo exportado.",
   "dialog.share.cast": "Transmitir",
   "dialog.share.clearOutputFolder": "Redefinir pasta de saída",
   "dialog.share.close": "Fechar",

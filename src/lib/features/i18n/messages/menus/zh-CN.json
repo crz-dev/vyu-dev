@@ -207,6 +207,8 @@
   "select.selectedFile": "已选择 {name}",
   "select.selectAll": "全选",
   "select.selectAllAria": "选择所有文件",
+  "select.unselectAll": "取消全选",
+  "select.unselectAllAria": "取消选择所有文件",
   "select.unfavorite": "取消收藏",
   "select.unqueue": "移出队列",
   "select.unqueued_other": "已从队列中移除 {count} 个文件",

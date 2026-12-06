@@ -5,6 +5,7 @@
   import SelectMenu from "$lib/features/menus/SelectMenu.svelte";
   import { slideshow } from "$lib/features/media/slideshow.svelte";
   import { queue } from "$lib/features/media/queue.svelte";
+  import { streamRecording } from "$lib/features/media/streamRecording.svelte";
   import SortMenu from "$lib/features/navigation/SortMenu.svelte";
   import ViewMenu from "$lib/features/navigation/ViewMenu.svelte";
   import CutPanel from "$lib/features/media/CutPanel.svelte";
@@ -13,6 +14,7 @@
   import type { SortMode } from "$lib/shared/constants";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
+  import { isHlsUrl } from "$lib/shared/mediaKind";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { formatByteSize } from "$lib/shared/fileMeta";
   import type { CutRegion } from "$lib/shared/types";
@@ -197,9 +199,11 @@
     clipMenuStyleOverride = "",
     libraryOpen = false,
     selectedCount = 0,
+    allFilesSelected = false,
     selectMenuVisible = false,
     getSelectedPaths,
     onSelectAll,
+    onClearSelection,
     onCloseSelectMenu,
     onSelectMenuMoved,
   }: {
@@ -281,12 +285,25 @@
     clipMenuStyleOverride?: string;
     libraryOpen?: boolean;
     selectedCount?: number;
+    allFilesSelected?: boolean;
     selectMenuVisible?: boolean;
     getSelectedPaths?: () => string[];
     onSelectAll?: () => void;
+    onClearSelection?: () => void;
     onCloseSelectMenu?: () => void;
     onSelectMenuMoved?: () => void;
   } = $props();
+
+  $effect(() => {
+    streamRecording.stopIfSourceChanged(fileSrc);
+  });
+
+  const canRecordSource = $derived(
+    isRemote &&
+      isVideo &&
+      !!fileSrc &&
+      (isHlsUrl(fileSrc) || /^(rtsp|rtmp|udp|rtp):/i.test(fileSrc)),
+  );
 
   let previousLibraryOpen: boolean | null = null;
   $effect(() => {
@@ -964,6 +981,27 @@
           {/if}
         </div>
       {/if}
+      {#if canRecordSource}
+        <div class="zoom-control" transition:fly={{ y: 10, duration: 180 }}>
+          <button
+            class="zoom record-stream tooltip-above"
+            class:recording={streamRecording.active}
+            class:tooltip-hidden={streamRecording.starting}
+            data-tooltip={streamRecording.active
+              ? t("media.recording.stop")
+              : t("media.recording.start")}
+            aria-label={streamRecording.active
+              ? t("media.recording.stop")
+              : t("media.recording.start")}
+            aria-pressed={streamRecording.active}
+            disabled={streamRecording.starting}
+            onclick={() => void streamRecording.toggle(fileSrc, fileName)}
+          >
+            <span class="record-dot" aria-hidden="true"></span>
+            {t("media.recording.short")}
+          </button>
+        </div>
+      {/if}
       {#if !isAudio && fileSrc}
         <div class="zoom-control" transition:fly={{ y: 10, duration: 180 }}>
           <button
@@ -1145,8 +1183,10 @@
 <SelectMenu
   visible={libraryOpen && selectMenuVisible}
   {selectedCount}
+  allSelected={allFilesSelected}
   getSelectedPaths={getSelectedPaths ?? (() => [])}
   {onSelectAll}
+  {onClearSelection}
   onClose={onCloseSelectMenu ?? (() => {})}
   onMoved={onSelectMenuMoved}
 />

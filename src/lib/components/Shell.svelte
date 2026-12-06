@@ -53,6 +53,7 @@
     fileName,
     fileSrc,
     filePath,
+    subtitleBurnPath = "",
     isRemote,
     fileList,
     currentIndex,
@@ -276,6 +277,7 @@
     fileName: string;
     fileSrc: string;
     filePath: string;
+    subtitleBurnPath?: string;
     fileList: string[];
     currentIndex: number;
     isVideo: boolean;
@@ -1009,9 +1011,12 @@
     fullscreen={viewerStateIsFullscreen}
     {libraryOpen}
     selectedCount={library.selectedCount}
+    allFilesSelected={fileList.length > 0 &&
+      fileList.every((path) => library.isSelected(path))}
     {selectMenuVisible}
     getSelectedPaths={library.getSelectedPaths}
     onSelectAll={() => library.selectRange(fileList)}
+    onClearSelection={() => library.clearSelection()}
     onCloseSelectMenu={() => library.clearSelection()}
     onSelectMenuMoved={() => (selectMenuMoved = true)}
   />
@@ -1056,6 +1061,7 @@
     {deletePermanently}
     {fileName}
     {filePath}
+    {subtitleBurnPath}
     {fileExt}
     {fileDimensions}
     {fileSize}

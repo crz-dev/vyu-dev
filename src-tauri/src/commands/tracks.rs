@@ -436,7 +436,9 @@ fn extract_embedded_text(
             finish_cached_output(&temp_path, &output_path)?;
         }
         let text = read_subtitle_text(Path::new(&output_path))?;
-        return parse_text_document(&text, true);
+        let mut document = parse_text_document(&text, true)?;
+        document.source_path = Some(output_path.to_string_lossy().to_string());
+        return Ok(document);
     }
 
     let output_path = cache_dir.join(format!("{key}.vtt"));
@@ -469,7 +471,9 @@ fn extract_embedded_text(
         finish_cached_output(&temp_path, &output_path)?;
     }
     let text = read_subtitle_text(Path::new(&output_path))?;
-    parse_text_document(&text, false)
+    let mut document = parse_text_document(&text, false)?;
+    document.source_path = Some(output_path.to_string_lossy().to_string());
+    Ok(document)
 }
 
 fn pin_bitmap_source(source: &bitmap::BitmapSource) {
@@ -649,11 +653,15 @@ fn prepare_external_subtitle_sync(
     match extension.as_str() {
         "vtt" => {
             let text = read_subtitle_text(input_path)?;
-            parse_text_document(&text, false)
+            let mut document = parse_text_document(&text, false)?;
+            document.source_path = Some(path.to_string());
+            Ok(document)
         }
         "ass" | "ssa" => {
             let text = read_subtitle_text(input_path)?;
-            parse_text_document(&text, true)
+            let mut document = parse_text_document(&text, true)?;
+            document.source_path = Some(path.to_string());
+            Ok(document)
         }
         "srt" => {
             let key = fingerprint(path, "external-subtitle")?;
@@ -688,7 +696,9 @@ fn prepare_external_subtitle_sync(
                 finish_cached_output(&temp_path, &output_path)?;
             }
             let text = read_subtitle_text(Path::new(&output_path))?;
-            parse_text_document(&text, false)
+            let mut document = parse_text_document(&text, false)?;
+            document.source_path = Some(output_path.to_string_lossy().to_string());
+            Ok(document)
         }
         "sup" | "idx" => prepare_external_bitmap(app, input_path, &extension),
         "sub" => {

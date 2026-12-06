@@ -207,6 +207,8 @@
   "select.selectedFile": "{name}を選択中",
   "select.selectAll": "すべて選択",
   "select.selectAllAria": "すべてのファイルを選択",
+  "select.unselectAll": "すべて解除",
+  "select.unselectAllAria": "すべてのファイルの選択を解除",
   "select.unfavorite": "お気に入りから外す",
   "select.unqueue": "キューから削除",
   "select.unqueued_other": "{count} 件のファイルをキューから削除しました",

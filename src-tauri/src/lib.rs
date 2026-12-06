@@ -123,6 +123,8 @@ pub fn run() {
             release_network_file,
             stop_network_stream,
             stop_all_network_streams,
+            start_network_recording,
+            stop_network_recording,
             list_optical_drives,
             read_optical_disc,
             resolve_optical_entry,

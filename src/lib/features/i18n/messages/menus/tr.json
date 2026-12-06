@@ -214,6 +214,8 @@
   "select.selectedFile": "{name} seçildi",
   "select.selectAll": "Tümünü seç",
   "select.selectAllAria": "Tüm dosyaları seç",
+  "select.unselectAll": "Tümünü bırak",
+  "select.unselectAllAria": "Tüm dosyaların seçimini kaldır",
   "select.unfavorite": "Favorilerden çıkar",
   "select.unqueue": "Kuyruktan çıkar",
   "select.unqueued_one": "{count} dosya kuyruktan çıkarıldı",

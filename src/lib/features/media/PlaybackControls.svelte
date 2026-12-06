@@ -74,6 +74,7 @@
     onTsMenuChange,
     tracks,
     onLoadSubtitle,
+    onSearchOnline,
     volumeSliderMode,
     speedSliderMode,
     volumeSliderValue,
@@ -142,6 +143,7 @@
     onTsMenuChange?: (open: boolean) => void;
     tracks: TrackSelectionStore;
     onLoadSubtitle: () => Promise<void>;
+    onSearchOnline: () => void;
     volumeSliderMode: boolean;
     speedSliderMode: boolean;
     volumeSliderValue: number;
@@ -1202,6 +1204,7 @@
             selectedId={tracks.selectedSubtitleId}
             loading={tracks.loadingSubtitle}
             catalogLoading={tracks.loadingTracks}
+            canBurn={!!tracks.subtitleSourcePath}
             error={tracks.subtitleError || tracks.trackError}
             delayMs={tracks.subtitleDelayMs}
             subtitleStyle={tracks.subtitleStyle}
@@ -1212,6 +1215,7 @@
             anchor={subtitleTrackButton}
             onSelect={tracks.selectSubtitle}
             {onLoadSubtitle}
+            {onSearchOnline}
             onAdjustDelay={tracks.adjustSubtitleDelay}
             onSetSize={tracks.setSubtitleSize}
             onSetFileStyles={tracks.setSubtitleUseFileStyles}
@@ -1922,6 +1926,7 @@
           selectedId={tracks.selectedSubtitleId}
           loading={tracks.loadingSubtitle}
           catalogLoading={tracks.loadingTracks}
+          canBurn={!!tracks.subtitleSourcePath}
           error={tracks.subtitleError || tracks.trackError}
           delayMs={tracks.subtitleDelayMs}
           subtitleStyle={tracks.subtitleStyle}
@@ -1932,6 +1937,7 @@
           anchor={subtitleTrackButton}
           onSelect={tracks.selectSubtitle}
           {onLoadSubtitle}
+          {onSearchOnline}
           onAdjustDelay={tracks.adjustSubtitleDelay}
           onSetSize={tracks.setSubtitleSize}
           onSetFileStyles={tracks.setSubtitleUseFileStyles}

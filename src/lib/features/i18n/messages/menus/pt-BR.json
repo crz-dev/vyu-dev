@@ -214,6 +214,8 @@
   "select.selectedFile": "{name} selecionado",
   "select.selectAll": "Selecionar tudo",
   "select.selectAllAria": "Selecionar todos os arquivos",
+  "select.unselectAll": "Desmarcar tudo",
+  "select.unselectAllAria": "Desmarcar todos os arquivos",
   "select.unfavorite": "Desfavoritar",
   "select.unqueue": "Remover da fila",
   "select.unqueued_one": "{count} arquivo removido da fila",
