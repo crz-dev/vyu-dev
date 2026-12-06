@@ -318,6 +318,30 @@ export function createTrackSelection(
     }
   }
 
+  function cycleAudioTrack(direction = 1) {
+    if (audioTracks.length === 0) return;
+    const current = audioTracks.findIndex(
+      (track) => track.index === selectedAudioTrackIndex,
+    );
+    const next =
+      (current + direction + audioTracks.length) % audioTracks.length;
+    void selectAudioTrack(audioTracks[next].index);
+  }
+
+  function cycleSubtitleTrack(direction = 1) {
+    const ids = [
+      "off",
+      ...subtitleTracks
+        .filter((track) => track.supported)
+        .map((track) => `embedded:${track.index}`),
+      ...sidecars.map((sidecar) => `sidecar:${sidecar.path}`),
+    ];
+    if (ids.length <= 1) return;
+    const current = ids.indexOf(selectedSubtitleId);
+    const next = (current + direction + ids.length) % ids.length;
+    void selectSubtitle(ids[next]);
+  }
+
   function restorePlaybackAfterSourceLoad(video: HTMLVideoElement | null) {
     if (!video) return;
     const snapshot = pendingPlaybackRestore;
@@ -606,6 +630,11 @@ export function createTrackSelection(
     get subtitleDocument() {
       return subtitleDocument;
     },
+    get subtitleSourcePath() {
+      return subtitleDocument?.kind === "text"
+        ? (subtitleDocument.sourcePath ?? "")
+        : "";
+    },
     get subtitleOffsetX() {
       return subtitleOffsetX;
     },
@@ -639,6 +668,8 @@ export function createTrackSelection(
     loadFile,
     reset,
     selectAudioTrack,
+    cycleAudioTrack,
+    cycleSubtitleTrack,
     restorePlaybackAfterSourceLoad,
     onVideoSourceError,
     selectSubtitle,

@@ -28,6 +28,7 @@ pub fn text_document(cues: Vec<SubtitleCue>, play_res_x: u32, play_res_y: u32) -
         canvas_height: play_res_y,
         play_res_x,
         play_res_y,
+        source_path: None,
     }
 }
 
@@ -45,5 +46,6 @@ pub fn bitmap_document(
         canvas_height,
         play_res_x: canvas_width,
         play_res_y: canvas_height,
+        source_path: None,
     }
 }

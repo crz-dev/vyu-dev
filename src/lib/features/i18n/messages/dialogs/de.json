@@ -121,6 +121,8 @@
   "dialog.properties.version": "Version",
   "dialog.share.bluetooth": "Bluetooth",
   "dialog.share.browser": "Browser",
+  "dialog.share.burnSubtitles.label": "Untertitel einbrennen",
+  "dialog.share.burnSubtitles.hint": "Die aktive Untertitelspur dauerhaft ins exportierte Video einbrennen.",
   "dialog.share.cast": "Übertragen",
   "dialog.share.clearOutputFolder": "Ausgabeordner zurücksetzen",
   "dialog.share.close": "Schließen",

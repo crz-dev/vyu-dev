@@ -121,6 +121,8 @@
   "dialog.properties.version": "Versión",
   "dialog.share.bluetooth": "Bluetooth",
   "dialog.share.browser": "Navegador",
+  "dialog.share.burnSubtitles.label": "Grabar subtítulos",
+  "dialog.share.burnSubtitles.hint": "Incrustar la pista de subtítulos activa en el vídeo exportado.",
   "dialog.share.cast": "Transmitir",
   "dialog.share.clearOutputFolder": "Restablecer carpeta de salida",
   "dialog.share.close": "Cerrar",

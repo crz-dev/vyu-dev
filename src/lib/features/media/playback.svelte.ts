@@ -259,6 +259,16 @@ export function createPlaybackUI(
     onSpeedChange?.(val);
   }
 
+  function stepPlaybackSpeed(direction: number) {
+    if (direction === 0) return;
+    const index = nearestSpeedStepIndex(playbackSpeed);
+    const next = Math.max(
+      0,
+      Math.min(SPEED_STEPS.length - 1, index + Math.sign(direction)),
+    );
+    setPlaybackSpeed(SPEED_STEPS[next]);
+  }
+
   function setPlaybackRateDirect(val: number) {
     const mediaEl = mediaElRef();
     if (mediaEl) mediaEl.playbackRate = val;
@@ -628,6 +638,7 @@ export function createPlaybackUI(
     startVolumeDrag,
     handleVolumeScroll,
     setPlaybackSpeed,
+    stepPlaybackSpeed,
     setPlaybackRateDirect,
     showSpeedOverlay,
     handleSpeedAreaLeave,

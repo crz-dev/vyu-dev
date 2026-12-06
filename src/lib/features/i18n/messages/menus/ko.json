@@ -207,6 +207,8 @@
   "select.selectedFile": "{name} 선택됨",
   "select.selectAll": "모두 선택",
   "select.selectAllAria": "모든 파일 선택",
+  "select.unselectAll": "모두 선택 해제",
+  "select.unselectAllAria": "모든 파일 선택 해제",
   "select.unfavorite": "즐겨찾기 해제",
   "select.unqueue": "대기열에서 제거",
   "select.unqueued_other": "{count}개 파일을 대기열에서 제거했습니다",

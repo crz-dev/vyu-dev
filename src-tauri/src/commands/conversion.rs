@@ -188,6 +188,17 @@ fn append_webp_quality(args: &mut Vec<String>, preset: &str) {
     }
 }
 
+fn subtitle_filter(path: &Path) -> String {
+    let normalized = path.to_string_lossy().replace('\\', "/");
+    let escaped = normalized
+        .replace(':', "\\:")
+        .replace('\'', "\\'")
+        .replace(',', "\\,")
+        .replace('[', "\\[")
+        .replace(']', "\\]");
+    format!("subtitles='{escaped}'")
+}
+
 fn build_convert_args(
     input: &Path,
     output: &Path,
@@ -196,6 +207,7 @@ fn build_convert_args(
     audio_bitrate: u32,
     preserve_metadata: bool,
     encoder: &str,
+    subtitle_path: Option<&Path>,
 ) -> Vec<String> {
     let mut args: Vec<String> = vec![
         "-y".into(),
@@ -303,6 +315,12 @@ fn build_convert_args(
         _ => {}
     }
 
+    if let Some(subtitle) = subtitle_path {
+        if matches!(ext, "mp4" | "mkv" | "webm") {
+            args.extend(["-vf".into(), subtitle_filter(subtitle)]);
+        }
+    }
+
     if preserve_metadata {
         args.extend([
             "-map_metadata".into(),
@@ -328,12 +346,23 @@ pub async fn convert_media(
     overwrite: bool,
     gpu_encoding: bool,
     hardware_encoder: Option<String>,
+    subtitle_path: Option<String>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let input = PathBuf::from(&path);
         if !input.exists() {
             return Err("Source file does not exist".into());
         }
+        let subtitle = match subtitle_path {
+            Some(subtitle) => {
+                let subtitle = PathBuf::from(subtitle);
+                if !subtitle.is_file() {
+                    return Err("Subtitle file does not exist".into());
+                }
+                Some(subtitle)
+            }
+            None => None,
+        };
 
         let ext = format.to_lowercase();
         let mut output_path = resolve_output_path(
@@ -385,6 +414,7 @@ pub async fn convert_media(
             audio_bitrate,
             preserve_metadata,
             encoder,
+            subtitle.as_deref(),
         );
 
         let output = ffmpeg_command()
@@ -405,6 +435,7 @@ pub async fn convert_media(
                 audio_bitrate,
                 preserve_metadata,
                 "libx264",
+                subtitle.as_deref(),
             );
             let fallback = ffmpeg_command()
                 .args(&fallback_args)
@@ -951,11 +982,42 @@ mod tests {
             192,
             false,
             "libx264",
+            None,
         );
         let joined = args.join(" ");
         assert!(joined.contains("-t 30"));
         assert!(joined.contains("fps=15"));
         assert!(joined.contains("min(1280,iw)"));
         assert!(joined.contains("min(720,ih)"));
+    }
+
+    #[test]
+    fn subtitle_burn_filter_applies_to_video_only() {
+        let subtitle = Path::new(r"C:\subs\my movie.srt");
+        let video = build_convert_args(
+            Path::new("input.mp4"),
+            Path::new("output.mp4"),
+            "mp4",
+            "Balanced",
+            192,
+            false,
+            "libx264",
+            Some(subtitle),
+        );
+        let joined = video.join(" ");
+        assert!(joined.contains("-vf"));
+        assert!(joined.contains("subtitles='C\\:/subs/my movie.srt'"));
+
+        let audio = build_convert_args(
+            Path::new("input.mp4"),
+            Path::new("output.mp3"),
+            "mp3",
+            "Balanced",
+            192,
+            false,
+            "libx264",
+            Some(subtitle),
+        );
+        assert!(!audio.join(" ").contains("subtitles="));
     }
 }

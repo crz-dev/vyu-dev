@@ -79,6 +79,7 @@ struct NetworkInner {
     /// a network-share login.
     credentials: Vec<StoredCredentials>,
     streams: HashMap<String, StreamSession>,
+    recording: Option<RecordingSession>,
 }
 
 struct RegisteredFile {
@@ -98,6 +99,10 @@ struct StoredCredentials {
 struct StreamSession {
     child: Child,
     dir: PathBuf,
+}
+
+struct RecordingSession {
+    child: Child,
 }
 
 #[derive(Clone)]
@@ -1235,6 +1240,111 @@ fn stop_all_streams(inner: &Arc<Mutex<NetworkInner>>) {
     }
 }
 
+fn start_recording(
+    inner: &Arc<Mutex<NetworkInner>>,
+    url: &str,
+    output: &Path,
+) -> Result<(), String> {
+    let busy = inner
+        .lock()
+        .map_err(|_| "Network state is unavailable".to_string())?
+        .recording
+        .is_some();
+    if busy {
+        return Err("A recording is already running".to_string());
+    }
+
+    let mut command = ffmpeg_command();
+    command.args(["-hide_banner", "-loglevel", "error", "-y"]);
+    if url.to_ascii_lowercase().starts_with("rtsp") {
+        command.args(["-rtsp_transport", "tcp"]);
+    }
+    command.args([
+        "-i",
+        url,
+        "-map",
+        "0:v:0?",
+        "-map",
+        "0:a:0?",
+        "-c",
+        "copy",
+        "-fflags",
+        "+genpts",
+    ]);
+    command
+        .arg(output)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Could not start FFmpeg: {error}"))?;
+
+    // Give FFmpeg a moment to fail on a bad source before reporting success.
+    std::thread::sleep(Duration::from_millis(500));
+    if let Ok(Some(_)) = child.try_wait() {
+        return Err("Could not record the stream".to_string());
+    }
+
+    let mut guard = inner
+        .lock()
+        .map_err(|_| "Network state is unavailable".to_string())?;
+    if guard.recording.is_some() {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("A recording is already running".to_string());
+    }
+    guard.recording = Some(RecordingSession { child });
+    Ok(())
+}
+
+fn kill_recording(inner: &Arc<Mutex<NetworkInner>>) {
+    let Ok(mut guard) = inner.lock() else {
+        return;
+    };
+    if let Some(mut session) = guard.recording.take() {
+        let _ = session.child.kill();
+        let _ = session.child.wait();
+    }
+}
+
+fn stop_recording(inner: &Arc<Mutex<NetworkInner>>) -> Result<(), String> {
+    let session = inner
+        .lock()
+        .map_err(|_| "Network state is unavailable".to_string())?
+        .recording
+        .take();
+    let Some(mut session) = session else {
+        return Ok(());
+    };
+
+    if let Some(mut stdin) = session.child.stdin.take() {
+        let _ = stdin.write_all(b"q\n");
+        let _ = stdin.flush();
+    }
+
+    let start = Instant::now();
+    loop {
+        match session.child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if start.elapsed() > Duration::from_secs(5) {
+                    let _ = session.child.kill();
+                    let _ = session.child.wait();
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(_) => {
+                let _ = session.child.kill();
+                let _ = session.child.wait();
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
 // ── Loopback HTTP server ──
 
 fn ensure_server(inner: &Arc<Mutex<NetworkInner>>) -> Result<u16, String> {
@@ -1744,9 +1854,29 @@ pub fn stop_all_network_streams(state: State<'_, NetworkState>) {
     stop_all_streams(&state.inner);
 }
 
+#[tauri::command]
+pub async fn start_network_recording(
+    url: String,
+    output_path: String,
+    state: State<'_, NetworkState>,
+) -> Result<(), String> {
+    let inner = state.inner.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        start_recording(&inner, &url, Path::new(&output_path))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub fn stop_network_recording(state: State<'_, NetworkState>) -> Result<(), String> {
+    stop_recording(&state.inner)
+}
+
 /// Called from the app exit hook; kills any FFmpeg relay still running.
 pub fn shutdown(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<NetworkState>() {
+        kill_recording(&state.inner);
         stop_all_streams(&state.inner);
     }
 }

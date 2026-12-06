@@ -44,6 +44,7 @@ export async function openPlaylistFile(path: string): Promise<boolean> {
   slideshow.stop();
   queue.clear();
   queue.enqueue(tracks);
+  queue.setSourcePlaylist(path);
   const played = await queue.startPlayback();
   if (!played) {
     showToast({
@@ -59,7 +60,7 @@ export async function saveQueueAsPlaylist(): Promise<boolean> {
   if (paths.length === 0) return false;
 
   const selected = await save({
-    defaultPath: "vyu-playlist.m3u",
+    defaultPath: queue.sourcePlaylist ?? "vyu-playlist.m3u",
     filters: [
       { name: "M3U playlist", extensions: ["m3u"] },
       { name: "M3U8 playlist", extensions: ["m3u8"] },

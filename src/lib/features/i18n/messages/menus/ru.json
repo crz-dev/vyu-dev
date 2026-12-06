@@ -228,6 +228,8 @@
   "select.selectedFile": "{name} выбран",
   "select.selectAll": "Выбрать все",
   "select.selectAllAria": "Выбрать все файлы",
+  "select.unselectAll": "Снять выделение",
+  "select.unselectAllAria": "Снять выделение со всех файлов",
   "select.unfavorite": "Убрать из избранного",
   "select.unqueue": "Убрать из очереди",
   "select.unqueued_one": "{count} файл удалён из очереди",

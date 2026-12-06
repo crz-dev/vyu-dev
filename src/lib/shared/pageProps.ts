@@ -143,6 +143,7 @@ export interface PlaybackProps {
   onTsMenuChange: (open: boolean) => void;
   tracks: TrackSelectionStore;
   onLoadSubtitle: () => Promise<void>;
+  onSearchOnline: () => void;
   volumeSliderMode: boolean;
   speedSliderMode: boolean;
   volumeSliderValue: number;

@@ -120,6 +120,8 @@
   "dialog.properties.version": "バージョン",
   "dialog.share.bluetooth": "Bluetooth",
   "dialog.share.browser": "ブラウザー",
+  "dialog.share.burnSubtitles.label": "字幕を焼き込む",
+  "dialog.share.burnSubtitles.hint": "選択中の字幕トラックを書き出し動画に焼き込みます。",
   "dialog.share.cast": "キャスト",
   "dialog.share.clearOutputFolder": "出力フォルダーをリセット",
   "dialog.share.close": "閉じる",

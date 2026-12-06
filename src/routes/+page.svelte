@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
+  import { openUrl as openExternalUrl } from "@tauri-apps/plugin-opener";
   import {
     createPlaybackUI,
     formatTime,
@@ -96,6 +97,7 @@
   import { contextMenuStore } from "$lib/features/menus/contextMenu.svelte";
   import { createGlobalMouseHandler } from "$lib/features/actions/globalMouseHandler";
   import ApplyEditDialog from "$lib/features/dialogs/ApplyEditDialog.svelte";
+  import SubtitleSearchConfirmDialog from "$lib/features/dialogs/SubtitleSearchConfirmDialog.svelte";
   import TransparencyConfirmDialog from "$lib/features/dialogs/TransparencyConfirmDialog.svelte";
   import NetworkDialog from "$lib/features/network/NetworkDialog.svelte";
   import type { OpticalDisc, OpticalEntry } from "$lib/features/media/discApi";
@@ -276,6 +278,9 @@
   const comic = createComic();
   const isGifVideo = $derived(isVideo && getFileExt(filePath) === "gif");
   const trackSelection = createTrackSelection(() => videoEl);
+  const subtitleBurnPath = $derived(
+    isVideo && !isRemote ? trackSelection.subtitleSourcePath : "",
+  );
   let previousTrackPath = "";
 
   $effect(() => {
@@ -287,6 +292,31 @@
     if (path) void trackSelection.loadFile(path);
     else trackSelection.reset();
   });
+
+  let subtitleSearchConfirmOpen = $state(false);
+  let subtitleSearchName = $state("");
+
+  function searchSubtitlesOnline() {
+    if (!isVideo || !filePath || isRemote) return;
+    subtitleSearchName = fileName.replace(/\.[^.]+$/, "");
+    subtitleSearchConfirmOpen = true;
+  }
+
+  async function openSubtitleSearch() {
+    subtitleSearchConfirmOpen = false;
+    const query = encodeURIComponent(subtitleSearchName);
+    try {
+      await openExternalUrl(
+        `https://www.opensubtitles.com/en/search?q=${query}`,
+      );
+    } catch (error) {
+      console.error("Failed to open the subtitle search:", error);
+      showToast({
+        message: t("media.subtitles.searchOnlineFailed"),
+        color: "red",
+      });
+    }
+  }
 
   async function pickSubtitleFile() {
     try {
@@ -817,6 +847,7 @@
       onTsMenuChange: (v: boolean) => (menuStore.tsMenuOpen = v),
       tracks: trackSelection,
       onLoadSubtitle: pickSubtitleFile,
+      onSearchOnline: searchSubtitlesOnline,
       volumeSliderMode: playbackUI.volumeSliderMode || volumeSliderMode,
       speedSliderMode: playbackUI.speedSliderMode || speedSliderMode,
       volumeSliderValue: playbackUI.volumeSliderValue,
@@ -1517,6 +1548,41 @@
       "volume-up": () => setVolume(volume + VOLUME_STEP),
       "volume-down": () => setVolume(volume - VOLUME_STEP),
       mute: toggleMute,
+      "speed-up": () => {
+        if (isTimedMedia()) playbackUI.stepPlaybackSpeed(1);
+      },
+      "speed-down": () => {
+        if (isTimedMedia()) playbackUI.stepPlaybackSpeed(-1);
+      },
+      "next-audio-track": () => {
+        if (isTimedMedia()) trackSelection.cycleAudioTrack(1);
+      },
+      "next-subtitle-track": () => {
+        if (isTimedMedia()) trackSelection.cycleSubtitleTrack(1);
+      },
+      "subtitle-delay-earlier": () => {
+        if (isTimedMedia()) trackSelection.adjustSubtitleDelay(-250);
+      },
+      "subtitle-delay-later": () => {
+        if (isTimedMedia()) trackSelection.adjustSubtitleDelay(250);
+      },
+      "save-frame": () => {
+        if (isVideo) ctxCopyFrameFn();
+      },
+      "zoom-in": () => {
+        if (!isPdf && !isComic && !isAudio) viewer.adjustZoom(10);
+      },
+      "zoom-out": () => {
+        if (!isPdf && !isComic && !isAudio) viewer.adjustZoom(-10);
+      },
+      "zoom-reset": () => {
+        if (!isComic) viewerFx.resetZoom();
+      },
+      "rotate-media": () => {
+        if (!isPdf && !isComic && !isAudio && !isRemote && fileSrc) {
+          editing.rotate(90);
+        }
+      },
       "frame-back": () => {
         if (isVideo) frameStep(-1);
       },
@@ -2505,6 +2571,7 @@
   triggerCut={handleCut}
   {formatTime}
   {isRemote}
+  {subtitleBurnPath}
   queueMenuVisible={menuStore.queueMenuVisible}
   sortMode={sort.mode}
   sortDesc={sort.desc}
@@ -2742,6 +2809,13 @@
   onClose={() => (menuStore.networkOpen = false)}
   onOpen={openUrl}
   onPlayDisc={handleDiscPlay}
+/>
+
+<SubtitleSearchConfirmDialog
+  open={subtitleSearchConfirmOpen}
+  name={subtitleSearchName}
+  onCancel={() => (subtitleSearchConfirmOpen = false)}
+  onConfirm={openSubtitleSearch}
 />
 
 <audio

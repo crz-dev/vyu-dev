@@ -120,6 +120,8 @@
   "dialog.properties.version": "버전",
   "dialog.share.bluetooth": "블루투스",
   "dialog.share.browser": "브라우저",
+  "dialog.share.burnSubtitles.label": "자막 굽기",
+  "dialog.share.burnSubtitles.hint": "선택한 자막 트랙을 내보낸 비디오에 새깁니다.",
   "dialog.share.cast": "전송",
   "dialog.share.clearOutputFolder": "출력 폴더 재설정",
   "dialog.share.close": "닫기",

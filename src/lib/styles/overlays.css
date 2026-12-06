@@ -413,6 +413,9 @@
   backdrop-filter: blur(3px) saturate(85%);
   animation: uiOverlayFadeIn 160ms ease backwards;
 }
+.subtitle-search-confirm {
+  z-index: 10002;
+}
 /* Dialog width scale: big 640 (settings), medium 480 (content dialogs), small 380 (confirmations). About and the PDF signature pad are intentionally unique. */
 .delete-dialog {
   background: color-mix(
@@ -3127,6 +3130,14 @@ main.fullscreen .pdf-page-panel {
 .share-dest-btn.is-set:hover {
   background: var(--yellow-bg-hover);
   color: var(--yellow-soft);
+}
+.share-burn-btn.is-on {
+  color: var(--blue-light);
+  background: var(--blue-bg);
+}
+.share-burn-btn.is-on:hover {
+  background: var(--blue-bg-hover);
+  color: var(--blue-light);
 }
 .share-delete-toggle {
   position: relative;
@@ -7950,6 +7961,9 @@ main.fullscreen .pdf-page-panel {
 
 [data-theme="light"] .share-dest-btn.is-set {
   background: var(--yellow-bg);
+}
+[data-theme="light"] .share-burn-btn.is-on {
+  background: var(--blue-bg);
 }
 
 [data-theme="light"] .share-delete-toggle.is-on {

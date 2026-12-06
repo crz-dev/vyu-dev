@@ -143,6 +143,7 @@ export interface SubtitleDocument {
   canvasHeight: number;
   playResX: number;
   playResY: number;
+  sourcePath?: string | null;
 }
 
 export type SubtitleSize = "small" | "default" | "large";

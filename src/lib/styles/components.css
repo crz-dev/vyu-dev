@@ -3375,6 +3375,56 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 .subtitle-position-setting {
   gap: 6px;
 }
+.subtitle-burn-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  margin-top: 2px;
+  padding-top: 7px;
+  border-top: 0.5px solid var(--bg-border);
+}
+.subtitle-burn-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 0.5px solid transparent;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-secondary);
+  font-family: var(--font-family);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+}
+.subtitle-burn-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+}
+.subtitle-burn-btn.is-on {
+  color: var(--red);
+  background: var(--red-bg);
+  border-color: var(--red-border);
+}
+.subtitle-burn-btn.is-on:hover {
+  background: var(--red-bg-hover);
+  color: var(--red-soft);
+}
+.subtitle-burn-warning {
+  margin: 0;
+  color: var(--red-soft);
+  font-size: 9px;
+  line-height: 1.3;
+  text-align: center;
+}
 .subtitle-position-meta {
   display: flex;
   align-items: center;
@@ -3506,6 +3556,34 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   background: var(--yellow-bg-hover);
 }
 .subtitle-nearby-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.subtitle-online-search {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 26px;
+  padding: 3px 8px;
+  border: 0.5px solid transparent;
+  border-radius: 6px;
+  background: var(--blue-bg);
+  color: var(--blue-light);
+  font-family: var(--font-family);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.subtitle-online-search:hover:not(:disabled) {
+  background: var(--blue-bg-hover);
+  color: var(--blue-lighter);
+}
+.subtitle-online-search:disabled {
   opacity: 0.45;
   cursor: default;
 }

@@ -16,6 +16,18 @@
   }
 }
 
+@keyframes recordPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
 @keyframes volumeBarIn {
   from {
     opacity: 0;

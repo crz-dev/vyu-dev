@@ -121,6 +121,8 @@
   "dialog.properties.version": "Sürüm",
   "dialog.share.bluetooth": "Bluetooth",
   "dialog.share.browser": "Tarayıcı",
+  "dialog.share.burnSubtitles.label": "Altyazıları videoya işle",
+  "dialog.share.burnSubtitles.hint": "Etkin altyazı parçasını dışa aktarılan videoya işle.",
   "dialog.share.cast": "Yayınla",
   "dialog.share.clearOutputFolder": "Çıktı klasörünü sıfırla",
   "dialog.share.close": "Kapat",

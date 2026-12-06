@@ -19,6 +19,8 @@
     selectedCount,
     getSelectedPaths,
     onSelectAll,
+    onClearSelection,
+    allSelected = false,
     onClose,
     onMoved,
   }: {
@@ -26,6 +28,8 @@
     selectedCount: number;
     getSelectedPaths: () => string[];
     onSelectAll?: () => void;
+    onClearSelection?: () => void;
+    allSelected?: boolean;
     onClose: () => void;
     onMoved?: () => void;
   } = $props();
@@ -232,12 +236,17 @@
           class="select-all-btn"
           onclick={(e) => {
             e.stopPropagation();
-            onSelectAll?.();
+            if (allSelected) onClearSelection?.();
+            else onSelectAll?.();
           }}
           onmousedown={(e) => e.stopPropagation()}
-          aria-label={t("menus.select.selectAllAria")}
+          aria-label={allSelected
+            ? t("menus.select.unselectAllAria")
+            : t("menus.select.selectAllAria")}
         >
-          {t("menus.select.selectAll")}
+          {allSelected
+            ? t("menus.select.unselectAll")
+            : t("menus.select.selectAll")}
         </button>
       {/if}
     </div>

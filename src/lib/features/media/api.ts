@@ -364,6 +364,7 @@ export interface ConversionOptions {
   gpuEncoding?: boolean;
   coverArtMode?: string;
   preset?: string;
+  subtitlePath?: string;
 }
 
 export interface FfmpegInfo {
@@ -393,6 +394,7 @@ export async function invokeConvertMedia(
     overwrite: options.overwrite ?? false,
     gpuEncoding: options.gpuEncoding ?? false,
     hardwareEncoder: "auto",
+    subtitlePath: options.subtitlePath ?? null,
   });
 }
 

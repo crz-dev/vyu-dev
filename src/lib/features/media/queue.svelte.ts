@@ -11,6 +11,7 @@ type QueuePlayer = (path: string, opts?: QueuePlayOptions) => Promise<void>;
 function createQueue() {
   let items = $state<string[]>(loadQueue());
   let history = $state<string[]>([]);
+  let sourcePlaylist = $state<string | null>(null);
   let player: QueuePlayer = async () => {};
   let getCurrentPath: () => string = () => "";
   let advancing = false;
@@ -29,7 +30,12 @@ function createQueue() {
 
   function setItems(next: string[]) {
     items = next;
+    if (next.length === 0) sourcePlaylist = null;
     saveQueue(next);
+  }
+
+  function setSourcePlaylist(path: string | null) {
+    sourcePlaylist = path;
   }
 
   function enqueue(paths: string[]): number {
@@ -40,7 +46,12 @@ function createQueue() {
       seen.add(path);
       next.push(path);
     }
-    if (next.length > 0) setItems([...items, ...next]);
+    if (next.length > 0) {
+      // Adding tracks to a loaded playlist starts a new list, so do not
+      // default the next save back to the playlist that was opened.
+      if (items.length > 0) sourcePlaylist = null;
+      setItems([...items, ...next]);
+    }
     return next.length;
   }
 
@@ -184,6 +195,10 @@ function createQueue() {
     get canGoPrevious() {
       return history.length > 0;
     },
+    get sourcePlaylist() {
+      return sourcePlaylist;
+    },
+    setSourcePlaylist,
     configure,
     enqueue,
     remove,

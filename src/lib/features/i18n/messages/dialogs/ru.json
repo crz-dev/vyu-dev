@@ -123,6 +123,8 @@
   "dialog.properties.version": "Версия",
   "dialog.share.bluetooth": "Bluetooth",
   "dialog.share.browser": "Браузер",
+  "dialog.share.burnSubtitles.label": "Вшить субтитры",
+  "dialog.share.burnSubtitles.hint": "Впечатать активную дорожку субтитров в экспортируемое видео.",
   "dialog.share.cast": "Трансляция",
   "dialog.share.clearOutputFolder": "Сбросить папку вывода",
   "dialog.share.close": "Закрыть",

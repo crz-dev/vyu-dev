@@ -120,6 +120,8 @@
   "dialog.properties.version": "版本",
   "dialog.share.bluetooth": "蓝牙",
   "dialog.share.browser": "浏览器",
+  "dialog.share.burnSubtitles.label": "烧录字幕",
+  "dialog.share.burnSubtitles.hint": "将当前字幕轨道烧录到导出的视频中。",
   "dialog.share.cast": "投射",
   "dialog.share.clearOutputFolder": "重置输出文件夹",
   "dialog.share.close": "关闭",

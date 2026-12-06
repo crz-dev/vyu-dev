@@ -117,6 +117,9 @@ pub struct SubtitleDocument {
     pub canvas_height: u32,
     pub play_res_x: u32,
     pub play_res_y: u32,
+    /// On-disk text subtitle file for burn-in; absent for bitmap cues.
+    #[serde(default)]
+    pub source_path: Option<String>,
 }
 
 #[derive(serde::Deserialize, Clone)]

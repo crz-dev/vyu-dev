@@ -677,9 +677,7 @@
       ? 'none'
       : markup.drawActive || markup.selectActive || markup.removeActive
         ? markup.cursorStyle
-        : !isVideo
-          ? style.panCursor
-          : 'default'}"
+        : style.panCursor}"
     role="presentation"
   >
     {#if isComic && fileSrc}

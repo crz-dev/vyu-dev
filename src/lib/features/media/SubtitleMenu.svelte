@@ -13,6 +13,7 @@
     SubtitleStyleSettings,
   } from "$lib/shared/types";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { subtitleBurn } from "$lib/features/media/subtitleBurn.svelte";
 
   const t = locale.t;
 
@@ -24,6 +25,7 @@
     selectedId,
     loading,
     catalogLoading,
+    canBurn = false,
     error,
     delayMs,
     subtitleStyle,
@@ -34,6 +36,7 @@
     anchor,
     onSelect,
     onLoadSubtitle,
+    onSearchOnline,
     onAdjustDelay,
     onSetSize,
     onSetFileStyles,
@@ -54,6 +57,7 @@
     selectedId: string;
     loading: boolean;
     catalogLoading: boolean;
+    canBurn?: boolean;
     error: string;
     delayMs: number;
     subtitleStyle: SubtitleStyleSettings;
@@ -64,6 +68,7 @@
     anchor?: HTMLElement | null;
     onSelect: (id: string) => Promise<void>;
     onLoadSubtitle: () => Promise<void>;
+    onSearchOnline: () => void;
     onAdjustDelay: (deltaMs: number) => void;
     onSetSize: (size: SubtitleSize) => void;
     onSetFileStyles: (enabled: boolean) => void;
@@ -981,6 +986,54 @@
                   <p class="subtitle-hint">
                     {t("media.subtitles.positionHint")}
                   </p>
+
+                  {#if canBurn}
+                    <div class="subtitle-burn-section">
+                      <button
+                        type="button"
+                        class="subtitle-burn-btn"
+                        class:is-on={subtitleBurn.enabled}
+                        aria-pressed={subtitleBurn.enabled}
+                        aria-label={subtitleBurn.enabled
+                          ? t("media.subtitles.burnDisable")
+                          : t("media.subtitles.burnEnable")}
+                        title={subtitleBurn.enabled
+                          ? t("media.subtitles.burnDisable")
+                          : t("media.subtitles.burnEnable")}
+                        onclick={() => subtitleBurn.toggle()}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          aria-hidden="true"
+                        >
+                          <rect
+                            x="3"
+                            y="5"
+                            width="18"
+                            height="14"
+                            rx="3"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                          />
+                          <path
+                            d="M7 14h4M13 14h4"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                            stroke-linecap="round"
+                          />
+                        </svg>
+                        <span>{t("media.subtitles.burn")}</span>
+                      </button>
+                      {#if subtitleBurn.enabled}
+                        <p class="subtitle-burn-warning" role="status">
+                          {t("media.subtitles.burnWarning")}
+                        </p>
+                      {/if}
+                    </div>
+                  {/if}
                 </div>
               {:else}
                 <div class="track-menu-setting">
@@ -1085,6 +1138,30 @@
                       />
                     </svg>
                     <span>{t("media.subtitles.add")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="subtitle-online-search"
+                    disabled={loading}
+                    title={t("media.subtitles.searchOnlineHint")}
+                    onclick={onSearchOnline}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                      <circle
+                        cx="11"
+                        cy="11"
+                        r="7"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      />
+                      <path
+                        d="m20 20-3.5-3.5"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                    <span>{t("media.subtitles.searchOnline")}</span>
                   </button>
                 </div>
               {/if}

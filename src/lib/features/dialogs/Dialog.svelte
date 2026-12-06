@@ -41,6 +41,7 @@
     type PhoneShareInfo,
   } from "$lib/features/dialogs/api";
   import { conversionPrefs } from "$lib/features/media/conversionPrefs.svelte";
+  import { subtitleBurn } from "$lib/features/media/subtitleBurn.svelte";
   import { queue } from "$lib/features/media/queue.svelte";
   import { library } from "$lib/features/library/library.svelte";
   import { bouncePropRows } from "./propRows";
@@ -111,6 +112,7 @@
     deletePermanently,
     fileName,
     filePath,
+    subtitleBurnPath = "",
     fileExt,
     fileDimensions,
     fileSize,
@@ -197,6 +199,7 @@
     deletePermanently: boolean;
     fileName: string;
     filePath: string;
+    subtitleBurnPath?: string;
     fileExt: () => string;
     fileDimensions: string;
     fileSize: string;
@@ -352,6 +355,10 @@
       gpuEncoding: conversionPrefs.gpuEncoding,
       coverArtMode: conversionPrefs.coverArtMode,
       preset: conversionPreset(),
+      subtitlePath:
+        subtitleBurn.enabled && isVideo && subtitleBurnPath
+          ? subtitleBurnPath
+          : undefined,
     };
   }
 
@@ -904,6 +911,11 @@
       const sourceExt = fileExt().toLowerCase().replace(".", "");
       const isImage = !isVideo && !isAudio && !isPdf;
       const isWaveformConvert = isAudio && format === "mp4";
+      const burnActive =
+        subtitleBurn.enabled &&
+        isVideo &&
+        !!subtitleBurnPath &&
+        ["mp4", "mkv", "webm"].includes(format);
 
       if (isWaveformConvert) {
         convertingFormat = format;
@@ -913,7 +925,7 @@
         });
       }
 
-      if (sourceExt === format) {
+      if (sourceExt === format && !burnActive) {
         if (outputPath) {
           await invokeCopyFile(filePath, outputPath);
           resultPath = outputPath;
@@ -4009,6 +4021,34 @@
       </div>
 
       <div class="share-dest-bar">
+        {#if subtitleBurnPath}
+          <button
+            class="share-dest-btn share-burn-btn"
+            class:is-on={subtitleBurn.enabled}
+            aria-label={t("dialogs.dialog.share.burnSubtitles.label")}
+            aria-pressed={subtitleBurn.enabled}
+            data-share-tip={t("dialogs.dialog.share.burnSubtitles.hint")}
+            onclick={() => subtitleBurn.toggle()}
+          >
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="5" width="18" height="14" rx="3" />
+              <path d="M7 14h4M13 14h4" />
+            </svg>
+            <span class="share-dest-name">
+              {t("dialogs.dialog.share.burnSubtitles.label")}
+            </span>
+          </button>
+        {/if}
         <button
           class="share-dest-btn"
           class:is-set={!!conversionPrefs.outputDir}
