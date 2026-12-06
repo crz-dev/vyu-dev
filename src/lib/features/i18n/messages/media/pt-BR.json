@@ -196,6 +196,7 @@
   "subtitles.positionReset": "Posição das legendas redefinida.",
   "subtitles.preparing": "Preparando legendas…",
   "subtitles.reset": "Redefinir",
+  "subtitles.resetTiming": "Redefinir o tempo das legendas",
   "subtitles.resetPosition": "Redefinir posição",
   "subtitles.size": "Tamanho do texto",
   "subtitles.sizeAria": "Tamanho do texto das legendas",
@@ -289,9 +290,12 @@
   "subtitles.burnEnable": "Gravar legendas nos vídeos exportados",
   "subtitles.burnDisable": "Parar de gravar legendas nas exportações",
   "subtitles.burnWarning": "As exportações gravarão as legendas permanentemente no vídeo.",
+  "subtitles.fileStylesHint": "Usa o estilo do próprio arquivo de legendas.",
+  "subtitles.burnHint": "Aplica-se a exportações MP4, MKV e WebM.",
+  "subtitles.burnUnavailable": "Somente legendas de texto.",
   "subtitles.searchOnlineConfirmTitle": "Abrir pesquisa de legendas?",
   "subtitles.searchOnlineConfirmBody": "O navegador padrão será aberto e pesquisará “{name}” no OpenSubtitles.",
-  "subtitles.searchOnlineConfirm": "Abrir navegador",
+  "subtitles.searchOnlineConfirm": "Abrir link",
   "subtitles.resetStyle": "Redefinir estilo personalizado",
   "markers.heading": "Marcadores"
 }

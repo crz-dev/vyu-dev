@@ -3289,8 +3289,31 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   display: flex;
   flex-direction: column;
 }
+.subtitle-panel-view[data-size="small"] {
+  height: 82px;
+}
+.subtitle-panel-view[data-size="big"] {
+  height: 220px;
+}
+.subtitle-panel-view > .track-menu-setting {
+  flex: 1;
+}
+.subtitle-panel-view[data-size="big"] .subtitle-style-card,
+.subtitle-panel-view[data-size="big"] .subtitle-nearby-card {
+  flex: 1;
+  min-height: 0;
+}
+.subtitle-panel-view[data-size="big"] .subtitle-style-preview {
+  margin-top: auto;
+}
 .subtitle-style-setting {
   gap: 4px;
+}
+.subtitle-style-card {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 5px;
+  gap: 3px;
 }
 .subtitle-mode-switch {
   width: 100%;
@@ -3347,6 +3370,7 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  padding: 5px;
 }
 .subtitle-timing-state {
   color: var(--text-muted);
@@ -3356,14 +3380,6 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .subtitle-timing-state.active {
   color: var(--blue-light);
-}
-.subtitle-timing-quick {
-  width: 100%;
-  box-sizing: border-box;
-}
-.subtitle-timing-quick .pill-btn {
-  padding-block: 3px;
-  font-size: 9.5px;
 }
 .subtitle-hint {
   margin: 0;
@@ -3375,14 +3391,30 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 .subtitle-position-setting {
   gap: 6px;
 }
+.subtitle-position-step-group {
+  width: 120px;
+  height: 26px;
+  margin-inline: auto;
+}
+.subtitle-position-step-group .pill-btn {
+  padding: 2px 4px;
+  font-size: 10.5px;
+}
+.subtitle-position-pad-card {
+  align-items: center;
+  justify-content: center;
+  width: 112px;
+  height: 112px;
+  padding: 3px;
+  margin-inline: auto;
+  border-radius: 10px;
+}
+
 .subtitle-burn-section {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   width: 100%;
-  margin-top: 2px;
-  padding-top: 7px;
-  border-top: 0.5px solid var(--bg-border);
 }
 .subtitle-burn-btn {
   display: flex;
@@ -3405,9 +3437,10 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
     color 0.15s,
     border-color 0.15s;
 }
-.subtitle-burn-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-primary);
+.subtitle-burn-btn:hover:not(:disabled) {
+  background: var(--red-bg);
+  color: var(--red);
+  border-color: var(--red-border);
 }
 .subtitle-burn-btn.is-on {
   color: var(--red);
@@ -3418,28 +3451,22 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   background: var(--red-bg-hover);
   color: var(--red-soft);
 }
-.subtitle-burn-warning {
-  margin: 0;
-  color: var(--red-soft);
-  font-size: 9px;
-  line-height: 1.3;
-  text-align: center;
+.subtitle-burn-btn.is-unavailable {
+  opacity: 0.45;
+  cursor: default;
 }
-.subtitle-position-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  width: 100%;
+.subtitle-burn-btn.is-unavailable:hover {
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--text-secondary);
+  border-color: transparent;
 }
 .subtitle-position-readout {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
+  width: 100%;
   color: var(--text-muted);
   font-size: 10px;
+  line-height: 12px;
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
+  text-align: center;
   white-space: nowrap;
 }
 .subtitle-step-group {
@@ -3454,20 +3481,20 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
 }
 .subtitle-position-pad {
   display: grid;
-  grid-template-columns: repeat(3, 26px);
-  grid-template-rows: repeat(3, 26px);
-  gap: 3px;
+  grid-template-columns: repeat(3, 32px);
+  grid-template-rows: repeat(3, 32px);
+  gap: 4px;
   justify-content: center;
 }
 .subtitle-nudge {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0.5px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.055);
   color: var(--text-secondary);
   cursor: pointer;
@@ -3508,12 +3535,14 @@ main.fs-controls-hidden .thumbnail-bar.fullscreen {
   grid-area: 2 / 2;
   align-self: center;
   justify-self: center;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--bg-shimmer);
 }
 .subtitle-nearby-card {
+  justify-content: flex-start;
+  min-height: 0;
   max-height: 170px;
   overflow-y: auto;
   scrollbar-width: none;

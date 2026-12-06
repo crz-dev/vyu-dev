@@ -416,6 +416,52 @@
 .subtitle-search-confirm {
   z-index: 10002;
 }
+.subtitle-search-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.subtitle-search-message {
+  margin: 0;
+}
+.subtitle-search-url {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0.5px solid var(--blue-border-subtle);
+  border-radius: 6px;
+  background: var(--blue-bg-subtle);
+  color: var(--blue-light);
+  font-family: var(--font-family);
+  font-size: 10.5px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s ease;
+}
+.subtitle-search-url:hover {
+  background: var(--blue-bg);
+  border-color: var(--blue-border);
+  transform: translateY(-1px);
+}
+.subtitle-search-url:active {
+  transform: translateY(0) scale(0.995);
+}
+.subtitle-search-url:focus-visible {
+  outline: 1px solid var(--blue-border-strong);
+  outline-offset: 1px;
+}
+.subtitle-search-url svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
 /* Dialog width scale: big 640 (settings), medium 480 (content dialogs), small 380 (confirmations). About and the PDF signature pad are intentionally unique. */
 .delete-dialog {
   background: color-mix(

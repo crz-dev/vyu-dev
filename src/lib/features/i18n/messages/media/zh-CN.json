@@ -193,6 +193,7 @@
   "subtitles.positionReset": "字幕位置已重置。",
   "subtitles.preparing": "正在准备字幕…",
   "subtitles.reset": "重置",
+  "subtitles.resetTiming": "重置字幕时间",
   "subtitles.resetPosition": "重置位置",
   "subtitles.size": "文字大小",
   "subtitles.sizeAria": "字幕文字大小",
@@ -285,9 +286,12 @@
   "subtitles.burnEnable": "将字幕烧录到导出的视频中",
   "subtitles.burnDisable": "停止将字幕烧录到导出文件",
   "subtitles.burnWarning": "导出的视频会将字幕永久烧录到画面中。",
+  "subtitles.fileStylesHint": "使用字幕文件自带的样式。",
+  "subtitles.burnHint": "适用于 MP4、MKV 和 WebM 导出。",
+  "subtitles.burnUnavailable": "仅支持文本字幕。",
   "subtitles.searchOnlineConfirmTitle": "打开字幕搜索？",
   "subtitles.searchOnlineConfirmBody": "这将打开默认浏览器，并在 OpenSubtitles 上搜索“{name}”。",
-  "subtitles.searchOnlineConfirm": "打开浏览器",
+  "subtitles.searchOnlineConfirm": "打开链接",
   "subtitles.resetStyle": "重置自定义样式",
   "markers.heading": "标记"
 }

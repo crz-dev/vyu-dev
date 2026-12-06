@@ -193,6 +193,7 @@
   "subtitles.positionReset": "자막 위치를 초기화했습니다.",
   "subtitles.preparing": "자막을 준비하는 중…",
   "subtitles.reset": "재설정",
+  "subtitles.resetTiming": "자막 타이밍 초기화",
   "subtitles.resetPosition": "위치 초기화",
   "subtitles.size": "텍스트 크기",
   "subtitles.sizeAria": "자막 텍스트 크기",
@@ -285,9 +286,12 @@
   "subtitles.burnEnable": "내보낸 비디오에 자막 굽기",
   "subtitles.burnDisable": "내보내기에 자막 굽기 중지",
   "subtitles.burnWarning": "내보낸 비디오에 자막이 영구적으로 새겨집니다.",
+  "subtitles.fileStylesHint": "자막 파일의 스타일을 사용합니다.",
+  "subtitles.burnHint": "MP4, MKV, WebM 내보내기에 적용됩니다.",
+  "subtitles.burnUnavailable": "텍스트 자막만 지원합니다.",
   "subtitles.searchOnlineConfirmTitle": "자막 검색을 여시겠습니까?",
   "subtitles.searchOnlineConfirmBody": "기본 브라우저에서 OpenSubtitles를 열고 “{name}”을(를) 검색합니다.",
-  "subtitles.searchOnlineConfirm": "브라우저 열기",
+  "subtitles.searchOnlineConfirm": "링크 열기",
   "subtitles.resetStyle": "사용자 지정 스타일 초기화",
   "markers.heading": "마커"
 }
