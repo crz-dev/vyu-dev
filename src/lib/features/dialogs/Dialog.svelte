@@ -44,6 +44,10 @@
   import { subtitleBurn } from "$lib/features/media/subtitleBurn.svelte";
   import { queue } from "$lib/features/media/queue.svelte";
   import { library } from "$lib/features/library/library.svelte";
+  import {
+    invalidatePath,
+    requestThumbnail,
+  } from "$lib/services/thumbnailCache.svelte";
   import { bouncePropRows } from "./propRows";
   import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
   import { invokeOpenDefaultAppsSettings } from "$lib/features/system/api";
@@ -609,6 +613,9 @@
     coverSaving = true;
     try {
       await invokeSaveCoverArt(filePath, target);
+      invalidatePath(target);
+      requestThumbnail(target);
+      library.triggerRescan();
       showToast({
         message: t("dialogs.dialog.toast.coverSaved"),
         color: "green",
@@ -961,6 +968,11 @@
           outputPath,
           conversionOptions(),
         );
+      }
+      if (resultPath) {
+        invalidatePath(resultPath);
+        requestThumbnail(resultPath);
+        library.triggerRescan();
       }
       showToast({
         message: t("dialogs.dialog.toast.savedAs", {

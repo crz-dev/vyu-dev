@@ -365,6 +365,10 @@ export async function invokeGetClipboardFilePath(): Promise<string | null> {
   return invoke("get_clipboard_file_path");
 }
 
+export async function invokeGetClipboardImagePath(): Promise<string | null> {
+  return invoke("get_clipboard_image_path");
+}
+
 export async function invokeGetClipboardText(): Promise<string | null> {
   return invoke("get_clipboard_text");
 }

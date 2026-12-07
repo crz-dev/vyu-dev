@@ -101,6 +101,31 @@ pub fn decode_image_bytes(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     image::DynamicImage::from_decoder(decoder).map_err(image_error_string)
 }
 
+/// Flatten an alpha channel onto black. JPEG cannot store alpha, and ignoring
+/// the channel preserves the RGB of fully transparent pixels (usually white),
+/// which made transparent cover padding look like opaque white bars.
+pub fn flatten_alpha_over_black(img: &image::DynamicImage) -> Option<image::DynamicImage> {
+    if !img.color().has_alpha() {
+        return None;
+    }
+    let rgba = img.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let mut rgb = image::RgbImage::new(width, height);
+    for (x, y, pixel) in rgba.enumerate_pixels() {
+        let alpha = pixel[3] as u32;
+        rgb.put_pixel(
+            x,
+            y,
+            image::Rgb([
+                ((pixel[0] as u32 * alpha + 127) / 255) as u8,
+                ((pixel[1] as u32 * alpha + 127) / 255) as u8,
+                ((pixel[2] as u32 * alpha + 127) / 255) as u8,
+            ]),
+        );
+    }
+    Some(image::DynamicImage::ImageRgb8(rgb))
+}
+
 /// Copy a file into the Vyu temp `originals` folder so an in-place rewrite can
 /// be recovered. A failed copy leaves no partial backup behind.
 pub fn backup_original(path: &Path) -> Result<(), String> {
@@ -473,6 +498,9 @@ pub fn find_embedded_jpeg_stream(input: &str) -> Option<u32> {
 }
 
 pub fn format_data_url(bytes: &[u8]) -> String {
+    if bytes.is_empty() {
+        return String::new();
+    }
     use base64::Engine as _;
     let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
     format!("data:image/jpeg;base64,{b64}")
@@ -613,6 +641,28 @@ mod tests {
         assert_eq!(limits.max_image_width, Some(32_768));
         assert_eq!(limits.max_image_height, Some(32_768));
         assert_eq!(limits.max_alloc, Some(512 * 1024 * 1024));
+    }
+
+    #[test]
+    fn empty_thumbnail_bytes_are_not_a_data_url() {
+        assert_eq!(format_data_url(&[]), "");
+        assert!(format_data_url(&[1, 2, 3]).starts_with("data:image/jpeg;base64,"));
+    }
+
+    #[test]
+    fn flattens_alpha_onto_black() {
+        let mut rgba = image::RgbaImage::new(4, 4);
+        for y in 1..3 {
+            for x in 1..3 {
+                rgba.put_pixel(x, y, image::Rgba([200, 40, 20, 255]));
+            }
+        }
+        let img = image::DynamicImage::ImageRgba8(rgba);
+        let flat = flatten_alpha_over_black(&img).expect("alpha image");
+        let rgb = flat.to_rgb8();
+        assert_eq!(rgb.get_pixel(0, 0)[0], 0);
+        assert_eq!(rgb.get_pixel(1, 1)[0], 200);
+        assert_eq!(rgb.get_pixel(1, 1)[1], 40);
     }
 
     #[test]

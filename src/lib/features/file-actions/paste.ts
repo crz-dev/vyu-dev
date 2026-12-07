@@ -7,6 +7,7 @@ import {
 } from "$lib/shared/mediaKind";
 import {
   invokeGetClipboardFilePath,
+  invokeGetClipboardImagePath,
   invokeGetClipboardText,
   invokeCopyFile,
   invokeWriteTempFile,
@@ -114,6 +115,15 @@ export function createPasteHandler(deps: PasteDeps) {
       }
       return;
     }
+
+    // Image-only clipboard (screenshot, or an image copied from Vyu itself).
+    try {
+      const clipboardImage = await invokeGetClipboardImagePath();
+      if (clipboardImage) {
+        await deps.loadFile(clipboardImage);
+        return;
+      }
+    } catch {}
 
     // WebView2's paste event has no data outside editable contexts, so the
     // clipboard text is read through the backend when the event is empty.

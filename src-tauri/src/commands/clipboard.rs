@@ -136,6 +136,41 @@ pub async fn get_clipboard_text() -> Option<String> {
     .unwrap_or(None)
 }
 
+/// Materialize an image-only clipboard as a temp PNG. WebView2 exposes no file
+/// entry for native CF_DIB images, so this is what lets paste-back work.
+#[tauri::command]
+pub async fn get_clipboard_image_path() -> Option<String> {
+    const MAX_CLIPBOARD_PIXELS: usize = 64_000_000;
+
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut clipboard = arboard::Clipboard::new().ok()?;
+        let image = clipboard.get_image().ok()?;
+        if image.width == 0 || image.height == 0 {
+            return None;
+        }
+        if image.width.checked_mul(image.height)? > MAX_CLIPBOARD_PIXELS {
+            return None;
+        }
+        let rgba = image::RgbaImage::from_raw(
+            image.width as u32,
+            image.height as u32,
+            image.bytes.into_owned(),
+        )?;
+
+        let dir = std::env::temp_dir().join("Vyu-temp");
+        fs::create_dir_all(&dir).ok()?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_nanos();
+        let target = dir.join(format!("clipboard-{stamp}.png"));
+        rgba.save(&target).ok()?;
+        Some(target.to_string_lossy().to_string())
+    })
+    .await
+    .unwrap_or(None)
+}
+
 fn get_clipboard_file_path_sync() -> Option<String> {
     #[cfg(target_os = "windows")]
     {

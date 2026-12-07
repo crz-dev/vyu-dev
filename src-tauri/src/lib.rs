@@ -109,6 +109,7 @@ pub fn run() {
             clear_backups,
             get_clipboard_file_path,
             get_clipboard_text,
+            get_clipboard_image_path,
             export_edited_media,
             convert_media,
             get_ffmpeg_info,
@@ -268,6 +269,33 @@ pub fn run() {
             // Silently clean orphaned thumbnail cache entries in background at startup
             let cache_dir = commands::thumbnail::thumb_cache_dir(app.handle()).to_path_buf();
             std::thread::spawn(move || {
+                // Drop legacy thumbnail entries so white-alpha covers are not
+                // served from the old cache. Preview frames (`_pv2_`) stay.
+                let version_marker = cache_dir.join(".thumb-v2");
+                if !version_marker.exists() {
+                    if let Ok(entries) = fs::read_dir(&cache_dir) {
+                        for entry in entries.flatten() {
+                            let path = entry.path();
+                            let is_thumb_file = path
+                                .extension()
+                                .and_then(|ext| ext.to_str())
+                                .map(|ext| ext == "jpg" || ext == "src")
+                                .unwrap_or(false);
+                            if !is_thumb_file {
+                                continue;
+                            }
+                            let name = path
+                                .file_name()
+                                .map(|name| name.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            if !name.contains("_v2_") && !name.contains("_pv2_") {
+                                let _ = fs::remove_file(&path);
+                            }
+                        }
+                    }
+                    let _ = fs::write(&version_marker, b"");
+                }
+
                 // Defer 5s — avoids I/O contention during app init
                 std::thread::sleep(Duration::from_secs(5));
                 if cache_dir.exists() {
