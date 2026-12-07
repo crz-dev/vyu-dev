@@ -10,7 +10,7 @@ use crate::constants::{
     PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST, PLAYBACK_TRANSCODE_VIDEO_EXTS_RUST, RAW_IMAGE_EXTS_RUST,
     REMUX_VIDEO_EXTS_RUST,
 };
-use crate::util::{check_cache, ffmpeg_command, hash_path_xxh3, open_image_auto};
+use crate::util::{check_cache, ffmpeg_command, flatten_alpha_over_black, hash_path_xxh3, open_image_auto};
 use crate::types::ThumbState;
 
 const DISPLAY_CACHE_MAX: u64 = 2 * 1024 * 1024 * 1024;
@@ -283,16 +283,21 @@ pub async fn prepare_display_image(
         } else {
             let img = open_image_auto(Path::new(&path_clone))
                 .map_err(|e| format!("Failed to decode {} for display: {e}", ext_clone))?;
+            // Prepared display images are JPEGs, which cannot carry alpha.
+            // Flatten onto black so transparent pixels do not become white.
+            let flattened = flatten_alpha_over_black(&img);
+            let source = flattened.as_ref().unwrap_or(&img);
+            let rgb = source.to_rgb8();
 
             let mut jpeg_bytes: Vec<u8> = Vec::new();
             let mut encoder =
                 image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, 85);
             encoder
                 .encode(
-                    img.as_bytes(),
-                    img.width(),
-                    img.height(),
-                    img.color().into(),
+                    rgb.as_raw().as_slice(),
+                    rgb.width(),
+                    rgb.height(),
+                    image::ExtendedColorType::Rgb8,
                 )
                 .map_err(|e| format!("Failed to encode display JPEG: {e}"))?;
 

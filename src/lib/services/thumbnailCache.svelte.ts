@@ -1,6 +1,5 @@
 import { untrack } from "svelte";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { invokeGetThumbnails } from "$lib/features/media/api";
 import {
   AUDIO_EXTS,
@@ -44,7 +43,7 @@ const THUMB_EXTS: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_ENTRIES = 1200;
-const BATCH_SIZE = 8;
+const BATCH_SIZE = 4;
 // Video/audio/comic thumbnails share small backend lanes (2 slots) and can
 // take seconds each. Batching them with images (or with each other) starves the
 // lane and turns transient timeouts into permanent grey cells, so heavy kinds
@@ -72,28 +71,7 @@ let pending = $state(0);
 
 let documentRenderer: DocumentThumbnailRenderer | null = null;
 
-interface ThumbnailReadyPayload {
-  path: string;
-  size: number;
-  dataUrl: string;
-  retry: boolean;
-}
-
-let thumbnailListenerStarted = false;
-
-function ensureThumbnailListener(): void {
-  if (thumbnailListenerStarted) return;
-  thumbnailListenerStarted = true;
-  void listen<ThumbnailReadyPayload>("thumbnail-ready", (event) => {
-    const { path, size, dataUrl } = event.payload;
-    if (dataUrl) complete(keyFor(path, size), dataUrl);
-  }).catch(() => {
-    // The batch response still delivers results if event registration fails.
-    thumbnailListenerStarted = false;
-  });
-}
-
-function isHeavyThumbPath(path: string): boolean {
+export function isHeavyThumbnailPath(path: string): boolean {
   const ext = getFileExt(path);
   return (
     VIDEO_EXTS.includes(ext) ||
@@ -236,7 +214,6 @@ function fail(key: string): void {
 
 function enqueue(key: string): void {
   if (queued.has(key) || active.has(key) || retryTimers.has(key)) return;
-  ensureThumbnailListener();
   const entry = entries[key];
   if (
     entry?.status === "ready" ||
@@ -258,7 +235,7 @@ function takeBatch(firstKey: string, size: number, heavy: boolean): string[] {
   for (const key of queue) {
     if (paths.length < limit) {
       const [path, keySize] = splitKey(key);
-      if (keySize === size && isHeavyThumbPath(path) === heavy) {
+      if (keySize === size && isHeavyThumbnailPath(path) === heavy) {
         queued.delete(key);
         paths.push(path);
         continue;
@@ -280,7 +257,7 @@ function pump(): void {
       continue;
     }
     const [firstPath, size] = splitKey(key);
-    const heavy = isHeavyThumbPath(firstPath);
+    const heavy = isHeavyThumbnailPath(firstPath);
     const paths = takeBatch(key, size, heavy);
     for (const path of paths) active.add(keyFor(path, size));
     void runBatch(paths, size, heavy);

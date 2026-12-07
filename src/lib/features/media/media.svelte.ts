@@ -170,6 +170,10 @@ export function createMedia(
   // decoding cannot compete with the image the user is waiting for.
   const pendingPixelPreloads: Array<{ path: string; src: string }> = [];
   let preloadFlushTimer: ReturnType<typeof setTimeout> | undefined;
+  // Neighbour prefetch is debounced so fast arrow-key navigation only warms the
+  // folder position the user actually settles on.
+  let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+  let prefetchSequence = 0;
   const STAT_CACHE_MAX = 500;
   let prefetchGen = 0;
   const statCache = new Map<
@@ -196,14 +200,14 @@ export function createMedia(
     if (finishLoadingCalled) return;
     finishLoadingCalled = true;
     clearTimeout(loadingTimer);
-    // Give an in-flight fade a moment to settle, but do not add a fixed
-    // near-second delay after the media is already ready.
+    // Let the border sweep travel around the window before fading. Fading too
+    // early made the glow appear only at its starting position on the right.
     loadingTimer = setTimeout(() => {
       set({ loadingFadingOut: true });
       setTimeout(() => {
         set({ isLoadingFile: false, loadingFadingOut: false });
       }, 400);
-    }, 80);
+    }, 400);
   }
 
   function releaseMediaResources() {
@@ -298,7 +302,9 @@ export function createMedia(
     pendingPixelPreloads.push({ path, src });
     if (pendingPixelPreloads.length > 6) pendingPixelPreloads.shift();
     clearTimeout(preloadFlushTimer);
-    preloadFlushTimer = setTimeout(flushPixelPreloads, 350);
+    // Decoding neighbouring photos is the most expensive background work. Wait
+    // until navigation pauses instead of decoding two large images per keypress.
+    preloadFlushTimer = setTimeout(flushPixelPreloads, 700);
   }
 
   function flushPixelPreloads() {
@@ -434,27 +440,37 @@ export function createMedia(
 
   function prefetchAdjacent(fileList: string[], currentIndex: number) {
     if (fileList.length === 0) return;
-    const offsets = [1, -1, 2, -2];
-    for (const offset of offsets) {
-      const idx = currentIndex + offset;
-      if (idx < 0 || idx >= fileList.length) continue;
-      if (isDiscPath(fileList[idx])) continue;
-      // Skip heavy prefetch (±2) for formats that need conversion
-      if (Math.abs(offset) >= 2) {
-        const p = fileList[idx];
-        if (isBrowserUnsupportedImage(p) || needsPlaybackPreparation(p))
-          continue;
+    const sequence = ++prefetchSequence;
+    clearTimeout(prefetchTimer);
+    prefetchTimer = setTimeout(() => {
+      prefetchTimer = undefined;
+      if (sequence !== prefetchSequence) return;
+      // Drop pixel warmups queued for a file the user already left.
+      pendingPixelPreloads.length = 0;
+      clearTimeout(preloadFlushTimer);
+      preloadFlushTimer = undefined;
+      const offsets = [1, -1, 2, -2];
+      for (const offset of offsets) {
+        const idx = currentIndex + offset;
+        if (idx < 0 || idx >= fileList.length) continue;
+        if (isDiscPath(fileList[idx])) continue;
+        // Skip heavy prefetch (±2) for formats that need conversion
+        if (Math.abs(offset) >= 2) {
+          const p = fileList[idx];
+          if (isBrowserUnsupportedImage(p) || needsPlaybackPreparation(p))
+            continue;
+        }
+        const path = fileList[idx];
+        // A neighbour that needs a transcode must not start one in the
+        // background while the current file is playing. Its metadata is still
+        // prefetched; the rendition is prepared when the user actually opens it.
+        prefetchFile(
+          path,
+          Math.abs(offset) === 1,
+          !needsPlaybackPreparation(path),
+        );
       }
-      const path = fileList[idx];
-      // A neighbour that needs a transcode must not start one in the
-      // background while the current file is playing. Its metadata is still
-      // prefetched; the rendition is prepared when the user actually opens it.
-      prefetchFile(
-        path,
-        Math.abs(offset) === 1,
-        !needsPlaybackPreparation(path),
-      );
-    }
+    }, 250);
   }
 
   async function displayFile(
@@ -857,6 +873,9 @@ export function createMedia(
     onBeforeSwitch("");
     loadGen++;
     prefetchGen++;
+    prefetchSequence++;
+    clearTimeout(prefetchTimer);
+    prefetchTimer = undefined;
     prefetchInflight.clear();
     clearTimeout(loadingTimer);
     finishLoadingCalled = false;
@@ -916,8 +935,8 @@ export function createMedia(
       fileInfoLoading: false,
     });
     if (isLoadingFile) finishLoadingCb();
-    // The visible image is ready; now warm the neighbours.
-    flushPixelPreloads();
+    // Neighbour warmup is timer-driven; doing it synchronously here decoded
+    // extra large images during every rapid navigation step.
   }
 
   function onVideoLoad(
@@ -943,6 +962,9 @@ export function createMedia(
 
   function clearCaches() {
     prefetchGen++;
+    prefetchSequence++;
+    clearTimeout(prefetchTimer);
+    prefetchTimer = undefined;
     prefetchInflight.clear();
     prefetchCache.clear();
     statCache.clear();

@@ -92,7 +92,7 @@ import type {
 } from "$lib/shared/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const THUMBNAIL_SIZES: readonly number[] = [128, 256, 512];
+const THUMBNAIL_SIZES: readonly number[] = [128, 384, 512];
 const RECENT_RETENTION_DAYS: readonly number[] = [0, 7, 30, 90];
 const INVALID_COLLECTION_NAME_CHARS = /[<>:"\/\\|?*\u0000-\u001f\u007f-\u009f]/;
 const RESERVED_COLLECTION_DEVICE_NAME =

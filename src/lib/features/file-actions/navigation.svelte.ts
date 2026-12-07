@@ -44,6 +44,7 @@ import { requestThumbnail } from "$lib/services/thumbnailCache.svelte";
 import {
   invalidateFolder,
   invalidatePath,
+  isHeavyThumbnailPath,
 } from "$lib/services/thumbnailCache.svelte";
 import { getPreloadedSize } from "$lib/services/imagePreload";
 import {
@@ -225,14 +226,30 @@ export function createNavigation(deps: NavigationDeps) {
         if (l >= 0) order.push(l--);
         if (r < files.length) order.push(r++);
       }
+      // Images are cheap enough to prefetch a screenful. Video/audio/comic
+      // thumbnails spawn FFmpeg, so warm only a few or navigation saturates
+      // the CPU while the user moves through a folder.
+      let imageWarmed = 0;
+      let heavyWarmed = 0;
       for (const idx of order) {
         if (idx < 0 || idx >= files.length) continue;
-        requestThumbnail(files[idx], 120);
+        const path = files[idx];
+        if (isHeavyThumbnailPath(path)) {
+          if (heavyWarmed >= 4) continue;
+          heavyWarmed++;
+        } else {
+          if (imageWarmed >= 16) continue;
+          imageWarmed++;
+        }
+        requestThumbnail(path, 120);
       }
-      // Warm library-sized thumbnails (fewer — first screen only)
-      const libCount = Math.min(8, order.length);
+      // Warm library-sized thumbnails (fewer — first screen only). Heavy
+      // formats would spawn a second FFmpeg decode for the same file.
+      const libCount = Math.min(4, order.length);
       for (let i = 0; i < libCount; i++) {
-        requestThumbnail(files[order[i]], 256);
+        const path = files[order[i]];
+        if (isHeavyThumbnailPath(path)) continue;
+        requestThumbnail(path, library.thumbnailSize);
       }
     };
     if (typeof requestIdleCallback === "function") {

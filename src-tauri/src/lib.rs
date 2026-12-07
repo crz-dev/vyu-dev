@@ -275,6 +275,34 @@ pub fn run() {
             // The scan reads every sidecar, so run it at most once a day.
             let cache_dir = commands::thumbnail::thumb_cache_dir(app.handle()).to_path_buf();
             std::thread::spawn(move || {
+                // Thumbnail pixel handling changed; drop legacy entries so old
+                // white-alpha covers are not served from cache. Filename-only
+                // scan, and preview frames (`_pv2_`) are preserved.
+                let version_marker = cache_dir.join(".thumb-v2");
+                if !version_marker.exists() {
+                    if let Ok(entries) = fs::read_dir(&cache_dir) {
+                        for entry in entries.flatten() {
+                            let path = entry.path();
+                            let is_thumb_file = path
+                                .extension()
+                                .and_then(|ext| ext.to_str())
+                                .map(|ext| ext == "jpg" || ext == "src")
+                                .unwrap_or(false);
+                            if !is_thumb_file {
+                                continue;
+                            }
+                            let name = path
+                                .file_name()
+                                .map(|name| name.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            if !name.contains("_v2_") && !name.contains("_pv2_") {
+                                let _ = fs::remove_file(&path);
+                            }
+                        }
+                    }
+                    let _ = fs::write(&version_marker, b"");
+                }
+
                 let marker = cache_dir.join(".cleanup");
                 let due = fs::metadata(&marker)
                     .and_then(|meta| meta.modified())
