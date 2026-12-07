@@ -6,6 +6,7 @@
   interface SettingsSelectOption {
     value: string;
     label: string;
+    separatorBefore?: boolean;
   }
 
   let {
@@ -204,6 +205,9 @@
       transition:fly={{ y: -5, duration: menuDuration }}
     >
       {#each options as option, index (option.value)}
+        {#if option.separatorBefore}
+          <div class="language-menu-divider" aria-hidden="true"></div>
+        {/if}
         <button
           type="button"
           role="option"

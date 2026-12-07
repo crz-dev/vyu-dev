@@ -1668,11 +1668,19 @@ export function savePaletteFavorites(ids: string[]): void {
 
 // ── Quick hide ──
 
-export type QuickHideMode = "blackout" | "wallpaper" | "cat" | "custom";
+export type QuickHideMode =
+  | "blackout"
+  | "wallpaper"
+  | "workspace"
+  | "cat"
+  | "custom";
 
 export function loadQuickHideMode(): QuickHideMode {
   const value = localStorage.getItem("vyu-quick-hide-mode");
-  return value === "wallpaper" || value === "cat" || value === "custom"
+  return value === "wallpaper" ||
+    value === "workspace" ||
+    value === "cat" ||
+    value === "custom"
     ? value
     : "blackout";
 }

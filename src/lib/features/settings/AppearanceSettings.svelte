@@ -27,8 +27,16 @@
       value: "wallpaper",
       label: t("settings.appearance.quickHide.wallpaper"),
     },
+    {
+      value: "workspace",
+      label: t("settings.appearance.quickHide.workspace"),
+    },
     { value: "cat", label: t("settings.appearance.quickHide.cat") },
-    { value: "custom", label: t("settings.appearance.quickHide.custom") },
+    {
+      value: "custom",
+      label: t("settings.appearance.quickHide.custom"),
+      separatorBefore: true,
+    },
   ]);
 
   async function pickQuickHideImage(): Promise<string | null> {
