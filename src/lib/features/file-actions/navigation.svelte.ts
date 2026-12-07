@@ -43,6 +43,7 @@ import { requestThumbnail } from "$lib/services/thumbnailCache.svelte";
 import { getPreloadedSize } from "$lib/services/imagePreload";
 import {
   AUDIO_EXTS,
+  RESUME_MIN_SECONDS,
   type LoopMode,
   type SortMode,
 } from "$lib/shared/constants";
@@ -256,6 +257,7 @@ export function createNavigation(deps: NavigationDeps) {
       clearSavedResume(path);
       return;
     }
+    if (cur < RESUME_MIN_SECONDS) return;
     saveResumePoint(path, cur);
     void dbSaveResumePoint(path, cur);
   }

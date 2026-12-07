@@ -102,6 +102,7 @@
   "tabs.favorites": "お気に入り",
   "tabs.library": "ライブラリ",
   "tabs.recents": "最近",
+  "tile.resume": "{time} から再開",
   "toasts.alreadyQueued": "すでにキューにあります",
   "toasts.copyFailed_other": "{count} 件のファイルをコピーできませんでした",
   "toasts.copySuccess_other": "{count} 件のファイルをコレクションにコピーしました",

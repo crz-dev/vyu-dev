@@ -5,6 +5,7 @@ import {
 } from "$lib/services/database";
 import { volumeToActual } from "$lib/features/media/playback.svelte";
 import { accessibility } from "$lib/features/menus/accessibility.svelte";
+import { RESUME_MIN_SECONDS } from "$lib/shared/constants";
 
 export interface BackgroundAudioStart {
   path: string;
@@ -83,6 +84,7 @@ function createBackgroundAudio() {
       void dbDeleteResumePoint(path);
       return;
     }
+    if (cur < RESUME_MIN_SECONDS) return;
     saveResumePoint(path, cur);
     void dbSaveResumePoint(path, cur);
   }

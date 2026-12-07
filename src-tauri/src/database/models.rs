@@ -32,3 +32,10 @@ pub struct FileMetadataPosition {
     pub path: String,
     pub last_position: Option<f64>,
 }
+
+/// Non-null resume positions — used to label resumable media in the library
+#[derive(Debug, Clone, Serialize)]
+pub struct ResumePosition {
+    pub path: String,
+    pub position: f64,
+}

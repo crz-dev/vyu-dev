@@ -655,7 +655,6 @@
   "playback.sleep.minutes": "{count} 分",
   "playback.sleep.pause": "一時停止",
   "playback.sleep.start": "開始",
-  "playback.threshold.any": "すべて",
   "playback.threshold.aria": "再開のしきい値",
   "playback.threshold.hint": "再開するまでの最小再生時間",
   "playback.threshold.label": "再開のしきい値",

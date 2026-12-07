@@ -655,7 +655,6 @@
   "playback.sleep.minutes": "{count} 分钟",
   "playback.sleep.pause": "暂停",
   "playback.sleep.start": "开始",
-  "playback.threshold.any": "任意",
   "playback.threshold.aria": "继续播放阈值",
   "playback.threshold.hint": "继续播放前的最短观看时间",
   "playback.threshold.label": "继续播放阈值",

@@ -102,6 +102,7 @@
   "tabs.favorites": "Favoriler",
   "tabs.library": "Kitaplık",
   "tabs.recents": "Son dosyalar",
+  "tile.resume": "Devam {time}",
   "toasts.alreadyQueued": "Zaten kuyrukta",
   "toasts.copyFailed_one": "{count} dosya kopyalanamadı",
   "toasts.copyFailed_other": "{count} dosya kopyalanamadı",

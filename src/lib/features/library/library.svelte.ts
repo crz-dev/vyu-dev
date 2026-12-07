@@ -57,7 +57,9 @@ import {
   savePrivacyRevealHover,
   loadLibraryThumbnailSize,
   saveLibraryThumbnailSize,
+  loadAllResumePoints,
 } from "$lib/services/storage";
+import { loadResumePositions } from "$lib/services/database";
 import type {
   CollectionItem,
   RecentFileItem,
@@ -73,6 +75,7 @@ import {
   samePath,
 } from "$lib/services/files";
 import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
+import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
 import {
   AUDIO_EXTS,
@@ -234,6 +237,9 @@ function createLibrary() {
   let fileFilters = $state<LibraryFileFilters>(loadLibraryFileFilters());
   let thumbnailSize = $state(loadLibraryThumbnailSize());
 
+  let resumePoints = $state<Record<string, number>>(loadAllResumePoints());
+  let resumeRequestId = 0;
+
   let selectedPaths = $state<Record<string, boolean>>({});
   let collectMode = $state(false);
   let collectReturnTab = $state<LibraryTab>("library");
@@ -284,6 +290,24 @@ function createLibrary() {
 
   function isThumbnailLocked(path: string) {
     return isThumbnailLockedThumbnail(path, thumbnailSize);
+  }
+
+  async function loadResumeMarkers() {
+    const requestId = ++resumeRequestId;
+    const points = loadAllResumePoints();
+    for (const entry of await loadResumePositions()) {
+      if (entry.position > 0) points[entry.path] = entry.position;
+    }
+    if (requestId !== resumeRequestId) return;
+    resumePoints = points;
+  }
+
+  function resumePosition(path: string): number | null {
+    if (playbackPrefs.resumeMode === "off") return null;
+    const point = resumePoints[path];
+    if (point === undefined || point < playbackPrefs.resumeThreshold)
+      return null;
+    return point;
   }
 
   function setViewMode(mode: "grid" | "list" | "river" | "filmstrip") {
@@ -874,6 +898,8 @@ function createLibrary() {
     thumbnailUrl,
     isThumbnailFailed,
     isThumbnailLocked,
+    loadResumeMarkers,
+    resumePosition,
     get thumbnailsPaused() {
       return thumbnailsPaused();
     },

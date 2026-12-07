@@ -31,6 +31,7 @@
     parseLibrarySearch,
   } from "$lib/features/library/search";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { formatTime } from "$lib/features/media/playback.svelte";
   import type { BatchStatItem } from "$lib/shared/types";
   import { open } from "@tauri-apps/plugin-dialog";
   import { readDir } from "@tauri-apps/plugin-fs";
@@ -1987,6 +1988,11 @@
     }
   });
 
+  // Resume badges are refreshed each time the library opens.
+  $effect(() => {
+    void library.loadResumeMarkers();
+  });
+
   // Initialize library directory path when library tab becomes active
   $effect(() => {
     if (library.activeTab !== "library") return;
@@ -2502,6 +2508,89 @@
       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
     </svg>
   </div>
+{/snippet}
+
+{#snippet mediaBadge(
+  path: string,
+  pdfIconSize: number = 10,
+  pdfStrokeWidth: number = 2.5,
+)}
+  {@const badge = getMediaBadge(path)}
+  {@const resumeAt =
+    badge === "video" || badge === "audio"
+      ? library.resumePosition(path)
+      : null}
+  {#if badge}
+    <div class="library-badge" class:library-badge-pdf={badge === "pdf"}>
+      {#if badge === "video"}
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <polygon points="5 3 19 12 5 21 5 3" />
+        </svg>
+      {:else if badge === "gif"}
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <polyline points="23 4 23 10 17 10" />
+          <polyline points="1 20 1 14 7 14" />
+          <path
+            d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
+          />
+        </svg>
+      {:else if badge === "audio"}
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
+      {:else if badge === "pdf"}
+        <svg
+          width={pdfIconSize}
+          height={pdfIconSize}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width={pdfStrokeWidth}
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="9" y1="13" x2="15" y2="13" />
+          <line x1="12" y1="13" x2="12" y2="18" />
+        </svg>
+      {/if}
+    </div>
+  {/if}
+  {#if resumeAt !== null}
+    <div class="library-resume-badge">
+      {t("library.tile.resume", { time: formatTime(resumeAt) })}
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet folderCard(path: string, className: string, style: string)}
@@ -3127,7 +3216,6 @@
                       {@const path = item.path}
                       {@const active = activePaths.has(path)}
                       {@const selected = library.isSelected(path)}
-                      {@const badge = getMediaBadge(path)}
                       <div
                         class="library-cell"
                         class:active
@@ -3240,78 +3328,7 @@
                             </svg>
                           {/if}
                         </div>
-                        {#if badge === "video"}
-                          <div class="library-badge">
-                            <svg
-                              width="10"
-                              height="10"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.5"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <polygon points="5 3 19 12 5 21 5 3" />
-                            </svg>
-                          </div>
-                        {:else if badge === "gif"}
-                          <div class="library-badge">
-                            <svg
-                              width="10"
-                              height="10"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.5"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <polyline points="23 4 23 10 17 10" />
-                              <polyline points="1 20 1 14 7 14" />
-                              <path
-                                d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
-                              />
-                            </svg>
-                          </div>
-                        {:else if badge === "audio"}
-                          <div class="library-badge">
-                            <svg
-                              width="10"
-                              height="10"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.5"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <path d="M9 18V5l12-2v13" />
-                              <circle cx="6" cy="18" r="3" />
-                              <circle cx="18" cy="16" r="3" />
-                            </svg>
-                          </div>
-                        {:else if badge === "pdf"}
-                          <div class="library-badge library-badge-pdf">
-                            <svg
-                              width="10"
-                              height="10"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.5"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <path
-                                d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
-                              />
-                              <polyline points="14 2 14 8 20 8" />
-                              <line x1="9" y1="13" x2="15" y2="13" />
-                              <line x1="12" y1="13" x2="12" y2="18" />
-                            </svg>
-                          </div>
-                        {/if}
+                        {@render mediaBadge(path)}
                       </div>
                     {/if}
                   {/each}
@@ -3403,7 +3420,6 @@
                       {:else}
                         {@const active = activePaths.has(path)}
                         {@const selected = library.isSelected(path)}
-                        {@const badge = getMediaBadge(path)}
                         <div
                           class="library-cell"
                           class:active
@@ -3496,78 +3512,7 @@
                               </svg>
                             {/if}
                           </div>
-                          {#if badge === "video"}
-                            <div class="library-badge">
-                              <svg
-                                width="10"
-                                height="10"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <polygon points="5 3 19 12 5 21 5 3" />
-                              </svg>
-                            </div>
-                          {:else if badge === "gif"}
-                            <div class="library-badge">
-                              <svg
-                                width="10"
-                                height="10"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <polyline points="23 4 23 10 17 10" />
-                                <polyline points="1 20 1 14 7 14" />
-                                <path
-                                  d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
-                                />
-                              </svg>
-                            </div>
-                          {:else if badge === "audio"}
-                            <div class="library-badge">
-                              <svg
-                                width="10"
-                                height="10"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <path d="M9 18V5l12-2v13" />
-                                <circle cx="6" cy="18" r="3" />
-                                <circle cx="18" cy="16" r="3" />
-                              </svg>
-                            </div>
-                          {:else if badge === "pdf"}
-                            <div class="library-badge library-badge-pdf">
-                              <svg
-                                width="10"
-                                height="10"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <path
-                                  d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
-                                />
-                                <polyline points="14 2 14 8 20 8" />
-                                <line x1="9" y1="13" x2="15" y2="13" />
-                                <line x1="12" y1="13" x2="12" y2="18" />
-                              </svg>
-                            </div>
-                          {/if}
+                          {@render mediaBadge(path)}
                         </div>
                       {/if}
                     {/each}
@@ -3646,7 +3591,6 @@
                     {:else}
                       {@const active = activePaths.has(path)}
                       {@const selected = library.isSelected(path)}
-                      {@const badge = getMediaBadge(path)}
                       {@const dim = imageDims[path]}
                       {@const ratio = dim ? dim.w / dim.h : 4 / 3}
                       <div
@@ -3764,77 +3708,7 @@
                             </svg>
                           {/if}
                         </div>
-                        {#if badge}
-                          <div
-                            class="library-badge"
-                            class:library-badge-pdf={badge === "pdf"}
-                          >
-                            {#if badge === "video"}
-                              <svg
-                                width="10"
-                                height="10"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <polygon points="5 3 19 12 5 21 5 3" />
-                              </svg>
-                            {:else if badge === "gif"}
-                              <svg
-                                width="10"
-                                height="10"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <polyline points="23 4 23 10 17 10" />
-                                <polyline points="1 20 1 14 7 14" />
-                                <path
-                                  d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
-                                />
-                              </svg>
-                            {:else if badge === "audio"}
-                              <svg
-                                width="10"
-                                height="10"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.5"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <path d="M9 18V5l12-2v13" />
-                                <circle cx="6" cy="18" r="3" />
-                                <circle cx="18" cy="16" r="3" />
-                              </svg>
-                            {:else if badge === "pdf"}
-                              <svg
-                                width="12"
-                                height="12"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.8"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <path
-                                  d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
-                                />
-                                <polyline points="14 2 14 8 20 8" />
-                                <line x1="9" y1="13" x2="15" y2="13" />
-                                <line x1="12" y1="13" x2="12" y2="18" />
-                              </svg>
-                            {/if}
-                          </div>
-                        {/if}
+                        {@render mediaBadge(path, 12, 1.8)}
                       </div>
                     {/if}
                   {/each}
@@ -3911,7 +3785,6 @@
                   {#each section.items as path (path)}
                     {@const active = activePaths.has(path)}
                     {@const selected = library.isSelected(path)}
-                    {@const badge = getMediaBadge(path)}
                     {@const dim = imageDims[path]}
                     {@const ratio = dim ? dim.w / dim.h : 4 / 3}
                     <div
@@ -4032,77 +3905,7 @@
                           </svg>
                         {/if}
                       </div>
-                      {#if badge}
-                        <div
-                          class="library-badge"
-                          class:library-badge-pdf={badge === "pdf"}
-                        >
-                          {#if badge === "video"}
-                            <svg
-                              width="10"
-                              height="10"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.5"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <polygon points="5 3 19 12 5 21 5 3" />
-                            </svg>
-                          {:else if badge === "gif"}
-                            <svg
-                              width="10"
-                              height="10"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.5"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <polyline points="23 4 23 10 17 10" />
-                              <polyline points="1 20 1 14 7 14" />
-                              <path
-                                d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"
-                              />
-                            </svg>
-                          {:else if badge === "audio"}
-                            <svg
-                              width="10"
-                              height="10"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2.5"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <path d="M9 18V5l12-2v13" />
-                              <circle cx="6" cy="18" r="3" />
-                              <circle cx="18" cy="16" r="3" />
-                            </svg>
-                          {:else if badge === "pdf"}
-                            <svg
-                              width="12"
-                              height="12"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="1.8"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <path
-                                d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"
-                              />
-                              <polyline points="14 2 14 8 20 8" />
-                              <line x1="9" y1="13" x2="15" y2="13" />
-                              <line x1="12" y1="13" x2="12" y2="18" />
-                            </svg>
-                          {/if}
-                        </div>
-                      {/if}
+                      {@render mediaBadge(path, 12, 1.8)}
                     </div>
                   {/each}
                 {/each}
@@ -6930,6 +6733,31 @@
   .library-badge-pdf {
     width: 22px;
     height: 22px;
+  }
+
+  .library-resume-badge {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    height: 18px;
+    padding: 0 5px;
+    background: rgba(0, 0, 0, 0.65);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    transition: bottom 190ms cubic-bezier(0.22, 0.9, 0.3, 1);
+  }
+
+  .names-on .library-resume-badge {
+    bottom: 28px;
   }
 
   /* Selection checkbox */

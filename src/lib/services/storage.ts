@@ -5,6 +5,7 @@ import type {
   SubtitleStyleSettings,
 } from "$lib/shared/types";
 import {
+  RESUME_MIN_SECONDS,
   SORT_MODES,
   type LoopMode,
   type SortMode,
@@ -451,6 +452,20 @@ export function loadResumePoint(filePath: string): number | null {
   return isFinite(val) ? val : null;
 }
 
+export function loadAllResumePoints(): Record<string, number> {
+  const points: Record<string, number> = {};
+  const prefix = "vyu-resume-";
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key?.startsWith(prefix)) continue;
+    const val = parseFloat(localStorage.getItem(key) ?? "");
+    if (isFinite(val) && val > 0) {
+      points[key.slice(prefix.length)] = val;
+    }
+  }
+  return points;
+}
+
 export function saveResumePoint(filePath: string, time: number): void {
   if (!filePath) return;
   localStorage.setItem(`vyu-resume-${filePath}`, String(time));
@@ -643,11 +658,15 @@ export function loadResumeThreshold(): number {
   const v = Number(raw);
   if (!Number.isFinite(v)) return 30;
   const snapped = Math.round(v / 30) * 30;
-  return Math.min(900, Math.max(0, snapped));
+  return Math.min(900, Math.max(RESUME_MIN_SECONDS, snapped));
 }
 
 export function saveResumeThreshold(seconds: number): void {
-  localStorage.setItem("vyu-resume-threshold", String(seconds));
+  const clamped = Math.min(
+    900,
+    Math.max(RESUME_MIN_SECONDS, Math.round(seconds)),
+  );
+  localStorage.setItem("vyu-resume-threshold", String(clamped));
 }
 
 // ── Subtitles ──

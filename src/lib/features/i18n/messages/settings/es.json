@@ -655,7 +655,6 @@
   "playback.sleep.minutes": "{count} min",
   "playback.sleep.pause": "Pausar",
   "playback.sleep.start": "Iniciar",
-  "playback.threshold.any": "Cualquiera",
   "playback.threshold.aria": "Umbral de reanudación",
   "playback.threshold.hint": "Tiempo mínimo visto antes de reanudar",
   "playback.threshold.label": "Umbral de reanudación",

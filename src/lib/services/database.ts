@@ -30,6 +30,11 @@ export interface FileMetadataPosition {
   last_position: number | null;
 }
 
+export interface ResumePosition {
+  path: string;
+  position: number;
+}
+
 interface BatchEntry {
   path: string;
   last_position: number | null;
@@ -236,6 +241,14 @@ export async function deleteCutMarkers(filePath: string): Promise<void> {
 }
 
 // Resume point
+
+export async function loadResumePositions(): Promise<ResumePosition[]> {
+  try {
+    return await invoke<ResumePosition[]>("db_get_resume_positions");
+  } catch {
+    return [];
+  }
+}
 
 export async function loadResumePoint(
   filePath: string,

@@ -655,7 +655,6 @@
   "playback.sleep.minutes": "{count} Min.",
   "playback.sleep.pause": "Pause",
   "playback.sleep.start": "Starten",
-  "playback.threshold.any": "Beliebig",
   "playback.threshold.aria": "Fortsetzungsschwelle",
   "playback.threshold.hint": "Mindest-Sehzeit vor dem Fortsetzen",
   "playback.threshold.label": "Fortsetzungsschwelle",

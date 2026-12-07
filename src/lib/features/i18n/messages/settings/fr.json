@@ -655,7 +655,6 @@
   "playback.sleep.minutes": "{count} min",
   "playback.sleep.pause": "Pause",
   "playback.sleep.start": "Démarrer",
-  "playback.threshold.any": "Tout",
   "playback.threshold.aria": "Seuil de reprise",
   "playback.threshold.hint": "Durée minimale lue avant la reprise",
   "playback.threshold.label": "Seuil de reprise",

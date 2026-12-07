@@ -649,7 +649,6 @@
   "playback.sleep.minutes": "{count} 分鐘",
   "playback.sleep.pause": "暫停",
   "playback.sleep.start": "開始",
-  "playback.threshold.any": "任何",
   "playback.threshold.aria": "繼續播放門檻",
   "playback.threshold.hint": "繼續播放前的最短觀看時間",
   "playback.threshold.label": "繼續播放門檻",

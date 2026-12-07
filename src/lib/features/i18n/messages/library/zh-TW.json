@@ -102,6 +102,7 @@
   "tabs.favorites": "我的最愛",
   "tabs.library": "媒體庫",
   "tabs.recents": "最近使用",
+  "tile.resume": "繼續 {time}",
   "toasts.alreadyQueued": "已在佇列中",
   "toasts.copyFailed_other": "無法複製 {count} 個檔案",
   "toasts.copySuccess_other": "已將 {count} 個檔案複製到收藏集",
