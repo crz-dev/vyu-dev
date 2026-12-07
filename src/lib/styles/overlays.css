@@ -5932,19 +5932,41 @@ main.fullscreen .pdf-page-panel {
 
 /* About dialog */
 .about-dialog {
-  width: 400px;
+  width: 380px;
   max-width: calc(100vw - 32px);
   gap: 0;
   padding: 0;
   overflow: hidden;
+  position: relative;
+}
+
+.about-dialog .settings-header-bar {
+  padding: 12px 18px 10px;
+  padding-right: 46px;
+  gap: 3px;
+}
+
+.about-dialog .settings-header-bar .delete-title {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.about-dialog .settings-header-bar .delete-subtitle {
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.about-dialog .settings-header-bar .dialog-close-x {
+  top: 12px;
+  right: 10px;
 }
 
 .about-content {
-  padding: 16px 22px 14px;
+  padding: 12px 18px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-align: center;
 }
 
@@ -6158,7 +6180,7 @@ main.fullscreen .pdf-page-panel {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 7px 12px;
   font-size: 11px;
   font-weight: 600;
   color: var(--blue-lighter);
@@ -6187,7 +6209,7 @@ main.fullscreen .pdf-page-panel {
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .about-panel-body-center {
@@ -6200,12 +6222,12 @@ main.fullscreen .pdf-page-panel {
 
 .about-format-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   font-size: 10px;
   font-family: var(--font-family);
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
 .about-format-badge {
@@ -6217,11 +6239,35 @@ main.fullscreen .pdf-page-panel {
   font-size: 9px;
   font-weight: 600;
   font-family: var(--font-family);
+  line-height: 1.45;
   flex-shrink: 0;
-  margin-top: 1px;
+  min-width: 48px;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+
+.about-format-badge:hover {
+  transform: translateY(-1px);
+  background: var(--yellow-bg-hover);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.about-format-badge:active {
+  transform: translateY(0);
+}
+
+.about-format-badge:focus-visible {
+  outline: 1px solid var(--yellow-soft);
+  outline-offset: 1px;
 }
 
 .about-format-items {
+  flex: 1;
+  min-width: 0;
   color: var(--text-muted);
   text-align: right;
   word-break: break-word;
