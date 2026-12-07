@@ -226,7 +226,7 @@ export function createNavigation(deps: NavigationDeps) {
       // Warm library-sized thumbnails (fewer — first screen only)
       const libCount = Math.min(8, order.length);
       for (let i = 0; i < libCount; i++) {
-        requestThumbnail(files[order[i]], 256);
+        requestThumbnail(files[order[i]], library.thumbnailSize);
       }
     };
     if (typeof requestIdleCallback === "function") {
