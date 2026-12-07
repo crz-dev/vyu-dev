@@ -30,7 +30,9 @@ export function createPlaybackPoller(deps: PlaybackPollerDeps) {
       const el = mediaEl;
       if (!el) return;
 
-      const interval = systemPrefs.batterySaverActive ? 1000 / 15 : 0;
+      // The timeline only needs ~30 updates per second. Pushing progress on
+      // every display frame re-rendered the whole timeline at 60 Hz.
+      const interval = systemPrefs.batterySaverActive ? 1000 / 15 : 1000 / 30;
       if (now - lastUpdate >= interval) {
         lastUpdate = now;
         try {

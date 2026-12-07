@@ -1,8 +1,9 @@
+use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 
 use crate::commands::display::{
@@ -842,11 +843,55 @@ fn parse_time_base(s: &str) -> (i64, i64) {
 #[tauri::command]
 pub async fn get_media_chapters(path: String) -> Result<Vec<MediaChapter>, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if let Some(chapters) = cached_chapters(&path) {
+            return Ok(chapters);
+        }
         let probe = probe_chapters(&path)?;
-        Ok(chapters_from_probe(&probe))
+        let chapters = chapters_from_probe(&probe);
+        store_chapters(&path, &chapters);
+        Ok(chapters)
     })
     .await
     .map_err(|e| format!("Chapter inspection task failed: {e}"))?
+}
+
+/// Chapter probing spawns ffprobe. Reopening the same file (or a prefetch that
+/// races the open) should not pay that cost again until the file changes.
+fn chapter_cache() -> &'static Mutex<HashMap<String, (u64, Vec<MediaChapter>)>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, (u64, Vec<MediaChapter>)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn chapter_cache_mtime(path: &str) -> Option<u64> {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as u64)
+}
+
+fn cached_chapters(path: &str) -> Option<Vec<MediaChapter>> {
+    let mtime = chapter_cache_mtime(path)?;
+    let cache = chapter_cache().lock().ok()?;
+    let (cached_mtime, chapters) = cache.get(path)?;
+    if *cached_mtime == mtime {
+        Some(chapters.clone())
+    } else {
+        None
+    }
+}
+
+fn store_chapters(path: &str, chapters: &[MediaChapter]) {
+    let Some(mtime) = chapter_cache_mtime(path) else {
+        return;
+    };
+    if let Ok(mut cache) = chapter_cache().lock() {
+        const MAX_ENTRIES: usize = 64;
+        if cache.len() >= MAX_ENTRIES {
+            cache.clear();
+        }
+        cache.insert(path.to_string(), (mtime, chapters.to_vec()));
+    }
 }
 
 static LOUDNESS_SCAN_LOCK: Mutex<()> = Mutex::new(());

@@ -38,8 +38,13 @@ import {
   resolveNetworkSource,
   stopNetworkStream,
 } from "$lib/features/network/api";
+import { invokeRemoveThumbnails } from "$lib/features/media/api";
 import { backgroundAudio } from "$lib/features/media/backgroundAudio.svelte";
 import { requestThumbnail } from "$lib/services/thumbnailCache.svelte";
+import {
+  invalidateFolder,
+  invalidatePath,
+} from "$lib/services/thumbnailCache.svelte";
 import { getPreloadedSize } from "$lib/services/imagePreload";
 import {
   AUDIO_EXTS,
@@ -211,6 +216,7 @@ export function createNavigation(deps: NavigationDeps) {
     const gen = ++thumbnailWarmGen;
     const run = () => {
       if (gen !== thumbnailWarmGen) return;
+      if (library.thumbnailsPaused) return;
       const count = Math.min(24, files.length);
       const order: number[] = [center];
       let l = center - 1;
@@ -343,9 +349,24 @@ export function createNavigation(deps: NavigationDeps) {
     setCurrentIndex: deps.setCurrentIndex,
     loadFile: (path: string) => loadFile(path),
     closeFile: () => closeFile(),
-    onExternalChange: () => {
+    onExternalChange: (changedPaths) => {
       media.clearCaches();
       clearTrackCatalog();
+      // Keep the library and its thumbnails in step with the folder. A file
+      // edited in place can keep its old mtime, so drop its cache entry
+      // explicitly instead of trusting the timestamp.
+      const paths =
+        changedPaths.length > 0
+          ? changedPaths
+          : [getParentFolder(deps.getFilePath())].filter(Boolean);
+      for (const path of paths) {
+        invalidatePath(path);
+        invalidateFolder(path);
+      }
+      if (paths.length > 0) {
+        void invokeRemoveThumbnails(paths).catch(() => {});
+      }
+      library.triggerRescan();
     },
   });
 

@@ -176,10 +176,16 @@ export async function invokeBatchStat(
 
 // ── Thumbnails ──
 
+export interface ThumbnailOutcome {
+  dataUrl: string;
+  /** True for a transient failure (lock, timeout, busy decoder). */
+  retry: boolean;
+}
+
 export async function invokeGetThumbnails(
   paths: string[],
   size?: number,
-): Promise<Record<string, string>> {
+): Promise<Record<string, ThumbnailOutcome>> {
   return invoke("get_thumbnails", { paths, size: size ?? null });
 }
 
@@ -194,6 +200,11 @@ export async function invokeStoreThumbnail(
 /** Remove every cached thumbnail for a source path. */
 export async function invokeRemoveThumbnail(path: string): Promise<number> {
   return invoke("remove_thumbnail", { path });
+}
+
+/** Remove cached thumbnails for several changed paths in one backend scan. */
+export async function invokeRemoveThumbnails(paths: string[]): Promise<number> {
+  return invoke("remove_thumbnails", { paths });
 }
 
 export async function invokeGetVideoPreview(
@@ -363,6 +374,10 @@ export async function invokeFixMedia(
 
 export async function invokeGetClipboardFilePath(): Promise<string | null> {
   return invoke("get_clipboard_file_path");
+}
+
+export async function invokeGetClipboardImagePath(): Promise<string | null> {
+  return invoke("get_clipboard_image_path");
 }
 
 export async function invokeGetClipboardText(): Promise<string | null> {
@@ -1297,6 +1312,11 @@ export async function getWaveformPeaks(
   peakCount: number,
 ): Promise<number[]> {
   return invoke("get_waveform_peaks", { path, peakCount });
+}
+
+/** Remove a prepared display rendition after an in-place edit. */
+export async function invokeRemoveDisplayCache(path: string): Promise<number> {
+  return invoke("remove_display_cache", { path });
 }
 
 export async function prepareDisplayPath(path: string): Promise<string> {

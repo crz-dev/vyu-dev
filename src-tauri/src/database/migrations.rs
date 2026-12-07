@@ -1,6 +1,6 @@
 use rusqlite::Connection;
 
-const SCHEMA_VERSION: i32 = 6;
+const SCHEMA_VERSION: i32 = 7;
 
 pub fn run(conn: &mut Connection) -> Result<(), String> {
     // The _migrations table must exist before version check. Creation is outside the migration transaction.
@@ -147,6 +147,15 @@ pub fn run(conn: &mut Connection) -> Result<(), String> {
             }
         }
 
+        if current < 7 {
+            tx.execute_batch(
+                "CREATE INDEX IF NOT EXISTS idx_file_metadata_last_position
+                 ON file_metadata(last_position)
+                 WHERE last_position IS NOT NULL AND last_position > 0;",
+            )
+            .map_err(|e| format!("Migration v7 failed: {e}"))?;
+        }
+
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -192,7 +201,7 @@ mod tests {
         let version: i32 = conn
             .query_row("SELECT MAX(version) FROM _migrations", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 6);
+        assert_eq!(version, 7);
 
         let loudness_table: i64 = conn
             .query_row(

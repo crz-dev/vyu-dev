@@ -1,6 +1,11 @@
 import { exists, stat } from "@tauri-apps/plugin-fs";
 import { getFileExt, getParentFolder, joinPath } from "$lib/services/files";
 import { editing } from "$lib/features/editing/editing.svelte";
+import { library } from "$lib/features/library/library.svelte";
+import {
+  invalidatePath,
+  requestThumbnail,
+} from "$lib/services/thumbnailCache.svelte";
 import { conversionPrefs } from "$lib/features/media/conversionPrefs.svelte";
 import { markup } from "$lib/features/markup/markup.svelte";
 import {
@@ -323,6 +328,9 @@ export function createEditActions(deps: EditActionsDeps) {
       } else if (pngOverride) {
         const pngPath = filePath.replace(/\.\w+$/, ".png");
         await exportEditedImage(filePath, s, pngPath, quality);
+        invalidatePath(pngPath);
+        requestThumbnail(pngPath);
+        library.triggerRescan();
         await deps.loadFile(pngPath);
       } else {
         await exportEditedImage(filePath, s, filePath, quality);
@@ -440,6 +448,11 @@ export function createEditActions(deps: EditActionsDeps) {
       editing.clearEdits();
       unsavedToastDismissed = true;
       hideUnsavedToast();
+      // Make the exported file appear in the library with a preview without
+      // waiting for a manual rescan.
+      invalidatePath(outputPath);
+      requestThumbnail(outputPath);
+      library.triggerRescan();
       updateToast(toastId, {
         message: locale.t("editing.toast.exported"),
         color: "green",

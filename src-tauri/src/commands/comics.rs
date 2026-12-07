@@ -3,9 +3,11 @@
 // frontend can render them with the same asset protocol as other media.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
@@ -577,7 +579,36 @@ fn recognize_page(img: &image::DynamicImage) -> Result<ComicOcrPage, String> {
 }
 
 fn page_entries(path: &str) -> Result<(ArchiveKind, Vec<ComicEntry>), String> {
-    list_entries(path)
+    // Listing a large CBZ/CBR means reading and naturally sorting the whole
+    // archive table. Page extraction calls this for every page, so keep the
+    // last few manifests keyed by path and modification time.
+    const MANIFEST_CACHE_MAX: usize = 8;
+    type Manifest = (u64, ArchiveKind, Vec<ComicEntry>);
+    static MANIFEST_CACHE: OnceLock<Mutex<HashMap<String, Manifest>>> = OnceLock::new();
+
+    let mtime = fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
+    let cache = MANIFEST_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock() {
+        if let Some((cached_mtime, kind, entries)) = guard.get(path) {
+            if *cached_mtime == mtime {
+                return Ok((*kind, entries.clone()));
+            }
+        }
+    }
+
+    let (kind, entries) = list_entries(path)?;
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= MANIFEST_CACHE_MAX {
+            guard.clear();
+        }
+        guard.insert(path.to_string(), (mtime, kind, entries.clone()));
+    }
+    Ok((kind, entries))
 }
 
 #[tauri::command]
@@ -609,16 +640,22 @@ pub async fn extract_comic_page(
     size: Option<u32>,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let max_dimension = size
+            .map(|s| s.clamp(64, MAX_DISPLAY_DIMENSION))
+            .unwrap_or(MAX_DISPLAY_DIMENSION);
+        let cached = comic_page_cache_path(&app, &path, index, size);
+        // A prepared page is the common case while scrolling; answer it before
+        // listing the archive again.
+        if cached.exists() {
+            return Ok(cached.to_string_lossy().to_string());
+        }
+
         let (kind, entries) = page_entries(&path)?;
         let entry = entries
             .get(index as usize)
             .ok_or("Comic page does not exist")?
             .clone();
-        let max_dimension = size
-            .map(|s| s.clamp(64, MAX_DISPLAY_DIMENSION))
-            .unwrap_or(MAX_DISPLAY_DIMENSION);
 
-        let cached = comic_page_cache_path(&app, &path, index, size);
         if kind == ArchiveKind::Rar {
             let full = comic_page_cache_path(&app, &path, index, None);
             if !full.exists() {
@@ -635,10 +672,6 @@ pub async fn extract_comic_page(
             let jpeg = normalize_page(&bytes, max_dimension)?;
             fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
             record_display_cache_write(jpeg.len() as u64, &display_cache_dir(&app));
-            return Ok(cached.to_string_lossy().to_string());
-        }
-
-        if cached.exists() {
             return Ok(cached.to_string_lossy().to_string());
         }
 

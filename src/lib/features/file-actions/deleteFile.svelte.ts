@@ -1,6 +1,12 @@
-import { invokeDeleteFile, invokeTrashFile } from "$lib/features/media/api";
+import {
+  invokeDeleteFile,
+  invokeRemoveThumbnail,
+  invokeRemoveThumbnails,
+  invokeTrashFile,
+} from "$lib/features/media/api";
 import { queue } from "$lib/features/media/queue.svelte";
 import { library } from "$lib/features/library/library.svelte";
+import { invalidatePath } from "$lib/services/thumbnailCache.svelte";
 import {
   loadSkipDeleteConfirmation,
   saveSkipDeleteConfirmation,
@@ -89,14 +95,20 @@ export async function performMultiDelete(deps: MultiDeleteActionsDeps) {
   const results = await Promise.allSettled(paths.map((path) => deleteFn(path)));
   let successCount = 0;
   let failCount = 0;
+  const deletedPaths: string[] = [];
   for (let i = 0; i < results.length; i++) {
     if (results[i].status === "fulfilled") {
       successCount++;
+      deletedPaths.push(paths[i]);
+      invalidatePath(paths[i]);
       queue.remove(paths[i]);
       library.removeRecent(paths[i]);
     } else {
       failCount++;
     }
+  }
+  if (deletedPaths.length > 0) {
+    void invokeRemoveThumbnails(deletedPaths).catch(() => {});
   }
   if (successCount > 0) {
     showToast({
@@ -126,6 +138,9 @@ export function createDeleteActions(deps: DeleteActionsDeps) {
     try {
       if (deleteStore.deletePermanently) await invokeDeleteFile(pathToDelete);
       else await invokeTrashFile(pathToDelete);
+      invalidatePath(pathToDelete);
+      void invokeRemoveThumbnail(pathToDelete).catch(() => {});
+      library.triggerRescan();
       queue.remove(pathToDelete);
       library.removeRecent(pathToDelete);
       showToast({

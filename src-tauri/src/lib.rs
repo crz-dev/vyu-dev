@@ -109,6 +109,7 @@ pub fn run() {
             clear_backups,
             get_clipboard_file_path,
             get_clipboard_text,
+            get_clipboard_image_path,
             export_edited_media,
             convert_media,
             get_ffmpeg_info,
@@ -116,11 +117,13 @@ pub fn run() {
             get_video_preview,
             store_thumbnail,
             remove_thumbnail,
+            remove_thumbnails,
             clear_thumbnail_cache,
             migrate_thumbnail_cache,
             prepare_display_image,
             prepare_video_display,
             prepare_audio_display,
+            remove_display_cache,
             resolve_network_source,
             list_network_directory,
             network_file_url,
@@ -263,11 +266,25 @@ pub fn run() {
             app.manage(commands::network::NetworkState::default());
             app.manage(commands::phone_share::PhoneShareState::default());
 
-            util::cleanup_vyu_temp();
+            // Temp cleanup only reclaims old files and runs off the setup
+            // thread so a large previous-session temp folder cannot delay the
+            // first window paint.
+            std::thread::spawn(util::cleanup_vyu_temp);
 
-            // Silently clean orphaned thumbnail cache entries in background at startup
+            // Silently clean orphaned thumbnail cache entries in background.
+            // The scan reads every sidecar, so run it at most once a day.
             let cache_dir = commands::thumbnail::thumb_cache_dir(app.handle()).to_path_buf();
             std::thread::spawn(move || {
+                let marker = cache_dir.join(".cleanup");
+                let due = fs::metadata(&marker)
+                    .and_then(|meta| meta.modified())
+                    .ok()
+                    .and_then(|time| time.elapsed().ok())
+                    .map(|age| age > Duration::from_secs(24 * 60 * 60))
+                    .unwrap_or(true);
+                if !due {
+                    return;
+                }
                 // Defer 5s — avoids I/O contention during app init
                 std::thread::sleep(Duration::from_secs(5));
                 if cache_dir.exists() {
@@ -286,6 +303,7 @@ pub fn run() {
                         }
                     }
                 }
+                let _ = fs::write(&marker, b"");
             });
 
             let args: Vec<String> = std::env::args().collect();

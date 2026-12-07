@@ -1257,7 +1257,9 @@
       for (let i = 1; i <= pageCount && !cancelled; i++) {
         const url = await getPageThumbnail(i);
         if (url && !cancelled) {
-          pageThumbUrls = { ...pageThumbUrls, [i]: url };
+          // Mutate the proxied record per key; spreading rebuilt the whole
+          // object (O(n²)) for every page on large documents.
+          pageThumbUrls[i] = url;
         }
       }
     })();

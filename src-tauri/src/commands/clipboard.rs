@@ -136,6 +136,41 @@ pub async fn get_clipboard_text() -> Option<String> {
     .unwrap_or(None)
 }
 
+/// Read an image-only clipboard (a screenshot or an image copied from Vyu) and
+/// materialize it as a PNG in the app temp folder. The browser paste event has
+/// no file entry for native CF_DIB images, so this is the only path that lets
+/// the viewer paste back what it copied.
+#[tauri::command]
+pub async fn get_clipboard_image_path() -> Option<String> {
+    const MAX_CLIPBOARD_PIXELS: usize = 64_000_000;
+
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut clipboard = arboard::Clipboard::new().ok()?;
+        let image = clipboard.get_image().ok()?;
+        if image.width == 0 || image.height == 0 {
+            return None;
+        }
+        let pixels = image.width.checked_mul(image.height)?;
+        if pixels > MAX_CLIPBOARD_PIXELS {
+            return None;
+        }
+        let rgba =
+            image::RgbaImage::from_raw(image.width as u32, image.height as u32, image.bytes.into_owned())?;
+
+        let dir = std::env::temp_dir().join("Vyu-temp");
+        fs::create_dir_all(&dir).ok()?;
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_nanos();
+        let target = dir.join(format!("clipboard-{stamp}.png"));
+        rgba.save(&target).ok()?;
+        Some(target.to_string_lossy().to_string())
+    })
+    .await
+    .unwrap_or(None)
+}
+
 fn get_clipboard_file_path_sync() -> Option<String> {
     #[cfg(target_os = "windows")]
     {
@@ -157,7 +192,7 @@ fn get_clipboard_file_path_sync() -> Option<String> {
         // Another process can briefly own the clipboard. Retry before giving
         // up so a paste right after Explorer copies the file still resolves.
         let mut opened = false;
-        for _ in 0..8 {
+        for _ in 0..20 {
             if unsafe { OpenClipboard(None) }.is_ok() {
                 opened = true;
                 break;

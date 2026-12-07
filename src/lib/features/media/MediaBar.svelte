@@ -1013,6 +1013,7 @@
             onmouseenter={handleZoomMouseEnter}
             oncontextmenu={(e) => {
               e.preventDefault();
+              e.stopPropagation();
               toggleZoomLock?.();
             }}
             aria-expanded={zoomMenuVisible}
