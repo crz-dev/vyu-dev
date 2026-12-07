@@ -1,6 +1,8 @@
 import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
 import type { KeybindContext } from "$lib/features/keybinds/keybindTypes";
 import { isTypingTarget } from "$lib/features/keybinds/keybindUtils";
+import { commandPalette } from "$lib/features/command-palette/palette.svelte";
+import { panic } from "$lib/features/panic/panic.svelte";
 
 export interface KeybindActions {
   getContext: () => Exclude<KeybindContext, "global">;
@@ -33,13 +35,37 @@ export function createKeybindHandler(deps: KeybindActions) {
 
   function handleKeydown(e: KeyboardEvent) {
     if (keybindStore.isRecording) return;
+
+    // Panic and the emergency reset must work even when a dialog is open, a
+    // text field has focus, or a huge interface scale hides the normal
+    // controls.
+    if (keybindStore.matches("panic", e)) {
+      e.preventDefault();
+      if (!e.repeat) deps.actions["panic"]?.();
+      return;
+    }
+
+    if (panic.active) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (!e.repeat) deps.actions["panic"]?.();
+      }
+      return;
+    }
+
     if (e.defaultPrevented) return;
 
-    // The emergency reset must work even when a dialog is open or a huge
-    // interface scale makes the normal controls hard to reach.
     if (keybindStore.matches("reset-accessibility", e)) {
       e.preventDefault();
       if (!e.repeat) deps.actions["reset-accessibility"]?.();
+      return;
+    }
+
+    if (commandPalette.isOpen) {
+      if (e.key === "Escape" || keybindStore.matches("command-palette", e)) {
+        e.preventDefault();
+        commandPalette.close();
+      }
       return;
     }
 
@@ -59,6 +85,14 @@ export function createKeybindHandler(deps: KeybindActions) {
     if (deps.areDialogsOpen() && e.key === "Escape") {
       e.preventDefault();
       deps.closeDialogs();
+      return;
+    }
+
+    // The palette is keyboard-first and stays reachable from text fields,
+    // dialogs, and the library.
+    if (keybindStore.matches("command-palette", e)) {
+      e.preventDefault();
+      if (!e.repeat) commandPalette.toggle();
       return;
     }
 
@@ -129,5 +163,10 @@ export function createKeybindHandler(deps: KeybindActions) {
     releaseHolds();
   }
 
-  return { handleKeydown, handleKeyup, releaseHolds };
+  return {
+    handleKeydown,
+    handleKeyup,
+    releaseHolds,
+    actions: deps.actions,
+  };
 }

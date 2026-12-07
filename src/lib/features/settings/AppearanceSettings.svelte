@@ -1,11 +1,15 @@
 <script lang="ts">
+  import { open } from "@tauri-apps/plugin-dialog";
   import RangeSlider from "$lib/components/RangeSlider.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
+  import SettingsSelect from "$lib/components/SettingsSelect.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import LanguageSelect from "$lib/features/i18n/LanguageSelect.svelte";
+  import { panic, type QuickHideMode } from "$lib/features/panic/panic.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import { theme as themeStore } from "$lib/features/theme/theme.svelte";
+  import { IMAGE_EXTS } from "$lib/shared/constants";
 
   let { flash = false }: { flash?: boolean } = $props();
 
@@ -16,6 +20,45 @@
   $effect(() => {
     scalePreview = Math.round(appearance.uiScale * 100);
   });
+
+  const quickHideOptions = $derived([
+    { value: "blackout", label: t("settings.appearance.quickHide.blackout") },
+    {
+      value: "wallpaper",
+      label: t("settings.appearance.quickHide.wallpaper"),
+    },
+    { value: "cat", label: t("settings.appearance.quickHide.cat") },
+    { value: "custom", label: t("settings.appearance.quickHide.custom") },
+  ]);
+
+  async function pickQuickHideImage(): Promise<string | null> {
+    try {
+      const path = await open({
+        multiple: false,
+        filters: [
+          {
+            name: t("settings.appearance.quickHide.image.filter"),
+            extensions: IMAGE_EXTS,
+          },
+        ],
+      });
+      if (typeof path !== "string") return null;
+      panic.setCustomImage(path);
+      return path;
+    } catch (error) {
+      console.error("Failed to choose a Quick hide image:", error);
+      return null;
+    }
+  }
+
+  async function selectQuickHideMode(mode: QuickHideMode) {
+    const previous = panic.mode;
+    panic.setMode(mode);
+    if (mode === "custom" && !panic.customImage) {
+      const path = await pickQuickHideImage();
+      if (!path) panic.setMode(previous);
+    }
+  }
 </script>
 
 <div id="settings-section-appearance" class="settings-section" class:flash>
@@ -202,6 +245,49 @@
             onclick={() => appearance.setFileTransition("none")}
             >{t("settings.appearance.transition.none")}</button
           >
+        </div>
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.appearance.quickHide.label")}
+      hint={t("settings.appearance.quickHide.hint")}
+    >
+      {#snippet control()}
+        <SettingsSelect
+          options={quickHideOptions}
+          value={panic.mode}
+          ariaLabel={t("settings.appearance.quickHide.label")}
+          onchange={(value) => selectQuickHideMode(value as QuickHideMode)}
+        />
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.appearance.quickHide.image.label")}
+      hint={t("settings.appearance.quickHide.image.hint")}
+      subrow
+      open={panic.mode === "custom"}
+    >
+      {#snippet control()}
+        <div class="settings-control-inline">
+          <button
+            class="settings-action-btn green"
+            title={panic.customImage ||
+              t("settings.appearance.quickHide.image.choose")}
+            onclick={pickQuickHideImage}
+          >
+            {panic.customImage
+              ? t("settings.appearance.quickHide.image.change")
+              : t("settings.appearance.quickHide.image.choose")}
+          </button>
+          {#if panic.customImage}
+            <button
+              class="settings-action-btn"
+              onclick={() => panic.clearCustomImage()}
+              >{t("settings.appearance.quickHide.image.clear")}</button
+            >
+          {/if}
         </div>
       {/snippet}
     </SettingsRow>

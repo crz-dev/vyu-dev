@@ -1647,6 +1647,84 @@ export function saveKeybinds(config: unknown): void {
   localStorage.setItem("vyu-keybinds", JSON.stringify(config));
 }
 
+// ── Command palette ──
+
+export function loadPaletteFavorites(): string[] {
+  const raw = localStorage.getItem("vyu-palette-favorites");
+  if (!raw) return [];
+  try {
+    const value = JSON.parse(raw);
+    return Array.isArray(value)
+      ? value.filter((entry): entry is string => typeof entry === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePaletteFavorites(ids: string[]): void {
+  localStorage.setItem("vyu-palette-favorites", JSON.stringify(ids));
+}
+
+// ── Quick hide ──
+
+export type QuickHideMode = "blackout" | "wallpaper" | "cat" | "custom";
+
+export function loadQuickHideMode(): QuickHideMode {
+  const value = localStorage.getItem("vyu-quick-hide-mode");
+  return value === "wallpaper" || value === "cat" || value === "custom"
+    ? value
+    : "blackout";
+}
+
+export function saveQuickHideMode(mode: QuickHideMode): void {
+  localStorage.setItem("vyu-quick-hide-mode", mode);
+}
+
+export function loadQuickHideImage(): string {
+  return localStorage.getItem("vyu-quick-hide-image") ?? "";
+}
+
+export function saveQuickHideImage(path: string): void {
+  if (path) localStorage.setItem("vyu-quick-hide-image", path);
+  else localStorage.removeItem("vyu-quick-hide-image");
+}
+
+export interface QuickHideCatPosition {
+  x: number;
+  y: number;
+}
+
+function clampPercent(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.min(100, value))
+    : fallback;
+}
+
+export function loadQuickHideCatPosition(): QuickHideCatPosition {
+  const raw = localStorage.getItem("vyu-quick-hide-cat-position");
+  if (!raw) return { x: 50, y: 42 };
+  try {
+    const value = JSON.parse(raw) as { x?: unknown; y?: unknown } | null;
+    return {
+      x: clampPercent(value?.x, 50),
+      y: clampPercent(value?.y, 42),
+    };
+  } catch {
+    return { x: 50, y: 42 };
+  }
+}
+
+export function saveQuickHideCatPosition(position: QuickHideCatPosition): void {
+  localStorage.setItem(
+    "vyu-quick-hide-cat-position",
+    JSON.stringify({
+      x: clampPercent(position.x, 50),
+      y: clampPercent(position.y, 42),
+    }),
+  );
+}
+
 // ── Debug ──
 
 export function loadDebugOverlay(): boolean {
