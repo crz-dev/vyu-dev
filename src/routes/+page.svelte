@@ -20,6 +20,20 @@
   import { backgroundAudio } from "$lib/features/media/backgroundAudio.svelte";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { isTypingTarget } from "$lib/features/keybinds/keybindUtils";
+  import { commandPalette } from "$lib/features/command-palette/palette.svelte";
+  import {
+    ANY_FILE_KINDS,
+    DOCUMENT_KINDS,
+    EDITABLE_KINDS,
+    PDF_KINDS,
+    TIMED_KINDS,
+    VISUAL_KINDS,
+    type FileKind,
+    type PaletteCommand,
+  } from "$lib/features/command-palette/paletteData";
+  import { panic } from "$lib/features/panic/panic.svelte";
+  import CommandPalette from "$lib/features/command-palette/CommandPalette.svelte";
+  import QuickHideOverlay from "$lib/features/panic/QuickHideOverlay.svelte";
   import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
   import { invokeSetKeepAwake } from "$lib/features/system/api";
   import {
@@ -166,6 +180,13 @@
 
   const t = locale.t;
 
+  const panicKeyLabel = $derived(keybindStore.label("panic"));
+  const panicHint = $derived(
+    panicKeyLabel
+      ? t("shell.panic.hint", { key: panicKeyLabel })
+      : t("shell.panic.hintUnbound"),
+  );
+
   // Prime the audio graph with the saved endpoint and delay before the first
   // media element creates the AudioContext.
   eqEngine.setAudioDelay(playbackPrefs.audioDelayMs / 1000);
@@ -277,6 +298,19 @@
   const pdf = createPdf();
   const comic = createComic();
   const isGifVideo = $derived(isVideo && getFileExt(filePath) === "gif");
+  const paletteFileKind = $derived<FileKind>(
+    !filePath
+      ? "none"
+      : isPdf
+        ? "pdf"
+        : isComic
+          ? "comic"
+          : isAudio
+            ? "audio"
+            : isVideo
+              ? "video"
+              : "image",
+  );
   const trackSelection = createTrackSelection(() => videoEl);
   const subtitleBurnPath = $derived(
     isVideo && !isRemote ? trackSelection.subtitleSourcePath : "",
@@ -1106,6 +1140,7 @@
   });
   const mediaTransport = {
     play: () => {
+      if (panic.active) return;
       if (backgroundAudio.active) {
         if (!backgroundAudio.playing) backgroundAudio.toggle();
         return;
@@ -1114,6 +1149,7 @@
       if (el?.paused) togglePlay();
     },
     pause: () => {
+      if (panic.active) return;
       if (backgroundAudio.active) {
         if (backgroundAudio.playing) backgroundAudio.toggle();
         return;
@@ -1122,6 +1158,7 @@
       if (el && !el.paused) togglePlay();
     },
     toggle: () => {
+      if (panic.active) return;
       if (backgroundAudio.active) {
         backgroundAudio.toggle();
         return;
@@ -1129,9 +1166,11 @@
       if (getMediaEl()) togglePlay();
     },
     next: () => {
+      if (panic.active) return;
       void navigate(1);
     },
     previous: () => {
+      if (panic.active) return;
       if (queue.canGoPrevious) {
         void queue.playPrevious({ preservePlayback: slideshow.active });
       } else {
@@ -1139,6 +1178,7 @@
       }
     },
     seek: (seconds: number) => {
+      if (panic.active) return;
       if (backgroundAudio.active) {
         backgroundAudio.seek(seconds);
         return;
@@ -1440,6 +1480,49 @@
         : "viewer";
   }
 
+  let panicSnapshot: {
+    mediaPlaying: boolean;
+    backgroundPlaying: boolean;
+    slideshowRunning: boolean;
+    muted: boolean;
+  } | null = null;
+
+  function togglePanic() {
+    const mediaEl = getMediaEl();
+
+    if (panic.active) {
+      const snapshot = panicSnapshot;
+      panicSnapshot = null;
+      panic.deactivate();
+      if (mediaEl) mediaEl.muted = snapshot?.muted ?? muted;
+      backgroundAudio.setMuted(snapshot?.muted ?? muted);
+      muted = snapshot?.muted ?? muted;
+      if (snapshot?.mediaPlaying && mediaEl) {
+        void mediaEl.play().catch(() => {});
+      }
+      if (snapshot?.backgroundPlaying && backgroundAudio.active) {
+        backgroundAudio.toggle();
+      }
+      if (snapshot?.slideshowRunning) slideshow.resume();
+      return;
+    }
+
+    panicSnapshot = {
+      mediaPlaying: !!mediaEl && !mediaEl.paused,
+      backgroundPlaying: backgroundAudio.playing,
+      slideshowRunning: slideshow.active && !slideshow.paused,
+      muted,
+    };
+    commandPalette.close();
+    pausePlayback();
+    if (mediaEl) mediaEl.muted = true;
+    backgroundAudio.setMuted(true);
+    muted = true;
+    if (panicSnapshot.slideshowRunning) slideshow.pause();
+    panic.activate();
+    if (pip.state.active) void pip.exit();
+  }
+
   const configuredKeybind = createKeybindHandler({
     getContext: keybindContext,
     areDialogsOpen: () =>
@@ -1481,11 +1564,13 @@
       "open-file": openFileDialog,
       "close-file": closeFile,
       "toggle-library": () => (menuStore.libraryOpen = !menuStore.libraryOpen),
+      "show-shortcuts": () => keybindStore.toggleCheatSheet(),
       "toggle-pip": () => void handleTogglePip(),
       "library-search": () => {
         if (!menuStore.libraryOpen) return;
         library.requestSearchFocus();
       },
+      panic: togglePanic,
       "reset-accessibility": () => {
         resetAccessibilitySettings();
         showToast({
@@ -1675,7 +1760,12 @@
   // binding to whichever surface is visible: library search over PDF find.
   $effect(() => {
     function captureFind(e: KeyboardEvent) {
-      if (keybindStore.isRecording || keybindStore.cheatSheetOpen) return;
+      if (
+        keybindStore.isRecording ||
+        keybindStore.cheatSheetOpen ||
+        panic.active
+      )
+        return;
 
       const isCtrlF = e.ctrlKey && (e.key === "f" || e.key === "F");
       const libraryOpen = menuStore.libraryOpen;
@@ -2000,6 +2090,186 @@
     getViewInfo: () => library.viewInfo,
     getParentFolder,
   });
+
+  const paletteCommands = $derived<PaletteCommand[]>([
+    {
+      id: "command-settings",
+      label: t("settings.dialog.title"),
+      category: "general",
+      order: 3,
+      run: () => menuBindings.openSettings(),
+    },
+    {
+      id: "command-open-source",
+      label: t("network.title"),
+      category: "general",
+      order: 4,
+      run: () => {
+        menuStore.networkRequest = "";
+        menuStore.networkOpen = true;
+      },
+    },
+    {
+      id: "command-accessibility",
+      label: t("dialogs.accessibility.title"),
+      category: "general",
+      order: 8,
+      run: () => menuBindings.openAccessibility(),
+    },
+    {
+      id: "command-help",
+      label: t("dialogs.help.title"),
+      category: "general",
+      order: 9,
+      run: () => menuBindings.openHelp(),
+    },
+    {
+      id: "command-about",
+      label: t("dialogs.about.title"),
+      category: "general",
+      order: 10,
+      run: () => menuBindings.openAbout(),
+    },
+    {
+      id: "command-feedback",
+      label: t("dialogs.feedback.title"),
+      category: "general",
+      order: 11,
+      run: () => menuBindings.openFeedback(),
+    },
+    {
+      id: "command-edit-menu",
+      label: t("menus.edit.title"),
+      category: "edit",
+      kinds: VISUAL_KINDS,
+      order: 0,
+      run: () => openEditMenu(),
+    },
+    {
+      id: "command-markup-menu",
+      label: t("menus.markup.title"),
+      category: "edit",
+      kinds: EDITABLE_KINDS,
+      order: 1,
+      run: () => openMarkupMenu(),
+    },
+    {
+      id: "command-effects-menu",
+      label: t("menus.effects.title"),
+      category: "edit",
+      kinds: TIMED_KINDS,
+      order: 2,
+      run: () => openEffectsMenu(),
+    },
+    {
+      id: "command-equalizer-menu",
+      label: t("menus.eq.title"),
+      category: "edit",
+      kinds: TIMED_KINDS,
+      order: 3,
+      run: () => openEqualizerMenu(),
+    },
+    {
+      id: "command-apply-edits",
+      label: t("menus.edit.tooltip.apply"),
+      category: "edit",
+      kinds: EDITABLE_KINDS,
+      order: 4,
+      run: () => handleApplyEdits(),
+    },
+    {
+      id: "command-reset-edits",
+      label: t("menus.edit.tooltip.reset"),
+      category: "edit",
+      kinds: EDITABLE_KINDS,
+      order: 5,
+      run: () => handleReset(),
+    },
+    {
+      id: "command-queue-menu",
+      label: t("menus.queue.title"),
+      category: "playback",
+      kinds: ANY_FILE_KINDS,
+      order: 30,
+      run: () => toggleQueueMenu(),
+    },
+    {
+      id: "command-find",
+      label: t("settings.keybinds.actions.pdfFind.label"),
+      category: "view",
+      kinds: DOCUMENT_KINDS,
+      order: 0,
+      run: () => {
+        if (isPdf) pdf.toggleFind();
+        else if (isComic) comic.toggleFind();
+      },
+    },
+    {
+      id: "command-pdf-night",
+      label: t("settings.keybinds.actions.pdfNightMode.label"),
+      category: "view",
+      kinds: PDF_KINDS,
+      order: 1,
+      run: () => pdf.toggleNightMode(),
+    },
+    {
+      id: "command-pdf-dual",
+      label: t("settings.keybinds.actions.pdfDualPage.label"),
+      category: "view",
+      kinds: PDF_KINDS,
+      order: 2,
+      run: () => pdf.toggleDualPage(),
+    },
+    {
+      id: "command-pdf-single",
+      label: t("settings.keybinds.actions.pdfSinglePage.label"),
+      category: "view",
+      kinds: PDF_KINDS,
+      order: 3,
+      run: () => pdf.toggleSinglePage(),
+    },
+    {
+      id: "command-properties",
+      label: t("dialogs.dialog.properties.title"),
+      category: "file",
+      kinds: ANY_FILE_KINDS,
+      order: 0,
+      run: () => ctxPropertiesFn(),
+    },
+    {
+      id: "command-share",
+      label: t("dialogs.dialog.menu.share"),
+      category: "file",
+      kinds: ANY_FILE_KINDS,
+      order: 1,
+      run: () => ctxShareFn(),
+    },
+    {
+      id: "command-open-folder",
+      label: t("dialogs.dialog.properties.openFolder"),
+      category: "file",
+      kinds: ANY_FILE_KINDS,
+      order: 5,
+      run: () => propsOpenFolder(),
+    },
+    {
+      id: "command-show-in-folder",
+      label: t("dialogs.dialog.menu.showInExplorer"),
+      category: "file",
+      kinds: ANY_FILE_KINDS,
+      order: 6,
+      run: () => ctxShowInExplorerFn(),
+    },
+    {
+      id: "command-copy-properties",
+      label: t("dialogs.dialog.properties.copyProperties"),
+      category: "file",
+      kinds: ANY_FILE_KINDS,
+      order: 7,
+      run: () => propsCopyAll(),
+    },
+  ]);
+
   const handleGlobalMouseDown = createGlobalMouseHandler({
     contextMenuStore,
     menuStore: {
@@ -2781,6 +3051,21 @@
     />
   {/snippet}
 </Shell>
+
+<CommandPalette
+  actions={configuredKeybind.actions}
+  commands={paletteCommands}
+  fileKind={paletteFileKind}
+  libraryOpen={menuStore.libraryOpen}
+  {fileList}
+  onOpenFile={(path) => void loadFile(path)}
+/>
+
+<QuickHideOverlay
+  active={panic.active}
+  hint={panicHint}
+  onDismiss={togglePanic}
+/>
 
 <TransparencyConfirmDialog
   open={editDialogStore.editTransparencyConfirm}
