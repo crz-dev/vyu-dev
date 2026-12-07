@@ -18,7 +18,8 @@ use crate::constants::{
 };
 use crate::types::{MediaKind, ThumbState};
 use crate::util::{
-    canonicalize_path, format_data_url, hash_path_xxh3, open_image_auto, run_ffmpeg,
+    canonicalize_path, flatten_alpha_over_black, format_data_url, hash_path_xxh3, open_image_auto,
+    run_ffmpeg,
 };
 
 const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -35,6 +36,8 @@ const FFMPEG_PREVIEW_ACCURATE_TIMEOUT: Duration = Duration::from_millis(500);
 const THUMBNAIL_JOB_TIMEOUT: Duration = Duration::from_secs(30);
 const THUMB_MIN_SIZE: u32 = 32;
 const THUMB_MAX_SIZE: u32 = 1024;
+/// Bump when thumbnail pixel handling changes. Startup removes older entries.
+const THUMB_VERSION: &str = "v2";
 
 fn clamp_thumb_size(size: u32) -> u32 {
     size.clamp(THUMB_MIN_SIZE, THUMB_MAX_SIZE)
@@ -92,6 +95,22 @@ fn open_jpeg_scaled(path: &Path, short_side: u32) -> Result<image::DynamicImage,
         .ok_or_else(|| "JPEG decode produced invalid buffer".into())
 }
 
+fn encode_jpeg_rgb(img: &image::DynamicImage) -> Result<Vec<u8>, String> {
+    let rgb = img.to_rgb8();
+    let mut jpeg_bytes: Vec<u8> = Vec::new();
+    let mut encoder =
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, THUMB_JPEG_QUALITY);
+    encoder
+        .encode(
+            rgb.as_raw().as_slice(),
+            rgb.width(),
+            rgb.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .map_err(|e| format!("JPEG encode error: {e}"))?;
+    Ok(jpeg_bytes)
+}
+
 // Encode + write thumbnail
 fn encode_and_save_thumbnail(
     img: &image::DynamicImage,
@@ -100,14 +119,12 @@ fn encode_and_save_thumbnail(
     short_side: u32,
     orig_path: &Path,
 ) -> Result<Vec<u8>, String> {
-    let (w, h) = img.dimensions();
+    let flattened = flatten_alpha_over_black(img);
+    let source = flattened.as_ref().unwrap_or(img);
+
+    let (w, h) = source.dimensions();
     if w <= short_side && h <= short_side {
-        let mut jpeg_bytes: Vec<u8> = Vec::new();
-        let mut encoder =
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, THUMB_JPEG_QUALITY);
-        encoder
-            .encode(img.as_bytes(), w, h, img.color().into())
-            .map_err(|e| format!("JPEG encode error: {e}"))?;
+        let jpeg_bytes = encode_jpeg_rgb(source)?;
         let _ = fs::write(thumb_path, &jpeg_bytes);
         let _ = fs::write(src_path, orig_path.to_string_lossy().as_ref());
         return Ok(jpeg_bytes);
@@ -125,18 +142,12 @@ fn encode_and_save_thumbnail(
     } else {
         (short_side, short_side)
     };
-    let thumb = img.resize_exact(nw.max(1), nh.max(1), image::imageops::FilterType::Triangle);
-    let mut jpeg_bytes: Vec<u8> = Vec::new();
-    let mut encoder =
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, THUMB_JPEG_QUALITY);
-    encoder
-        .encode(
-            thumb.as_bytes(),
-            thumb.width(),
-            thumb.height(),
-            thumb.color().into(),
-        )
-        .map_err(|e| format!("JPEG encode error: {e}"))?;
+    let thumb = source.resize_exact(
+        nw.max(1),
+        nh.max(1),
+        image::imageops::FilterType::Triangle,
+    );
+    let jpeg_bytes = encode_jpeg_rgb(&thumb)?;
     let _ = fs::write(thumb_path, &jpeg_bytes);
     let _ = fs::write(src_path, orig_path.to_string_lossy().as_ref());
     Ok(jpeg_bytes)
@@ -148,7 +159,7 @@ fn generate_video_frame(
     size: u32,
 ) -> Result<Option<String>, String> {
     let scale = format!("scale={size}:{size}:force_original_aspect_ratio=decrease");
-    run_ffmpeg(
+    let at_one_second = run_ffmpeg(
         &[
             "-y",
             "-hide_banner",
@@ -156,6 +167,33 @@ fn generate_video_frame(
             "error",
             "-ss",
             "1",
+            "-i",
+            path,
+            "-vframes",
+            "1",
+            "-sws_flags",
+            "lanczos",
+            "-vf",
+            &scale,
+            "-q:v",
+            "2",
+            &thumb_path.to_string_lossy(),
+        ],
+        thumb_path,
+        FFMPEG_THUMB_TIMEOUT,
+    )?;
+    if matches!(at_one_second, Some(_)) {
+        return Ok(at_one_second);
+    }
+
+    // Short clips or files whose first keyframe is past 1s produce no frame
+    // at the 1s seek. Fall back to the first decodable frame.
+    run_ffmpeg(
+        &[
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
             "-i",
             path,
             "-vframes",
@@ -391,7 +429,12 @@ fn thumbnail_via_ffmpeg(
         }
         Ok(None) => {
             let _ = fs::remove_file(thumb_path);
-            Err("FFmpeg thumbnail generation failed (no output)".into())
+            if kind.is_audio {
+                // Coverless audio is a normal, permanent state.
+                Ok(Vec::new())
+            } else {
+                Err("FFmpeg thumbnail generation failed (no output)".into())
+            }
         }
         Err(e) => {
             let _ = fs::remove_file(thumb_path);
@@ -409,7 +452,7 @@ fn write_complementary_from_jpeg(
     other: u32,
     orig_path: &Path,
 ) {
-    let other_key = format!("{hash}_{mtime}_{other}");
+    let other_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{other}");
     let other_thumb = cache_dir.join(format!("{other_key}.jpg"));
     let other_src = cache_dir.join(format!("{other_key}.src"));
     if other_thumb.exists() {
@@ -448,7 +491,7 @@ fn source_mtime(path: &Path) -> u64 {
 fn cached_document_thumbnail(cache_dir: &Path, path: &str, size: u32) -> Result<String, String> {
     let mtime = source_mtime(Path::new(path));
     let hash = hash_path_xxh3(path);
-    let thumb_path = cache_dir.join(format!("{hash}_{mtime}_{size}.jpg"));
+    let thumb_path = cache_dir.join(format!("{hash}_{mtime}_{THUMB_VERSION}_{size}.jpg"));
     match fs::read(&thumb_path) {
         Ok(bytes) if !bytes.is_empty() => Ok(format_data_url(&bytes)),
         _ => Ok(String::new()),
@@ -531,7 +574,7 @@ async fn thumbnail_for_path(
                     .map(|d| d.as_secs())
                     .unwrap_or(0);
 
-                let cache_key = format!("{hash}_{mtime}_{thumb_size}");
+                let cache_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{thumb_size}");
                 let thumb_path = cache_dir_c.join(format!("{cache_key}.jpg"));
                 let src_path = cache_dir_c.join(format!("{cache_key}.src"));
 
@@ -579,7 +622,7 @@ async fn thumbnail_for_path(
                             // Generate complementary size only when the other size is also in-flight
                             if comp_needed {
                                 if let Some(other) = complementary_thumb_size(thumb_size) {
-                                    let other_key = format!("{hash}_{mtime}_{other}");
+                                    let other_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{other}");
                                     let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
                                     let other_src = cache_dir_c.join(format!("{other_key}.src"));
                                     if !other_thumb.exists() {
@@ -634,7 +677,7 @@ async fn thumbnail_for_path(
                     // Generate complementary size only when the other size is also in-flight
                     if comp_needed {
                         if let Some(other) = complementary_thumb_size(thumb_size) {
-                            let other_key = format!("{hash}_{mtime}_{other}");
+                            let other_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{other}");
                             let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
                             let other_src = cache_dir_c.join(format!("{other_key}.src"));
                             if !other_thumb.exists() {
@@ -760,15 +803,25 @@ pub async fn get_video_preview(
     let prefer_fast = fast.unwrap_or(false);
     let spawn_result = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
         // Try an accurate frame first, but bail out quickly. Long-GOP or very
-        // high-resolution sources fall back to a nearby keyframe.
+        // high-resolution sources fall back to a nearby keyframe. A failed or
+        // timed-out attempt must not abort the fallback chain.
         let mut generated = if prefer_fast {
             None
         } else {
-            generate_video_preview_frame(&path_c, &preview_path_c, time_secs, width, false)?
+            generate_video_preview_frame(&path_c, &preview_path_c, time_secs, width, false)
+                .ok()
+                .flatten()
         };
         if generated.is_none() {
-            generated =
-                generate_video_preview_frame(&path_c, &preview_path_c, time_secs, width, true)?;
+            generated = generate_video_preview_frame(
+                &path_c,
+                &preview_path_c,
+                time_secs,
+                width,
+                true,
+            )
+            .ok()
+            .flatten();
         }
         // Near the end of a video the next keyframe may be past EOF; step back.
         if generated.is_none() && time_secs > 10.0 {
@@ -778,15 +831,21 @@ pub async fn get_video_preview(
                 time_secs - 10.0,
                 width,
                 true,
-            )?;
+            )
+            .ok()
+            .flatten();
         }
         // Absolute last resort: the first decodable frame, so the hover frame
         // never collapses into a timestamp-only tooltip.
         if generated.is_none() {
-            generated = generate_video_preview_frame(&path_c, &preview_path_c, 0.0, width, true)?;
+            generated = generate_video_preview_frame(&path_c, &preview_path_c, 0.0, width, true)
+                .ok()
+                .flatten();
         }
         if generated.is_none() {
-            generated = generate_video_preview_frame(&path_c, &preview_path_c, 0.0, width, false)?;
+            generated = generate_video_preview_frame(&path_c, &preview_path_c, 0.0, width, false)
+                .ok()
+                .flatten();
         }
         if generated.is_none() {
             let _ = fs::remove_file(&preview_path_c);
@@ -901,7 +960,7 @@ pub async fn store_thumbnail(
         let path = canonical.to_string_lossy();
         let mtime = source_mtime(&canonical);
         let hash = hash_path_xxh3(&path);
-        let cache_key = format!("{hash}_{mtime}_{size}");
+        let cache_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{size}");
         let thumb_path = cache_dir.join(format!("{cache_key}.jpg"));
         let src_path = cache_dir.join(format!("{cache_key}.src"));
 
@@ -1117,4 +1176,21 @@ pub async fn migrate_thumbnail_cache(
     })
     .await
     .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_rgba_thumbnail_as_jpeg() {
+        let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            8,
+            8,
+            image::Rgba([240, 30, 60, 128]),
+        ));
+        let bytes = encode_jpeg_rgb(&img).expect("RGBA thumbnails must encode");
+        assert!(!bytes.is_empty());
+        assert_eq!(&bytes[..2], &[0xff, 0xd8]);
+    }
 }

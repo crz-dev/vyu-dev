@@ -9,6 +9,7 @@ import {
 import {
   prepareDisplayPath,
   invokeGetMediaChapters,
+  invokeRemoveThumbnail,
   allowMediaPathSafe,
 } from "$lib/features/media/api";
 import { getFileMetadataLight } from "$lib/services/database";
@@ -51,6 +52,11 @@ import {
   forgetWaveformPeaks,
   clearWaveformPeaks,
 } from "$lib/features/media/waveformPeaks";
+import { forgetTimelinePreviews } from "$lib/features/media/timelinePreview";
+import {
+  invalidatePath,
+  requestThumbnail,
+} from "$lib/services/thumbnailCache.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
 import { formatBytes } from "$lib/shared/formatBytes";
 
@@ -102,6 +108,7 @@ interface PrefetchEntry {
 }
 
 const prefetchCache = new Map<string, PrefetchEntry>();
+const prefetchInflight = new Map<string, Promise<void>>();
 const MAX_PREFETCH = 10;
 // Prefetched URLs are reused for a short window; real content changes
 // (edit apply, folder change) invalidate them explicitly.
@@ -300,10 +307,22 @@ export function createMedia(
     for (const entry of queued) preloadImage(entry.path, entry.src);
   }
 
-  async function prefetchFile(path: string, preloadPixels = true) {
-    if (prefetchCache.has(path)) return;
+  function prefetchFile(path: string, preloadPixels = true): Promise<void> {
+    if (prefetchCache.has(path)) return Promise.resolve();
     // Disc titles can trigger an FFmpeg preparation; only load them on demand.
-    if (isDiscPath(path)) return;
+    if (isDiscPath(path)) return Promise.resolve();
+    // Rapid navigation can request the same neighbour twice; join the
+    // in-flight prefetch instead of repeating DB, ffprobe and stat work.
+    const existing = prefetchInflight.get(path);
+    if (existing) return existing;
+    const task = prefetchFileData(path, preloadPixels).finally(() => {
+      prefetchInflight.delete(path);
+    });
+    prefetchInflight.set(path, task);
+    return task;
+  }
+
+  async function prefetchFileData(path: string, preloadPixels = true) {
     try {
       const [displayPath, metaResult, chaptersResult] = await Promise.all([
         prepareDisplayPath(path).catch(() => undefined),
@@ -467,6 +486,17 @@ export function createMedia(
       statCache.delete(path);
       forgetPreloadedImage(path);
       forgetWaveformPeaks(path);
+      forgetTimelinePreviews(path);
+      invalidatePath(path);
+      // Edits can restore the original mtime, so remove the on-disk thumbnail
+      // explicitly instead of trusting the cache key.
+      void invokeRemoveThumbnail(path)
+        .catch(() => {})
+        .finally(() => {
+          requestThumbnail(path, 120);
+          requestThumbnail(path, library.thumbnailSize);
+        });
+      library.triggerRescan();
       const queuedIdx = pendingPixelPreloads.findIndex((p) => p.path === path);
       if (queuedIdx !== -1) pendingPixelPreloads.splice(queuedIdx, 1);
     }
@@ -559,8 +589,10 @@ export function createMedia(
     }
 
     if (chaptersPromise) {
-      chapters = await chaptersPromise;
-      if (gen !== loadGen) return false;
+      // Chapter probing is an ffprobe call; do not make first paint wait.
+      void chaptersPromise.then((list) => {
+        if (gen === loadGen) set({ chapters: list });
+      });
     }
 
     const nextState: Partial<MediaState> = {
@@ -878,6 +910,7 @@ export function createMedia(
   }
 
   function clearCaches() {
+    prefetchInflight.clear();
     prefetchCache.clear();
     statCache.clear();
     clearPreloadedImages();
