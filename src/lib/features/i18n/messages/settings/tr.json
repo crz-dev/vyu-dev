@@ -651,7 +651,6 @@
   "playback.sleep.minutes": "{count} dk",
   "playback.sleep.pause": "Duraklat",
   "playback.sleep.start": "Başlat",
-  "playback.threshold.any": "Herhangi",
   "playback.threshold.aria": "Devam eşiği",
   "playback.threshold.hint": "Devam etmeden önce izlenen en az süre",
   "playback.threshold.label": "Devam Eşiği",

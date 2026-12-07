@@ -6,7 +6,9 @@ use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
 use crate::database::connection::{get_db_path, DbConnection};
-use crate::database::models::{FileMetadata, FileMetadataLight, FileMetadataPosition};
+use crate::database::models::{
+    FileMetadata, FileMetadataLight, FileMetadataPosition, ResumePosition,
+};
 
 fn now_secs() -> i64 {
     std::time::SystemTime::now()
@@ -436,6 +438,36 @@ pub async fn db_get_file_metadata_position(
     .await
 }
 
+const RESUME_POSITIONS_SQL: &str = "SELECT path, last_position
+     FROM file_metadata
+     WHERE last_position IS NOT NULL AND last_position > 0";
+
+/// All non-null resume positions — one query for the library badges
+#[tauri::command]
+pub async fn db_get_resume_positions(app: AppHandle) -> Result<Vec<ResumePosition>, String> {
+    with_db(app, move |conn| {
+        let mut stmt = conn
+            .prepare_cached(RESUME_POSITIONS_SQL)
+            .map_err(|e| format!("Failed to prepare query: {e}"))?;
+
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(ResumePosition {
+                    path: row.get(0)?,
+                    position: row.get(1)?,
+                })
+            })
+            .map_err(|e| format!("Failed to execute query: {e}"))?;
+
+        let mut positions = Vec::new();
+        for row in rows {
+            positions.push(row.map_err(|e| format!("Failed to read row: {e}"))?);
+        }
+        Ok(positions)
+    })
+    .await
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DatabaseStats {
@@ -583,6 +615,38 @@ mod tests {
         assert!(marker_clear_sql("cut").is_ok());
         assert!(marker_clear_sql("all").is_ok());
         assert!(marker_clear_sql("other").is_err());
+    }
+
+    #[test]
+    fn resume_positions_query_skips_empty_positions() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE file_metadata (
+                path TEXT PRIMARY KEY,
+                last_position REAL
+            );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO file_metadata VALUES
+                ('a', 12.5),
+                ('b', NULL),
+                ('c', 0),
+                ('d', -2)",
+            [],
+        )
+        .unwrap();
+
+        let mut stmt = conn.prepare(RESUME_POSITIONS_SQL).unwrap();
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+            })
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+
+        assert_eq!(rows, vec![("a".to_string(), 12.5)]);
     }
 
     #[test]

@@ -102,6 +102,7 @@
   "tabs.favorites": "Favoriten",
   "tabs.library": "Bibliothek",
   "tabs.recents": "Zuletzt verwendet",
+  "tile.resume": "Fortsetzen {time}",
   "toasts.alreadyQueued": "Bereits in der Warteschlange",
   "toasts.copyFailed_one": "Kopieren von {count} Datei fehlgeschlagen",
   "toasts.copyFailed_other": "Kopieren von {count} Dateien fehlgeschlagen",

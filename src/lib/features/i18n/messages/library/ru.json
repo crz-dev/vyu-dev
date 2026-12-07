@@ -102,6 +102,7 @@
   "tabs.favorites": "Избранное",
   "tabs.library": "Библиотека",
   "tabs.recents": "Недавние",
+  "tile.resume": "Продолжить с {time}",
   "toasts.alreadyQueued": "Уже в очереди",
   "toasts.copyFailed_few": "Не удалось скопировать {count} файла",
   "toasts.copyFailed_many": "Не удалось скопировать {count} файлов",

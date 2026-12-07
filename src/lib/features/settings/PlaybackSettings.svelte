@@ -7,6 +7,7 @@
   import OutputDeviceSelect from "$lib/features/media/OutputDeviceSelect.svelte";
   import { sleepTimer } from "$lib/features/media/sleepTimer.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { RESUME_MIN_SECONDS } from "$lib/shared/constants";
 
   let { flash = false }: { flash?: boolean } = $props();
 
@@ -124,9 +125,9 @@
   ]);
 
   function formatResumeThreshold(seconds: number): string {
-    if (seconds <= 0) return t("settings.playback.threshold.any");
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
+    const clamped = Math.max(RESUME_MIN_SECONDS, seconds);
+    const mins = Math.floor(clamped / 60);
+    const secs = clamped % 60;
     if (mins === 0) return `${secs}s`;
     return secs === 0 ? `${mins}m` : `${mins}m ${secs}s`;
   }
@@ -194,14 +195,15 @@
         <div class="settings-slider-control">
           <RangeSlider
             min={0}
-            max={900}
+            max={900 - RESUME_MIN_SECONDS}
             step={30}
             ariaLabel={t("settings.playback.threshold.aria")}
             ariaValueText={formatResumeThreshold(thresholdPreview)}
             formatValue={(v) => formatResumeThreshold(900 - v)}
             value={900 - thresholdPreview}
             presets={[{ value: 870, ariaLabel: t("common.reset") }]}
-            oninput={(v) => (thresholdPreview = 900 - v)}
+            oninput={(v) =>
+              (thresholdPreview = Math.max(RESUME_MIN_SECONDS, 900 - v))}
             onchange={(v) => playbackPrefs.setResumeThreshold(900 - v)}
           />
           <span class="settings-slider-value" style="min-width: 54px"

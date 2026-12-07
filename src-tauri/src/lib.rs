@@ -164,6 +164,7 @@ pub fn run() {
             db_get_file_metadata,
             db_get_file_metadata_light,
             db_get_file_metadata_position,
+            db_get_resume_positions,
             db_save_file_metadata,
             db_clear_file_metadata_field,
             db_delete_file_metadata,

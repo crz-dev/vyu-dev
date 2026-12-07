@@ -655,7 +655,6 @@
   "playback.sleep.minutes": "{count} мин",
   "playback.sleep.pause": "Пауза",
   "playback.sleep.start": "Запустить",
-  "playback.threshold.any": "Любое",
   "playback.threshold.aria": "Порог продолжения",
   "playback.threshold.hint": "Минимальное время просмотра для продолжения",
   "playback.threshold.label": "Порог продолжения",

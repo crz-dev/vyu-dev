@@ -655,7 +655,6 @@
   "playback.sleep.minutes": "{count}분",
   "playback.sleep.pause": "일시정지",
   "playback.sleep.start": "시작",
-  "playback.threshold.any": "모두",
   "playback.threshold.aria": "이어보기 기준",
   "playback.threshold.hint": "이어보기 전 최소 시청 시간",
   "playback.threshold.label": "이어보기 기준",

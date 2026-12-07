@@ -651,7 +651,6 @@
   "playback.sleep.minutes": "{count} min",
   "playback.sleep.pause": "Pausa",
   "playback.sleep.start": "Avvia",
-  "playback.threshold.any": "Qualsiasi",
   "playback.threshold.aria": "Soglia di ripresa",
   "playback.threshold.hint": "Tempo minimo visto prima di riprendere",
   "playback.threshold.label": "Soglia di ripresa",

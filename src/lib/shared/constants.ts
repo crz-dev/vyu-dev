@@ -170,6 +170,8 @@ export const REMUX_VIDEO_EXTS = new Set(["ts", "m2ts"]);
 
 export const VOLUME_SEGMENTS = 8;
 export const VOLUME_STEP = 1 / VOLUME_SEGMENTS;
+/** Never save, show, or apply a resume point below this position. */
+export const RESUME_MIN_SECONDS = 5;
 export const ZOOM_MIN = 10;
 export const LOOP_MODES = [
   "loop",

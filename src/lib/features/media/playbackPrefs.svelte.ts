@@ -1,3 +1,4 @@
+import { RESUME_MIN_SECONDS } from "$lib/shared/constants";
 import {
   loadAudioDelayMs,
   loadAutoplay,
@@ -67,8 +68,9 @@ function createPlaybackPrefs() {
   }
 
   function setResumeThreshold(seconds: number) {
-    resumeThreshold = seconds;
-    saveResumeThreshold(seconds);
+    const clamped = Math.min(900, Math.max(RESUME_MIN_SECONDS, seconds));
+    resumeThreshold = clamped;
+    saveResumeThreshold(clamped);
   }
 
   function setAutoplay(enabled: boolean) {

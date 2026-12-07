@@ -655,7 +655,6 @@
   "playback.sleep.minutes": "{count} min",
   "playback.sleep.pause": "Pause",
   "playback.sleep.start": "Start",
-  "playback.threshold.any": "Any",
   "playback.threshold.aria": "Resume threshold",
   "playback.threshold.hint": "Minimum watched time before resuming",
   "playback.threshold.label": "Resume Threshold",
