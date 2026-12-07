@@ -6,8 +6,8 @@
   import {
     ACTION_META,
     CATEGORY_LABEL_KEYS,
+    CATEGORY_ORDER,
     actionApplies,
-    categoryOrder,
     commandApplies,
     type FileKind,
     type PaletteCategory,
@@ -41,14 +41,12 @@
     actions,
     commands,
     fileKind,
-    libraryOpen,
     fileList,
     onOpenFile,
   }: {
     actions: Record<string, () => void>;
     commands: PaletteCommand[];
     fileKind: FileKind;
-    libraryOpen: boolean;
     fileList: string[];
     onOpenFile: (path: string) => void;
   } = $props();
@@ -68,7 +66,7 @@
     KEYBIND_ACTIONS.flatMap((action) => {
       if (action.context === "system" || !actions[action.id]) return [];
       const meta = ACTION_META[action.id];
-      if (meta && !actionApplies(meta, fileKind, libraryOpen)) return [];
+      if (!meta || !actionApplies(meta, fileKind)) return [];
       const binding = keybindStore.label(action.id);
       return [
         {
@@ -77,8 +75,8 @@
           label: t(action.label),
           description: t(action.description),
           parts: binding ? binding.split(" + ") : [],
-          category: meta?.category ?? "general",
-          order: meta?.order ?? 100,
+          category: meta.category,
+          order: meta.order ?? 100,
           run: actions[action.id],
         },
       ];
@@ -128,24 +126,22 @@
   );
 
   const categorySections = $derived(
-    categoryOrder(fileKind)
-      .map((category) => ({
-        category,
-        label: t(CATEGORY_LABEL_KEYS[category]),
-        items: allEntries
-          .filter(
-            (item) =>
-              item.category === category &&
-              !commandPalette.isFavorite(item.id) &&
-              matches(item),
-          )
-          .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label)),
-      }))
-      .filter((section) => section.items.length > 0),
+    CATEGORY_ORDER.map((category) => ({
+      category,
+      label: t(CATEGORY_LABEL_KEYS[category]),
+      items: allEntries
+        .filter(
+          (item) =>
+            item.category === category &&
+            !commandPalette.isFavorite(item.id) &&
+            matches(item),
+        )
+        .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label)),
+    })).filter((section) => section.items.length > 0),
   );
 
   const filteredFiles = $derived.by(() => {
-    if (!needle) return fileItems.slice(0, 8);
+    if (!needle) return [];
     return fileItems
       .filter((item) => item.name.toLowerCase().includes(needle))
       .slice(0, 12);

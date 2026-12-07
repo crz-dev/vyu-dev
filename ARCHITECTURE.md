@@ -48,7 +48,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - **Persistence:** `services/storage.ts`, `services/database.ts`, `src-tauri/src/database/*`.
 - **Thumbnails, display cache, cover art:** `commands/{thumbnail,display}.rs`, `services/thumbnailCache.svelte.ts`.
 - **i18n:** `features/i18n/*`, `features/i18n/messages/<namespace>/<locale>.json`.
-- **Keybinds:** `features/keybinds/*`, `shared/keybinds.ts`; labels and descriptions in `keybindDefinitions.ts` are i18n keys.
+- **Keybinds and command palette:** `features/keybinds/*`, `shared/keybinds.ts`, `features/command-palette/*`; keybind labels and descriptions in `keybindDefinitions.ts` are i18n keys. The palette only shows actions listed in `paletteData.ts` `ACTION_META`.
 - **Profiles and settings transfer:** `features/profiles/*`, `services/storage.ts`.
 - **Theme, appearance, accessibility:** `features/{theme,accessibility}/*`, `features/menus/accessibility.svelte.ts`, `styles/*`.
 - **Add/remove a media format:** `shared/constants.ts`, `src-tauri/src/constants.rs`, `shared/mediaKind.ts`, `commands/{thumbnail,display,conversion}.rs`, comic page handling in `commands/comics.rs`, and file associations in `src-tauri/tauri.conf.json`.
