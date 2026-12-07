@@ -8,6 +8,7 @@
   import { getFileExt } from "$lib/services/files";
   import {
     getCached,
+    getThumbnailCacheVersion,
     isGenerating,
     isThumbnailFailed,
     isThumbnailLocked,
@@ -112,6 +113,7 @@
   // owns retries, so requesting is always safe and needs no local bookkeeping.
   $effect(() => {
     if (!afterOpen) return;
+    void getThumbnailCacheVersion();
     requestThumbnails(
       visibleItems.map((item) => item.path),
       THUMB_SIZE,

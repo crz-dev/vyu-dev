@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
@@ -16,6 +16,7 @@ use crate::types::ThumbState;
 const DISPLAY_CACHE_MAX: u64 = 2 * 1024 * 1024 * 1024;
 const EVICTION_MARGIN: u64 = 50 * 1024 * 1024;
 static DISPLAY_CACHE_USED: AtomicU64 = AtomicU64::new(0);
+static EVICTION_RUNNING: AtomicBool = AtomicBool::new(false);
 static PREPARE_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 static PINNED_DISPLAY_FILES: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 
@@ -107,15 +108,25 @@ pub(crate) fn record_display_cache_write(written_bytes: u64, cache_dir: &Path) {
     let prev = DISPLAY_CACHE_USED.fetch_add(written_bytes, Ordering::AcqRel);
     let new_val = prev.wrapping_add(written_bytes);
     if new_val > DISPLAY_CACHE_MAX + EVICTION_MARGIN {
-        let dir = cache_dir.to_path_buf();
-        let _ = std::thread::spawn(move || {
-            let actual = compute_display_cache_size(&dir);
-            DISPLAY_CACHE_USED.store(actual, Ordering::SeqCst);
-            if actual > DISPLAY_CACHE_MAX {
-                try_evict_display_cache(&dir);
-            }
-        });
+        spawn_eviction(cache_dir);
     }
+}
+
+/// Coalesce eviction sweeps so a burst of prepared renditions triggers one
+/// directory scan instead of one per file.
+fn spawn_eviction(cache_dir: &Path) {
+    if EVICTION_RUNNING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let dir = cache_dir.to_path_buf();
+    let _ = std::thread::spawn(move || {
+        let actual = compute_display_cache_size(&dir);
+        DISPLAY_CACHE_USED.store(actual, Ordering::SeqCst);
+        if actual > DISPLAY_CACHE_MAX {
+            try_evict_display_cache(&dir);
+        }
+        EVICTION_RUNNING.store(false, Ordering::Release);
+    });
 }
 
 /// Move a finished FFmpeg rendition into the shared cache. Writing to a unique
@@ -238,7 +249,7 @@ pub async fn prepare_display_image(
         || RAW_IMAGE_EXTS_RUST.contains(&ext.as_str());
 
     let _permit = state
-        .image_sem
+        .display_sem
         .acquire()
         .await
         .map_err(|e| format!("Semaphore error: {e}"))?;
@@ -314,6 +325,32 @@ fn video_prepare_mode(ext: &str) -> Option<VideoPrepareMode> {
     }
 }
 
+/// Remove every prepared rendition for one source path. In-place edits can
+/// restore the original mtime, which would otherwise make `check_cache` keep
+/// serving the previous rendition.
+#[tauri::command]
+pub async fn remove_display_cache(app: tauri::AppHandle, path: String) -> Result<u64, String> {
+    let dir = display_cache_dir(&app);
+    tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+        let hash = hash_path_xxh3(&path);
+        let mut freed = 0u64;
+        for ext in ["jpg", "mp4", "m4a", "webm", "png"] {
+            let cached = dir.join(format!("{hash}.{ext}"));
+            if let Ok(meta) = fs::metadata(&cached) {
+                freed += meta.len();
+                let _ = fs::remove_file(&cached);
+            }
+        }
+        if freed > 0 {
+            let size = compute_display_cache_size(&dir);
+            DISPLAY_CACHE_USED.store(size, Ordering::Relaxed);
+        }
+        Ok(freed)
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
 /// Prepare a browser-playable video rendition. TS/M2TS are remuxed because
 /// WebView2 cannot demux them; containers with unsupported codecs are
 /// transcoded to H.264/AAC MP4.
@@ -343,7 +380,7 @@ pub async fn prepare_video_display(
     let cached_clone = cached_mp4.clone();
 
     let _permit = state
-        .video_sem
+        .display_sem
         .acquire()
         .await
         .map_err(|e| format!("Semaphore error: {e}"))?;
@@ -419,6 +456,7 @@ pub async fn prepare_video_display(
 #[tauri::command]
 pub async fn prepare_audio_display(
     app: tauri::AppHandle,
+    state: tauri::State<'_, ThumbState>,
     path: String,
 ) -> Result<Option<String>, String> {
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -439,6 +477,12 @@ pub async fn prepare_audio_display(
 
     let path_clone = path.clone();
     let cached_clone = cached_m4a.clone();
+
+    let _permit = state
+        .display_sem
+        .acquire()
+        .await
+        .map_err(|e| format!("Semaphore error: {e}"))?;
 
     tauri::async_runtime::spawn_blocking(move || {
         let temp_path = display_dir.join(format!(
@@ -535,6 +579,10 @@ pub async fn extract_cover_art(
     let cached_jpg = cache_dir.join(format!("{hash}_{mtime}.jpg"));
     let path_c = path.clone();
     let cached_c = cached_jpg.clone();
+    let temp_c = cache_dir.join(format!(
+        "{hash}_{mtime}.tmp-{}.jpg",
+        PREPARE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
 
     let result =
         tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
@@ -551,19 +599,29 @@ pub async fn extract_cover_art(
                     "copy",
                     "-q:v",
                     "4",
-                    &cached_c.to_string_lossy(),
+                    &temp_c.to_string_lossy(),
                 ],
-                &cached_c,
+                &temp_c,
                 FFMPEG_THUMB_TIMEOUT,
             )?;
 
             if out.is_some()
-                && cached_c.exists()
-                && cached_c.metadata().map(|m| m.len()).unwrap_or(0) > 0
+                && temp_c.exists()
+                && temp_c.metadata().map(|m| m.len()).unwrap_or(0) > 0
             {
-                return Ok(Some(cached_c));
+                match fs::rename(&temp_c, &cached_c) {
+                    Ok(()) => return Ok(Some(cached_c)),
+                    Err(e) => {
+                        let _ = fs::remove_file(&temp_c);
+                        // A concurrent extraction may have committed first.
+                        if cached_c.exists() {
+                            return Ok(Some(cached_c));
+                        }
+                        return Err(format!("Failed to store cover art: {e}"));
+                    }
+                }
             }
-            let _ = fs::remove_file(&cached_c);
+            let _ = fs::remove_file(&temp_c);
             Ok(None)
         })
         .await
@@ -576,6 +634,26 @@ pub async fn extract_cover_art(
 #[tauri::command]
 pub async fn save_cover_art(path: String, output_path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let target = PathBuf::from(&output_path);
+        let parent = target
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or_else(|| "Output path has no parent directory".to_string())?
+            .to_path_buf();
+        let file_name = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| "Output path has no file name".to_string())?
+            .to_string();
+        // Write to a unique temp file first. The folder watcher can fire while
+        // FFmpeg is still writing, and a half-written PNG would otherwise be
+        // listed and marked as a permanently failed thumbnail.
+        let temp_path = parent.join(format!(
+            ".{file_name}.tmp-{}",
+            PREPARE_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+        ));
+        let temp_arg = temp_path.to_string_lossy().to_string();
+
         let output = ffmpeg_command()
             .args([
                 "-y",
@@ -591,20 +669,35 @@ pub async fn save_cover_art(path: String, output_path: String) -> Result<(), Str
                 "1",
                 "-c:v",
                 "png",
-                &output_path,
+                "-f",
+                "image2",
+                &temp_arg,
             ])
             .output()
             .map_err(|e| format!("Could not run FFmpeg: {e}"))?;
 
         if !output.status.success() {
-            let _ = fs::remove_file(&output_path);
+            let _ = fs::remove_file(&temp_path);
             return Err("NO_COVER".into());
         }
 
-        match fs::metadata(&output_path) {
-            Ok(metadata) if metadata.len() > 0 => Ok(()),
+        match fs::metadata(&temp_path) {
+            Ok(metadata) if metadata.len() > 0 => {
+                // Windows rename does not replace an existing file and the save
+                // dialog may already have confirmed an overwrite.
+                if target.exists() {
+                    fs::remove_file(&target).map_err(|e| {
+                        let _ = fs::remove_file(&temp_path);
+                        format!("Could not replace existing cover: {e}")
+                    })?;
+                }
+                fs::rename(&temp_path, &target).map_err(|e| {
+                    let _ = fs::remove_file(&temp_path);
+                    format!("Could not move saved cover into place: {e}")
+                })
+            }
             _ => {
-                let _ = fs::remove_file(&output_path);
+                let _ = fs::remove_file(&temp_path);
                 Err("NO_COVER".into())
             }
         }

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -10,7 +10,7 @@ use base64::Engine as _;
 use futures::stream::FuturesUnordered;
 use futures::StreamExt;
 use image::GenericImageView;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::commands::comics::comic_first_page_image;
 use crate::constants::{
@@ -46,6 +46,28 @@ static CACHE_LIMIT_BYTES: AtomicU64 = AtomicU64::new(DEFAULT_MAX_CACHE_BYTES);
 static CACHE_USED: AtomicU64 = AtomicU64::new(u64::MAX);
 
 static CACHED_THUMB_DIR: OnceLock<PathBuf> = OnceLock::new();
+/// One eviction sweep at a time. Without this a burst of thumbnail writes
+/// spawns a full-directory scan per write while the cache is over its limit.
+static EVICTION_RUNNING: AtomicBool = AtomicBool::new(false);
+
+/// Per-path outcome of a batch thumbnail request. `retry` distinguishes a
+/// transient failure (timeout, lock, busy decoder) from a terminal "no
+/// thumbnail" result so the frontend does not strand a cell in a grey state.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThumbnailOutcome {
+    pub data_url: String,
+    pub retry: bool,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ThumbnailReadyEvent {
+    path: String,
+    size: u32,
+    data_url: String,
+    retry: bool,
+}
 
 pub fn thumb_cache_dir(app: &tauri::AppHandle) -> &Path {
     CACHED_THUMB_DIR.get_or_init(|| {
@@ -443,6 +465,13 @@ fn source_mtime(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
+/// Read a cache hit without taking a generation permit. Video thumbnails share
+/// a two-slot lane, so a pure cache read must not queue behind two FFmpeg jobs.
+fn cached_thumbnail_bytes(cache_dir: &Path, path: &Path, hash: &str, size: u32) -> Option<Vec<u8>> {
+    let thumb_path = cache_dir.join(format!("{hash}_{}_{size}.jpg", source_mtime(path)));
+    fs::read(thumb_path).ok().filter(|bytes| !bytes.is_empty())
+}
+
 // PDFs are rendered by PDF.js in the frontend. Serve a previously stored
 // render from the cache instead of asking the frontend to render it again.
 fn cached_document_thumbnail(cache_dir: &Path, path: &str, size: u32) -> Result<String, String> {
@@ -485,6 +514,26 @@ async fn thumbnail_for_path(
 
     // In-flight dedup (keyed by hash + size)
     let hash = hash_path_xxh3(&path);
+
+    // Cache hits are pure reads; serve them before touching a generation lane.
+    let fast_cache_dir = cache_dir.to_path_buf();
+    let fast_path = path.to_string();
+    let fast_hash = hash.clone();
+    let cached = tauri::async_runtime::spawn_blocking(move || {
+        cached_thumbnail_bytes(
+            &fast_cache_dir,
+            Path::new(&fast_path),
+            &fast_hash,
+            thumb_size,
+        )
+    })
+    .await
+    .ok()
+    .flatten();
+    if let Some(bytes) = cached {
+        return Ok(format_data_url(&bytes));
+    }
+
     let inflight_key = format!("{hash}_{thumb_size}");
     if let Some(rx) = state.inflight.register(&inflight_key).await {
         return rx
@@ -834,7 +883,7 @@ pub async fn get_thumbnails(
     state: tauri::State<'_, ThumbState>,
     paths: Vec<String>,
     size: Option<u32>,
-) -> Result<HashMap<String, String>, String> {
+) -> Result<HashMap<String, ThumbnailOutcome>, String> {
     let thumb_size = size.unwrap_or(THUMB_SHORT_SIDE);
     let cache_dir = thumb_cache_dir(&app).to_path_buf();
 
@@ -855,14 +904,35 @@ pub async fn get_thumbnails(
 
     let mut results = HashMap::new();
     while let Some((path, result)) = tasks.next().await {
-        match result {
-            Ok(data_url) => {
-                results.insert(path, data_url);
-            }
+        let outcome = match result {
+            Ok(data_url) => ThumbnailOutcome {
+                data_url,
+                retry: false,
+            },
             Err(_) => {
-                results.insert(path, String::new());
+                // Transient failure (timeout, lock, busy decoder). The frontend
+                // retries with backoff instead of painting a terminal grey cell.
+                ThumbnailOutcome {
+                    data_url: String::new(),
+                    retry: true,
+                }
             }
+        };
+        // Push each finished thumbnail immediately. A single slow file in the
+        // batch then cannot hold back the cells that are already ready. Only
+        // successes are streamed so failures use the single batch retry path.
+        if !outcome.retry && !outcome.data_url.is_empty() {
+            let _ = app.emit(
+                "thumbnail-ready",
+                ThumbnailReadyEvent {
+                    path: path.clone(),
+                    size: thumb_size,
+                    data_url: outcome.data_url.clone(),
+                    retry: false,
+                },
+            );
         }
+        results.insert(path, outcome);
     }
     Ok(results)
 }
@@ -923,34 +993,66 @@ pub async fn remove_thumbnail(app: tauri::AppHandle, path: String) -> Result<u64
         let target = canonicalize_path(&path)
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or(path);
-        let entries = fs::read_dir(&cache_dir).map_err(|e| e.to_string())?;
-        let mut freed = 0u64;
-        for entry in entries.flatten() {
-            let src_path = entry.path();
-            if src_path.extension().and_then(|e| e.to_str()) != Some("src") {
-                continue;
-            }
-            let stored = match fs::read_to_string(&src_path) {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if stored.trim() != target {
-                continue;
-            }
-            let thumb_path = src_path.with_extension("jpg");
-            freed += fs::metadata(&thumb_path).map(|m| m.len()).unwrap_or(0);
-            freed += entry.metadata().map(|m| m.len()).unwrap_or(0);
-            let _ = fs::remove_file(&thumb_path);
-            let _ = fs::remove_file(&src_path);
-        }
-        if freed > 0 {
-            // Force a recount on the next cache write instead of tracking deltas.
-            CACHE_USED.store(u64::MAX, Ordering::Release);
-        }
-        Ok(freed)
+        remove_thumbnail_entries(&cache_dir, &std::collections::HashSet::from([target]))
     })
     .await
     .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+/// Remove cached thumbnails for several changed paths in one directory scan.
+/// The folder watcher reports the exact files that changed, so this keeps the
+/// cache fresh without an O(n) scan per file.
+#[tauri::command]
+pub async fn remove_thumbnails(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+) -> Result<u64, String> {
+    if paths.is_empty() {
+        return Ok(0);
+    }
+    let cache_dir = thumb_cache_dir(&app).to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || -> Result<u64, String> {
+        let targets: std::collections::HashSet<String> = paths
+            .into_iter()
+            .map(|path| {
+                canonicalize_path(&path)
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or(path)
+            })
+            .collect();
+        remove_thumbnail_entries(&cache_dir, &targets)
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+fn remove_thumbnail_entries(
+    cache_dir: &Path,
+    targets: &std::collections::HashSet<String>,
+) -> Result<u64, String> {
+    // Cache files are named `{path-hash}_{mtime}_{size}.jpg` with a matching
+    // `.src` sidecar. Match the hash prefix from the directory listing instead
+    // of reading every sidecar, which made an edit cost a full-cache read.
+    let hashes: std::collections::HashSet<String> =
+        targets.iter().map(|path| hash_path_xxh3(path)).collect();
+    let entries = fs::read_dir(cache_dir).map_err(|e| e.to_string())?;
+    let mut freed = 0u64;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some((stem, _)) = name.split_once('_') else {
+            continue;
+        };
+        if !hashes.contains(stem) {
+            continue;
+        }
+        freed += entry.metadata().map(|m| m.len()).unwrap_or(0);
+        let _ = fs::remove_file(entry.path());
+    }
+    if freed > 0 {
+        // Force a recount on the next cache write instead of tracking deltas.
+        CACHE_USED.store(u64::MAX, Ordering::Release);
+    }
+    Ok(freed)
 }
 
 // Record cache entry
@@ -960,22 +1062,33 @@ fn record_cache_write(written_bytes: u64, cache_dir: &Path) {
         // First write — sentinel wrapped; correct immediately.
         let actual = compute_cache_size(cache_dir);
         CACHE_USED.store(actual, Ordering::Release);
-        // Don't check eviction here — the next write will.
+        if actual > cache_limit_bytes() {
+            spawn_eviction(cache_dir);
+        }
         return;
     }
     let new_val = prev.wrapping_add(written_bytes);
     let limit = cache_limit_bytes();
     if new_val > limit + EVICTION_MARGIN {
-        let dir = cache_dir.to_path_buf();
-        let _ = std::thread::spawn(move || {
-            // Recompute from disk (counter may have drifted).
-            let actual = compute_cache_size(&dir);
-            CACHE_USED.store(actual, Ordering::SeqCst);
-            if actual > cache_limit_bytes() {
-                try_evict_cache(&dir);
-            }
-        });
+        spawn_eviction(cache_dir);
     }
+}
+
+/// Coalesce eviction sweeps: a burst of writes should trigger one scan, not one
+/// scan per file. Reads that update mtimes keep the hot set alive.
+fn spawn_eviction(cache_dir: &Path) {
+    if EVICTION_RUNNING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let dir = cache_dir.to_path_buf();
+    let _ = std::thread::spawn(move || {
+        let actual = compute_cache_size(&dir);
+        CACHE_USED.store(actual, Ordering::SeqCst);
+        if actual > cache_limit_bytes() {
+            try_evict_cache(&dir);
+        }
+        EVICTION_RUNNING.store(false, Ordering::Release);
+    });
 }
 
 // Cache folder size

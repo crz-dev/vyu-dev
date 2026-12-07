@@ -6,6 +6,11 @@ import {
 } from "$lib/features/media/api";
 import { getFileExt, getParentFolder } from "$lib/services/files";
 import { editing } from "$lib/features/editing/editing.svelte";
+import { library } from "$lib/features/library/library.svelte";
+import {
+  invalidatePath,
+  requestThumbnail,
+} from "$lib/services/thumbnailCache.svelte";
 import { markup } from "./markup.svelte";
 import { showToast } from "$lib/components/toast.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
@@ -13,7 +18,7 @@ import { locale } from "$lib/features/i18n/locale.svelte";
 export interface MarkupActionsDeps {
   getFilePath: () => string;
   getFileName: () => string;
-  loadFile: (path: string) => Promise<void>;
+  loadFile: (path: string, refresh?: boolean) => Promise<void>;
   folderWatcher: {
     stopWatching: () => void;
     startWatching: (path: string) => void;
@@ -49,7 +54,7 @@ export function createMarkupActions(deps: MarkupActionsDeps) {
         markup.displayHeight,
       );
       markup.clearAllStrokes();
-      await deps.loadFile(deps.getFilePath());
+      await deps.loadFile(deps.getFilePath(), true);
       deps.folderWatcher.startWatching(
         getParentFolder(deps.getFilePath()) || "",
       );
@@ -83,7 +88,7 @@ export function createMarkupActions(deps: MarkupActionsDeps) {
         pages,
       });
       markup.clearAllStrokes();
-      await deps.loadFile(deps.getFilePath());
+      await deps.loadFile(deps.getFilePath(), true);
       deps.folderWatcher.startWatching(
         getParentFolder(deps.getFilePath()) || "",
       );
@@ -131,6 +136,9 @@ export function createMarkupActions(deps: MarkupActionsDeps) {
         markup.displayWidth,
         markup.displayHeight,
       );
+      invalidatePath(outputPath);
+      requestThumbnail(outputPath);
+      library.triggerRescan();
       showToast({
         message: locale.t("editing.markup.toast.exported"),
         color: "green",
@@ -171,6 +179,9 @@ export function createMarkupActions(deps: MarkupActionsDeps) {
         markup.displayWidth,
         markup.displayHeight,
       );
+      invalidatePath(outputPath);
+      requestThumbnail(outputPath);
+      library.triggerRescan();
       showToast({
         message: locale.t("editing.markup.toast.exported"),
         color: "green",
@@ -213,6 +224,9 @@ export function createMarkupActions(deps: MarkupActionsDeps) {
         markup.displayWidth,
         markup.displayHeight,
       );
+      invalidatePath(outputPath);
+      requestThumbnail(outputPath);
+      library.triggerRescan();
       showToast({
         message: locale.t("editing.markup.toast.exported"),
         color: "green",

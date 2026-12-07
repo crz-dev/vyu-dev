@@ -93,15 +93,17 @@ export function createComic() {
   const pageRequests = new Map<number, Promise<string>>();
   const thumbRequests = new Map<number, Promise<string>>();
   let activeExtractions = 0;
-  const extractionQueue: Array<() => void> = [];
+  const highPriorityExtractions: Array<() => void> = [];
+  const lowPriorityExtractions: Array<() => void> = [];
 
-  async function acquireExtractionSlot(): Promise<void> {
+  async function acquireExtractionSlot(priority = false): Promise<void> {
     if (activeExtractions < MAX_CONCURRENT_EXTRACTIONS) {
       activeExtractions++;
       return;
     }
     await new Promise<void>((resolve) => {
-      extractionQueue.push(() => {
+      const queue = priority ? highPriorityExtractions : lowPriorityExtractions;
+      queue.push(() => {
         activeExtractions++;
         resolve();
       });
@@ -110,7 +112,8 @@ export function createComic() {
 
   function releaseExtractionSlot(): void {
     activeExtractions = Math.max(0, activeExtractions - 1);
-    extractionQueue.shift()?.();
+    // A page the user is waiting for always wins over background thumbnails.
+    (highPriorityExtractions.shift() ?? lowPriorityExtractions.shift())?.();
   }
 
   function resetPages(): void {
@@ -134,7 +137,7 @@ export function createComic() {
     const gen = loadGen;
     const path = currentPath;
     const request = (async () => {
-      await acquireExtractionSlot();
+      await acquireExtractionSlot(true);
       try {
         if (gen !== loadGen || path !== currentPath) return "";
         const cachedPath = await extractComicPage(path, index);

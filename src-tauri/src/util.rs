@@ -473,14 +473,42 @@ pub fn find_embedded_jpeg_stream(input: &str) -> Option<u32> {
 }
 
 pub fn format_data_url(bytes: &[u8]) -> String {
+    if bytes.is_empty() {
+        // An empty payload must never look like a valid data URL; callers use
+        // the empty string as the terminal "no thumbnail" signal.
+        return String::new();
+    }
     use base64::Engine as _;
     let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
     format!("data:image/jpeg;base64,{b64}")
 }
 
 pub fn cleanup_vyu_temp() {
-    let temp_dir = std::env::temp_dir().join("Vyu-temp");
-    let _ = std::fs::remove_dir_all(&temp_dir);
+    // Only reclaim files from previous sessions. A just-pasted frame may be in
+    // this folder while the viewer is still using it, so leave recent entries
+    // alone (cleanup now runs on a background thread).
+    let cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    remove_older_than(&std::env::temp_dir().join("Vyu-temp"), cutoff);
+}
+
+fn remove_older_than(dir: &Path, cutoff: std::time::SystemTime) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            remove_older_than(&path, cutoff);
+            if fs::read_dir(&path).map(|mut e| e.next().is_none()).unwrap_or(false) {
+                let _ = fs::remove_dir(&path);
+            }
+        } else if meta.modified().map(|m| m < cutoff).unwrap_or(false) {
+            let _ = fs::remove_file(&path);
+        }
+    }
 }
 
 /// Extract video segment
@@ -627,6 +655,14 @@ mod tests {
         let a = hash_path_xxh3("hello");
         let b = hash_path_xxh3("hello");
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn empty_thumbnail_bytes_are_not_a_data_url() {
+        // A failed coalesced thumbnail used to serialize as the truthy
+        // "data:image/jpeg;base64," and paint a permanently broken cell.
+        assert_eq!(format_data_url(&[]), "");
+        assert!(format_data_url(&[1, 2, 3]).starts_with("data:image/jpeg;base64,"));
     }
 
     #[test]

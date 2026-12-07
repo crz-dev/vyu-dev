@@ -44,6 +44,10 @@
   import { subtitleBurn } from "$lib/features/media/subtitleBurn.svelte";
   import { queue } from "$lib/features/media/queue.svelte";
   import { library } from "$lib/features/library/library.svelte";
+  import {
+    invalidatePath,
+    requestThumbnail,
+  } from "$lib/services/thumbnailCache.svelte";
   import { bouncePropRows } from "./propRows";
   import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
   import { invokeOpenDefaultAppsSettings } from "$lib/features/system/api";
@@ -609,6 +613,12 @@
     coverSaving = true;
     try {
       await invokeSaveCoverArt(filePath, target);
+      // The cover is a brand-new file in a user folder. Drop any stale entry
+      // and ask for its preview immediately so the library does not wait for a
+      // later scroll or watcher debounce.
+      invalidatePath(target);
+      requestThumbnail(target);
+      library.triggerRescan();
       showToast({
         message: t("dialogs.dialog.toast.coverSaved"),
         color: "green",
@@ -961,6 +971,14 @@
           outputPath,
           conversionOptions(),
         );
+      }
+      if (resultPath) {
+        // Converted/copied files are new library entries. Refresh their preview
+        // immediately instead of waiting for the watcher debounce (which may
+        // have observed a partially written file and given up).
+        invalidatePath(resultPath);
+        requestThumbnail(resultPath);
+        library.triggerRescan();
       }
       showToast({
         message: t("dialogs.dialog.toast.savedAs", {

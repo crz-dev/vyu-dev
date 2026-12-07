@@ -162,3 +162,13 @@ export function cancelPendingTimelinePreviews(): void {
   pending.resolve("");
   pending = null;
 }
+
+/** Drop cached preview frames for a file after an in-place edit/export. */
+export function forgetTimelinePreviews(path: string): void {
+  if (!path) return;
+  const prefix = `${path}\0`;
+  for (const key of [...cache.keys()]) {
+    if (key.startsWith(prefix)) cache.delete(key);
+  }
+  if (currentPath === path) slowPaths.delete(path);
+}

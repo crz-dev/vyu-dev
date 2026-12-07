@@ -65,6 +65,7 @@ export interface SubtitlePosition {
 }
 
 const metaCache = new Map<string, FileMetadata>();
+const lightMetaCache = new Map<string, FileMetadataLight>();
 const META_CACHE_MAX = 200;
 
 function touchMetaCache(path: string) {
@@ -82,6 +83,7 @@ function evictMetaCache() {
 
 function invalidateMetaCache(path: string) {
   metaCache.delete(path);
+  lightMetaCache.delete(path);
 }
 
 function setMetaCache(path: string, meta: FileMetadata) {
@@ -121,11 +123,26 @@ export async function getFileMetadataLight(
   path: string,
 ): Promise<FileMetadataLight | null> {
   if (!path) return null;
+  const cached = lightMetaCache.get(path);
+  if (cached) {
+    lightMetaCache.delete(path);
+    lightMetaCache.set(path, cached);
+    return cached;
+  }
   try {
-    return await invoke<FileMetadataLight | null>(
+    const result = await invoke<FileMetadataLight | null>(
       "db_get_file_metadata_light",
       { path },
     );
+    if (result) {
+      lightMetaCache.set(path, result);
+      while (lightMetaCache.size > META_CACHE_MAX) {
+        const first = lightMetaCache.keys().next().value;
+        if (first === undefined) break;
+        lightMetaCache.delete(first);
+      }
+    }
+    return result;
   } catch {
     return null;
   }

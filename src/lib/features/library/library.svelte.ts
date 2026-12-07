@@ -1,6 +1,5 @@
 import { untrack } from "svelte";
 import {
-  invokeGetFilesTotalSize,
   invokeBatchStat,
   invokeCreateCollectionFolder,
   invokeDeleteCollectionFolder,
@@ -223,8 +222,9 @@ function createLibrary() {
   }
 
   // Stat cache for sort by size/date-modified
-  let stats = $state<Record<string, BatchStatItem>>({});
+  let stats = $state.raw<Record<string, BatchStatItem>>({});
   let statsLoading = $state(false);
+  let statsRequestId = 0;
 
   // Dividers / Names toggle
   let dividersOn = $state(loadDividersOn());
@@ -238,7 +238,7 @@ function createLibrary() {
   let fileFilters = $state<LibraryFileFilters>(loadLibraryFileFilters());
   let thumbnailSize = $state(loadLibraryThumbnailSize());
 
-  let resumePoints = $state<Record<string, number>>(loadAllResumePoints());
+  let resumePoints = $state.raw<Record<string, number>>({});
   let resumeRequestId = 0;
 
   let selectedPaths = $state<Record<string, boolean>>({});
@@ -546,7 +546,7 @@ function createLibrary() {
       fileCount: files.length,
       folderCount: isFolder ? source.folders.length : 0,
       totalSize: 0,
-      loading: files.length > 0 || isFolder,
+      loading: isFolder,
       modifiedMs: null,
       typeCounts: countFileTypes(files),
       collectionCount: 0,
@@ -555,30 +555,32 @@ function createLibrary() {
     };
     viewInfo = base;
 
-    if (!isFolder && files.length === 0) {
+    if (!isFolder) {
+      // Recents, favorites, and collections take their total from the shared
+      // batch-stat map, so no extra full stat pass is needed here.
       viewInfo = { ...base, loading: false };
       return;
     }
 
     void (async () => {
-      const [size, stats] = await Promise.all([
-        files.length > 0
-          ? invokeGetFilesTotalSize(files).catch(() => 0)
-          : Promise.resolve(0),
-        isFolder && path
-          ? invokeBatchStat([path]).catch(() => [] as BatchStatItem[])
-          : Promise.resolve([] as BatchStatItem[]),
-      ]);
+      const stats = path
+        ? await invokeBatchStat([path]).catch(() => [] as BatchStatItem[])
+        : ([] as BatchStatItem[]);
       if (requestId !== viewInfoRequestId) return;
-      const folderStat = isFolder ? stats[0] : undefined;
+      const folderStat = stats[0];
       const modified = folderStat?.mtime_ms;
       viewInfo = {
         ...base,
-        totalSize: size,
         loading: false,
         modifiedMs: modified && modified > 0 ? modified : null,
       };
     })();
+  }
+
+  /** Update the view total from the batch-stat map the library already loads. */
+  function setViewInfoTotal(total: number) {
+    if (!viewInfo || viewInfo.totalSize === total) return;
+    viewInfo = { ...viewInfo, totalSize: total };
   }
 
   function clearViewInfo() {
@@ -587,22 +589,25 @@ function createLibrary() {
   }
 
   async function loadStats(paths: string[]) {
+    const requestId = ++statsRequestId;
     if (paths.length === 0) {
       stats = {};
+      statsLoading = false;
       return;
     }
     statsLoading = true;
     try {
       const items = await invokeBatchStat(paths);
+      if (requestId !== statsRequestId) return;
       const map: Record<string, BatchStatItem> = {};
       for (const item of items) {
         map[item.path] = item;
       }
       stats = map;
     } catch {
-      stats = {};
+      if (requestId === statsRequestId) stats = {};
     } finally {
-      statsLoading = false;
+      if (requestId === statsRequestId) statsLoading = false;
     }
   }
 
@@ -1021,6 +1026,7 @@ function createLibrary() {
       return viewInfo;
     },
     setViewInfo,
+    setViewInfoTotal,
     clearViewInfo,
     get stats() {
       return stats;

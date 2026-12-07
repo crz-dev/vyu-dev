@@ -13,15 +13,17 @@ export function createFolderWatcher(opts: {
   loadFile: (path: string) => Promise<void>;
   closeFile: () => void;
   /** Called when the filesystem reports a real change in the watched folder. */
-  onExternalChange?: () => void;
+  onExternalChange?: (changedPaths: string[]) => void;
 }) {
   let unwatchFn: (() => void) | null = null;
   let watchDebounce: ReturnType<typeof setTimeout> | null = null;
   let lastStartedAt = 0;
   let watchGen = 0;
+  const changedPaths = new Set<string>();
 
   function stopWatching() {
     watchGen++;
+    changedPaths.clear();
     if (watchDebounce) {
       clearTimeout(watchDebounce);
       watchDebounce = null;
@@ -38,14 +40,23 @@ export function createFolderWatcher(opts: {
     lastStartedAt = Date.now();
     watchImmediate(
       folderPath,
-      () => {
+      (event) => {
         if (gen !== watchGen) return;
+        for (const path of event.paths ?? []) changedPaths.add(path);
         // Debounce: reset timer on every event
         if (watchDebounce) clearTimeout(watchDebounce);
         watchDebounce = setTimeout(() => {
           watchDebounce = null;
           if (gen !== watchGen) return;
-          opts.onExternalChange?.();
+          // Suppress the initial watchImmediate callback, which fires right
+          // after startWatching even though no filesystem change occurred.
+          if (Date.now() - lastStartedAt < 1000) {
+            changedPaths.clear();
+            return;
+          }
+          const paths = [...changedPaths];
+          changedPaths.clear();
+          opts.onExternalChange?.(paths);
           onFolderChanged(folderPath);
         }, 300);
       },
@@ -64,11 +75,9 @@ export function createFolderWatcher(opts: {
   }
 
   async function onFolderChanged(folderPath: string, force = false) {
-    // Suppress the initial watchImmediate callback — it fires right after
-    // startWatching but no real filesystem change occurred yet. A 1s window
-    // covers the loadFile + rescan cascade without missing real events.
-    // Manual re-sorting passes force so the guard never drops it.
+    // Manual re-sorting passes force so the initial-event guard never drops it.
     if (!force && Date.now() - lastStartedAt < 1000) return;
+    const gen = watchGen;
 
     const prevPath = opts.getFilePath();
     const prevList = [...opts.getFileList()];
@@ -80,6 +89,7 @@ export function createFolderWatcher(opts: {
         opts.getSortMode(),
         opts.getSortDesc(),
       );
+      if (gen !== watchGen) return;
 
       const stillHere = newList.indexOf(prevPath);
       if (stillHere !== -1) {

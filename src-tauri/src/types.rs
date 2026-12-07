@@ -172,6 +172,9 @@ pub struct ThumbState {
     pub audio_sem: Semaphore,
     pub preview_sem: Semaphore,
     pub comic_sem: Semaphore,
+    /// Display renditions have their own lane so opening a file never waits
+    /// behind library thumbnail work (and vice versa).
+    pub display_sem: Semaphore,
     pub inflight: InFlightRegistry,
 }
 
@@ -183,6 +186,7 @@ impl ThumbState {
             audio_sem: Semaphore::new(2),
             preview_sem: Semaphore::new(1),
             comic_sem: Semaphore::new(2),
+            display_sem: Semaphore::new(2),
             inflight: InFlightRegistry::new(),
         }
     }
@@ -239,9 +243,15 @@ impl InFlightRegistry {
         }
     }
 
-    /// Remove without signalling (failure path)
+    /// Remove without signalling success; waiters receive a transient failure so
+    /// they can retry instead of caching an empty (broken) thumbnail.
     pub async fn cancel(&self, key: &str) {
-        self.map.lock().await.remove(key);
+        let mut map = self.map.lock().await;
+        if let Some(senders) = map.remove(key) {
+            for sender in senders {
+                let _ = sender.send(Err("Thumbnail generation was cancelled".into()));
+            }
+        }
     }
 
     /// Check if a key has waiters or is being produced

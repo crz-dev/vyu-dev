@@ -1839,6 +1839,50 @@
     return () =>
       window.removeEventListener("keydown", captureFind, { capture: true });
   });
+
+  // The webview ships browser affordances that conflict with the app shell:
+  // native context menus on portaled menus, reload, print, and browser zoom.
+  // Suppressing them keeps Vyu feeling like a native application.
+  $effect(() => {
+    const stopContextMenu = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      // Keep the native menu where text editing actually needs it.
+      if (target?.closest("input, textarea, [contenteditable='true']")) return;
+      event.preventDefault();
+    };
+    const stopBrowserShortcut = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      const browserAction =
+        event.key === "F5" ||
+        event.key === "F7" ||
+        (event.ctrlKey &&
+          ((key === "p" && !event.shiftKey) ||
+            key === "r" ||
+            key === "u" ||
+            key === "+" ||
+            key === "-" ||
+            key === "=" ||
+            key === "0"));
+      if (!browserAction) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const stopZoomWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) event.preventDefault();
+    };
+    window.addEventListener("contextmenu", stopContextMenu, true);
+    window.addEventListener("keydown", stopBrowserShortcut, true);
+    window.addEventListener("wheel", stopZoomWheel, {
+      capture: true,
+      passive: false,
+    });
+    return () => {
+      window.removeEventListener("contextmenu", stopContextMenu, true);
+      window.removeEventListener("keydown", stopBrowserShortcut, true);
+      window.removeEventListener("wheel", stopZoomWheel, true);
+    };
+  });
+
   function openContextMenu(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();

@@ -1,5 +1,6 @@
 import { untrack } from "svelte";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { invokeGetThumbnails } from "$lib/features/media/api";
 import {
   AUDIO_EXTS,
@@ -8,7 +9,7 @@ import {
   IMAGE_EXTS,
   VIDEO_EXTS,
 } from "$lib/shared/constants";
-import { isDiscPath } from "$lib/shared/mediaKind";
+import { isBrowserUnsupportedImage, isDiscPath } from "$lib/shared/mediaKind";
 import { getFileExt } from "$lib/services/files";
 
 // Single owner of thumbnail requests. Components ask for a path/size and read
@@ -42,10 +43,16 @@ const THUMB_EXTS: ReadonlySet<string> = new Set([
   ...COMIC_EXTS,
 ]);
 
-const MAX_ENTRIES = 500;
+const MAX_ENTRIES = 1200;
 const BATCH_SIZE = 8;
+// Video/audio/comic thumbnails share small backend lanes (2 slots) and can
+// take seconds each. Batching them with images (or with each other) starves the
+// lane and turns transient timeouts into permanent grey cells, so heavy kinds
+// are requested one at a time.
+const HEAVY_BATCH_SIZE = 1;
 const MAX_CONCURRENT = 2;
 const BATCH_TIMEOUT_MS = 20_000;
+const HEAVY_BATCH_TIMEOUT_MS = 60_000;
 const MAX_ATTEMPTS = 5;
 const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 30_000;
@@ -53,6 +60,7 @@ const ERROR_RETRY_COOLDOWN_MS = 30_000;
 
 const entries = $state<Record<string, ThumbEntry>>({});
 const lru = new Map<string, true>();
+let cacheVersion = $state(0);
 
 let queue: string[] = [];
 const queued = new Set<string>();
@@ -63,6 +71,38 @@ let inflight = 0;
 let pending = $state(0);
 
 let documentRenderer: DocumentThumbnailRenderer | null = null;
+
+interface ThumbnailReadyPayload {
+  path: string;
+  size: number;
+  dataUrl: string;
+  retry: boolean;
+}
+
+let thumbnailListenerStarted = false;
+
+function ensureThumbnailListener(): void {
+  if (thumbnailListenerStarted) return;
+  thumbnailListenerStarted = true;
+  void listen<ThumbnailReadyPayload>("thumbnail-ready", (event) => {
+    const { path, size, dataUrl } = event.payload;
+    if (dataUrl) complete(keyFor(path, size), dataUrl);
+  }).catch(() => {
+    // The batch response still delivers results if event registration fails.
+    thumbnailListenerStarted = false;
+  });
+}
+
+function isHeavyThumbPath(path: string): boolean {
+  const ext = getFileExt(path);
+  return (
+    VIDEO_EXTS.includes(ext) ||
+    AUDIO_EXTS.includes(ext) ||
+    COMIC_EXTS.includes(ext) ||
+    // RAW/FFmpeg-decoded images share the small video lane in the backend.
+    isBrowserUnsupportedImage(path)
+  );
+}
 
 /** Register the frontend PDF renderer (the backend cannot decode PDFs). */
 export function registerDocumentThumbnailRenderer(
@@ -136,12 +176,18 @@ function touch(key: string): void {
 }
 
 function trimCache(): void {
+  let evicted = false;
   while (lru.size > MAX_ENTRIES) {
     const oldest = lru.keys().next().value;
     if (oldest === undefined) return;
     lru.delete(oldest);
+    // A pending retry for an evicted key must not resurrect it later.
+    clearRetry(oldest);
+    attempts.delete(oldest);
     delete entries[oldest];
+    evicted = true;
   }
+  if (evicted) cacheVersion++;
 }
 
 function clearRetry(key: string): void {
@@ -156,6 +202,13 @@ function complete(key: string, dataUrl: string): void {
   if (!dataUrl) return;
   clearRetry(key);
   attempts.delete(key);
+  const existing = entries[key];
+  if (existing?.status === "ready" && existing.dataUrl === dataUrl) {
+    // The streaming event already delivered this result; avoid a duplicate
+    // reactive write when the batch response arrives.
+    touch(key);
+    return;
+  }
   entries[key] = { status: "ready", dataUrl, at: Date.now() };
   touch(key);
   trimCache();
@@ -183,6 +236,7 @@ function fail(key: string): void {
 
 function enqueue(key: string): void {
   if (queued.has(key) || active.has(key) || retryTimers.has(key)) return;
+  ensureThumbnailListener();
   const entry = entries[key];
   if (
     entry?.status === "ready" ||
@@ -196,14 +250,15 @@ function enqueue(key: string): void {
   pump();
 }
 
-function takeBatch(firstKey: string, size: number): string[] {
+function takeBatch(firstKey: string, size: number, heavy: boolean): string[] {
   const [firstPath] = splitKey(firstKey);
   const paths = [firstPath];
+  const limit = heavy ? HEAVY_BATCH_SIZE : BATCH_SIZE;
   const rest: string[] = [];
   for (const key of queue) {
-    if (paths.length < BATCH_SIZE) {
+    if (paths.length < limit) {
       const [path, keySize] = splitKey(key);
-      if (keySize === size) {
+      if (keySize === size && isHeavyThumbPath(path) === heavy) {
         queued.delete(key);
         paths.push(path);
         continue;
@@ -224,14 +279,19 @@ function pump(): void {
       pending = Math.max(0, pending - 1);
       continue;
     }
-    const [, size] = splitKey(key);
-    const paths = takeBatch(key, size);
+    const [firstPath, size] = splitKey(key);
+    const heavy = isHeavyThumbPath(firstPath);
+    const paths = takeBatch(key, size, heavy);
     for (const path of paths) active.add(keyFor(path, size));
-    void runBatch(paths, size);
+    void runBatch(paths, size, heavy);
   }
 }
 
-async function runBatch(paths: string[], size: number): Promise<void> {
+async function runBatch(
+  paths: string[],
+  size: number,
+  heavy: boolean,
+): Promise<void> {
   inflight++;
   try {
     const backendPaths: string[] = [];
@@ -244,16 +304,22 @@ async function runBatch(paths: string[], size: number): Promise<void> {
     if (backendPaths.length > 0) {
       const results = await withTimeout(
         invokeGetThumbnails(backendPaths, size),
-        BATCH_TIMEOUT_MS,
+        heavy ? HEAVY_BATCH_TIMEOUT_MS : BATCH_TIMEOUT_MS,
       );
       for (const path of backendPaths) {
         const key = keyFor(path, size);
-        const dataUrl = results[path];
-        // The backend reports a missing thumbnail as an empty string. That is
-        // terminal (unsupported/decoder failure/no cover art), not a reason to
-        // shimmer through five retries.
-        if (dataUrl) complete(key, dataUrl);
-        else failTerminal(key);
+        const outcome = results[path];
+        if (!outcome || outcome.retry) {
+          // Transient (lock, timeout, busy decoder): retry with backoff rather
+          // than painting a terminal grey cell.
+          fail(key);
+        } else if (outcome.dataUrl) {
+          complete(key, outcome.dataUrl);
+        } else {
+          // The backend reports a genuinely missing thumbnail as empty. That is
+          // terminal (unsupported/decoder failure/no cover art).
+          failTerminal(key);
+        }
       }
     }
 
@@ -316,25 +382,46 @@ export function isThumbnailLocked(path: string, size: number = 120): boolean {
  * its rendered preview does not outlive the viewer session.
  */
 export function invalidatePath(path: string): void {
-  const prefix = `${path}\0`;
+  const prefix = `${path}\0`.toLowerCase();
   for (const key of Object.keys(entries)) {
-    if (!key.startsWith(prefix)) continue;
-    clearRetry(key);
-    attempts.delete(key);
-    queued.delete(key);
-    const index = queue.indexOf(key);
-    if (index >= 0) {
-      queue.splice(index, 1);
-      pending = Math.max(0, pending - 1);
-    }
-    lru.delete(key);
-    delete entries[key];
+    if (!key.toLowerCase().startsWith(prefix)) continue;
+    dropKey(key);
   }
+}
+
+/** Drop cached thumbnails for every file directly inside a folder. */
+export function invalidateFolder(folder: string): void {
+  if (!folder) return;
+  const trimmed = folder.replace(/[\\/]+$/, "");
+  const prefix =
+    `${trimmed}${folder.includes("\\") ? "\\" : "/"}`.toLowerCase();
+  for (const key of Object.keys(entries)) {
+    if (key.toLowerCase().startsWith(prefix)) dropKey(key);
+  }
+}
+
+function dropKey(key: string): void {
+  clearRetry(key);
+  attempts.delete(key);
+  queued.delete(key);
+  const index = queue.indexOf(key);
+  if (index >= 0) {
+    queue.splice(index, 1);
+    pending = Math.max(0, pending - 1);
+  }
+  lru.delete(key);
+  delete entries[key];
+  cacheVersion++;
+}
+
+/** Changes whenever an entry is evicted or invalidated so views can re-request. */
+export function getThumbnailCacheVersion(): number {
+  return cacheVersion;
 }
 
 /** True while any thumbnail work is queued or running. Reactive. */
 export function isGenerating(): boolean {
-  return pending > 0 || inflight > 0;
+  return pending > 0 || inflight > 0 || retryTimers.size > 0;
 }
 
 function requestPath(path: string, size: number): string {

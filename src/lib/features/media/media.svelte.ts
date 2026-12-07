@@ -5,10 +5,13 @@ import {
   getFileName,
   getParentFolder,
   clearFolderCache,
+  readMediaFilesInFolder,
 } from "$lib/services/files";
 import {
   prepareDisplayPath,
   invokeGetMediaChapters,
+  invokeRemoveDisplayCache,
+  invokeRemoveThumbnail,
   allowMediaPathSafe,
 } from "$lib/features/media/api";
 import { getFileMetadataLight } from "$lib/services/database";
@@ -51,6 +54,8 @@ import {
   forgetWaveformPeaks,
   clearWaveformPeaks,
 } from "$lib/features/media/waveformPeaks";
+import { forgetTimelinePreviews } from "$lib/features/media/timelinePreview";
+import { invalidatePath } from "$lib/services/thumbnailCache.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
 import { formatBytes } from "$lib/shared/formatBytes";
 
@@ -102,6 +107,7 @@ interface PrefetchEntry {
 }
 
 const prefetchCache = new Map<string, PrefetchEntry>();
+const prefetchInflight = new Map<string, Promise<void>>();
 const MAX_PREFETCH = 10;
 // Prefetched URLs are reused for a short window; real content changes
 // (edit apply, folder change) invalidate them explicitly.
@@ -165,6 +171,7 @@ export function createMedia(
   const pendingPixelPreloads: Array<{ path: string; src: string }> = [];
   let preloadFlushTimer: ReturnType<typeof setTimeout> | undefined;
   const STAT_CACHE_MAX = 500;
+  let prefetchGen = 0;
   const statCache = new Map<
     string,
     {
@@ -189,12 +196,14 @@ export function createMedia(
     if (finishLoadingCalled) return;
     finishLoadingCalled = true;
     clearTimeout(loadingTimer);
+    // Give an in-flight fade a moment to settle, but do not add a fixed
+    // near-second delay after the media is already ready.
     loadingTimer = setTimeout(() => {
       set({ loadingFadingOut: true });
       setTimeout(() => {
         set({ isLoadingFile: false, loadingFadingOut: false });
       }, 400);
-    }, 400);
+    }, 80);
   }
 
   function releaseMediaResources() {
@@ -300,17 +309,43 @@ export function createMedia(
     for (const entry of queued) preloadImage(entry.path, entry.src);
   }
 
-  async function prefetchFile(path: string, preloadPixels = true) {
-    if (prefetchCache.has(path)) return;
+  function prefetchFile(
+    path: string,
+    preloadPixels = true,
+    prepareDisplay = true,
+  ): Promise<void> {
+    if (prefetchCache.has(path)) return Promise.resolve();
     // Disc titles can trigger an FFmpeg preparation; only load them on demand.
-    if (isDiscPath(path)) return;
+    if (isDiscPath(path)) return Promise.resolve();
+    // A rapid open/next/prev can request the same neighbour twice. Join the
+    // in-flight prefetch instead of repeating its DB, ffprobe and stat work.
+    const existing = prefetchInflight.get(path);
+    if (existing) return existing;
+    const gen = prefetchGen;
+    const task = prefetchFileData(
+      path,
+      preloadPixels,
+      prepareDisplay,
+      gen,
+    ).finally(() => {
+      prefetchInflight.delete(path);
+    });
+    prefetchInflight.set(path, task);
+    return task;
+  }
+
+  async function prefetchFileData(
+    path: string,
+    preloadPixels = true,
+    prepareDisplay = true,
+    gen = prefetchGen,
+  ) {
     try {
-      const [displayPath, metaResult, chaptersResult] = await Promise.all([
-        prepareDisplayPath(path).catch(() => undefined),
+      const [displayPath, metaResult] = await Promise.all([
+        prepareDisplay
+          ? prepareDisplayPath(path).catch(() => undefined)
+          : Promise.resolve(undefined),
         getFileMetadataLight(path).catch(() => null),
-        pathIsVideo(path) || pathIsAudio(path)
-          ? invokeGetMediaChapters(path).catch(() => [] as MediaChapter[])
-          : Promise.resolve([] as MediaChapter[]),
       ]);
 
       const entry: PrefetchEntry = { at: Date.now() };
@@ -325,7 +360,6 @@ export function createMedia(
       if (metaResult) {
         const timestamps: VideoMarker[] = [];
         const clipBoundaries: ClipBoundary[] = [];
-        const chapters: MediaChapter[] = [...(chaptersResult ?? [])];
         let resumePoint: number | null = null;
 
         if (metaResult.timestamp_data) {
@@ -345,7 +379,9 @@ export function createMedia(
           timestamps,
           clipBoundaries,
           cutMarkers: parseCutMarkers(metaResult.cut_data),
-          chapters,
+          // Chapters are probed when the file actually opens; prefetching them
+          // for every neighbour spawned several ffprobe processes per open.
+          chapters: [],
           resumePoint,
         };
       } else if (pathIsVideo(path) || pathIsAudio(path)) {
@@ -355,7 +391,7 @@ export function createMedia(
           timestamps: lsReadTimestamps(path),
           clipBoundaries: lsReadClipBoundaries(path),
           cutMarkers: { start: null, end: null },
-          chapters: chaptersResult ?? [],
+          chapters: [],
           resumePoint: lsLoadResumePoint(path),
         };
       }
@@ -364,6 +400,7 @@ export function createMedia(
         const first = prefetchCache.keys().next().value;
         if (first) prefetchCache.delete(first);
       }
+      if (gen !== prefetchGen) return;
       prefetchCache.set(path, entry);
 
       // Fetch and decode image pixels now so the next navigation can paint
@@ -408,7 +445,15 @@ export function createMedia(
         if (isBrowserUnsupportedImage(p) || needsPlaybackPreparation(p))
           continue;
       }
-      prefetchFile(fileList[idx], Math.abs(offset) === 1);
+      const path = fileList[idx];
+      // A neighbour that needs a transcode must not start one in the
+      // background while the current file is playing. Its metadata is still
+      // prefetched; the rendition is prepared when the user actually opens it.
+      prefetchFile(
+        path,
+        Math.abs(offset) === 1,
+        !needsPlaybackPreparation(path),
+      );
     }
   }
 
@@ -462,11 +507,22 @@ export function createMedia(
     // Consume prefetch cache if available
     const cached = prefetchCache.get(path);
     if (cached) prefetchCache.delete(path);
+    let displayCacheCleared: Promise<unknown> | null = null;
     if (refresh) {
       // The file changed on disk; drop every cached representation of it.
       statCache.delete(path);
       forgetPreloadedImage(path);
       forgetWaveformPeaks(path);
+      forgetTimelinePreviews(path);
+      invalidatePath(path);
+      // Edit/export flows can restore the original mtime, which would make the
+      // on-disk thumbnail cache look fresh. Remove it explicitly, then let the
+      // next visible request regenerate it.
+      void invokeRemoveThumbnail(path).catch(() => {});
+      // Await this before preparing a new rendition so the removal cannot race
+      // the freshly written display cache file.
+      displayCacheCleared = invokeRemoveDisplayCache(path).catch(() => 0);
+      library.triggerRescan();
       const queuedIdx = pendingPixelPreloads.findIndex((p) => p.path === path);
       if (queuedIdx !== -1) pendingPixelPreloads.splice(queuedIdx, 1);
     }
@@ -498,7 +554,11 @@ export function createMedia(
     // Independent of metadata: start display prep and stat while the DB and
     // FFmpeg chapter queries are in flight.
     const displayPathPromise =
-      !isDisc && !(cachedSrc ?? preloadedSrc) ? prepareDisplayPath(path) : null;
+      !isDisc && !(cachedSrc ?? preloadedSrc)
+        ? (displayCacheCleared ?? Promise.resolve()).then(() =>
+            prepareDisplayPath(path),
+          )
+        : null;
     const statPromise = !isDisc && !statCache.has(path) ? stat(path) : null;
     // Keep an early rejection from being reported as unhandled while metadata
     // resolves; the real error is handled where the promise is awaited.
@@ -559,8 +619,11 @@ export function createMedia(
     }
 
     if (chaptersPromise) {
-      chapters = await chaptersPromise;
-      if (gen !== loadGen) return false;
+      // Chapter probing is an ffprobe call. Do not make first paint wait for
+      // it; hydrate chapter markers as soon as they arrive.
+      void chaptersPromise.then((list) => {
+        if (gen === loadGen) set({ chapters: list });
+      });
     }
 
     const nextState: Partial<MediaState> = {
@@ -756,7 +819,6 @@ export function createMedia(
     if (!loaded) return;
     library.addRecent(path);
     try {
-      const { readMediaFilesInFolder } = await import("$lib/services/files");
       let list = await readMediaFilesInFolder(path, sortMode, sortDesc);
       if (!list.includes(path)) {
         clearFolderCache(getParentFolder(path));
@@ -794,6 +856,8 @@ export function createMedia(
   function closeFile(set: (data: Partial<MediaState>) => void): void {
     onBeforeSwitch("");
     loadGen++;
+    prefetchGen++;
+    prefetchInflight.clear();
     clearTimeout(loadingTimer);
     finishLoadingCalled = false;
     previousWasImage = false;
@@ -878,6 +942,8 @@ export function createMedia(
   }
 
   function clearCaches() {
+    prefetchGen++;
+    prefetchInflight.clear();
     prefetchCache.clear();
     statCache.clear();
     clearPreloadedImages();

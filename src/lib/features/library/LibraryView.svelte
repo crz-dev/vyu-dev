@@ -39,6 +39,7 @@
     invokeOpenWithDialog,
     invokeOpenDirectory,
     invokeTrashFile,
+    invokeRemoveThumbnail,
     invokeBatchStat,
     invokeCreateCollectionFolder,
     invokeDeleteCollectionFolder,
@@ -52,6 +53,10 @@
   import { queue } from "$lib/features/media/queue.svelte";
   import { saveLastDialogSection } from "$lib/services/storage";
   import { computeContextMenuPosition } from "$lib/services/session";
+  import {
+    getThumbnailCacheVersion,
+    invalidatePath,
+  } from "$lib/services/thumbnailCache.svelte";
   import { TS_DROP_ANIM_DELAYS_MS } from "$lib/features/menus/dropAnimations";
   import ThumbnailGenToast from "$lib/components/ThumbnailGenToast.svelte";
 
@@ -227,6 +232,7 @@
   let libraryDirFolders = $state<string[]>([]);
   let libraryDirFiles = $state<string[]>([]);
   let folderStats = $state<Record<string, BatchStatItem>>({});
+  let folderStatsRequestId = 0;
 
   $effect(() => {
     const path = library.requestedFolderPath;
@@ -322,6 +328,7 @@
   let containerWidth = $state(0);
   let scrolling = $state(false);
   let scrollIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  let scrollFrame = 0;
   const GRID_GAP = 6;
   const GRID_HORIZONTAL_PADDING = 48;
   const GRID_OVERSCAN = 5;
@@ -585,7 +592,12 @@
     const files = [...displayFiles];
     const mode = library.sortMode;
     const desc = library.sortDesc;
-    const statMap = library.stats;
+    // Only the stat-based sorts need the batch-stat map. Reading it for name
+    // sort made every stat completion rebuild and re-sort the whole grid.
+    const statMap =
+      mode === "size" || mode === "date-modified" || mode === "date-created"
+        ? library.stats
+        : undefined;
     const openTs = library.recentTimestamps;
     const favTs = library.favoriteTimestamps;
     files.sort((a, b) => {
@@ -597,20 +609,20 @@
         const bExt = getFileExt(b);
         cmp = typeRank(aExt) - typeRank(bExt) || aExt.localeCompare(bExt);
       } else if (mode === "size") {
-        const aSize = statMap[a]?.size ?? 0;
-        const bSize = statMap[b]?.size ?? 0;
+        const aSize = statMap?.[a]?.size ?? 0;
+        const bSize = statMap?.[b]?.size ?? 0;
         cmp = aSize - bSize;
       } else if (mode === "date-modified") {
-        const aTime = statMap[a]?.mtime_ms ?? 0;
-        const bTime = statMap[b]?.mtime_ms ?? 0;
+        const aTime = statMap?.[a]?.mtime_ms ?? 0;
+        const bTime = statMap?.[b]?.mtime_ms ?? 0;
         cmp = aTime - bTime;
       } else if (mode === "date-opened") {
         const aTime = openTs?.[a] ?? 0;
         const bTime = openTs?.[b] ?? 0;
         cmp = aTime - bTime;
       } else if (mode === "date-created") {
-        const aTime = statMap[a]?.birthtime_ms ?? 0;
-        const bTime = statMap[b]?.birthtime_ms ?? 0;
+        const aTime = statMap?.[a]?.birthtime_ms ?? 0;
+        const bTime = statMap?.[b]?.birthtime_ms ?? 0;
         cmp = aTime - bTime;
       } else if (mode === "date-favorited") {
         const aTime = favTs?.[a] ?? 0;
@@ -646,7 +658,11 @@
               : [...sortedFiles, ...currentFolderPaths]
             : [...sortedFiles, ...currentFolderPaths],
           library.sortMode,
-          { ...library.stats, ...folderStats },
+          library.sortMode === "size" ||
+            library.sortMode === "date-modified" ||
+            library.sortMode === "date-created"
+            ? { ...library.stats, ...folderStats }
+            : {},
           library.sortDesc,
           sectionTimestamps,
         )
@@ -1199,6 +1215,8 @@
     closeLibCtxMenu();
     try {
       await invokeTrashFile(path);
+      invalidatePath(path);
+      void invokeRemoveThumbnail(path).catch(() => {});
       queue.remove(path);
       library.removeRecent(path);
       library.triggerRescan();
@@ -1736,12 +1754,15 @@
     }
   }
 
-  // Virtualization tracking
+  // Virtualization tracking. Coalesce scroll events to one update per frame so
+  // the virtual range does not recompute several times per display frame.
   function onScroll() {
-    if (scrollEl) {
-      scrollTop = scrollEl.scrollTop;
-    }
-    markScrolling();
+    if (scrollFrame) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      if (scrollEl) scrollTop = scrollEl.scrollTop;
+      markScrolling();
+    });
   }
 
   function markScrolling() {
@@ -1756,6 +1777,7 @@
   $effect(() => {
     return () => {
       if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
+      if (scrollFrame) cancelAnimationFrame(scrollFrame);
     };
   });
 
@@ -1900,6 +1922,8 @@
   $effect(() => {
     if (library.thumbnailsPaused) return;
     void library.thumbnailSize;
+    // Re-request what is on screen after an eviction or explicit invalidation.
+    void getThumbnailCacheVersion();
 
     const items = flatGridItems;
     if (items) {
@@ -1980,11 +2004,26 @@
     library.clearViewInfo();
   });
 
-  // Load file stats for sort by size/date-modified
+  // Load file stats for the list the user is actually looking at (the library
+  // folder, recents, favorites, or a collection). Using the viewer's folder
+  // left size/date columns empty after navigating the library.
   $effect(() => {
-    if (fileList.length > 0) {
-      library.loadStats(fileList);
+    const files = displayFilesRaw;
+    if (files.length > 0) {
+      library.loadStats(files);
+    } else {
+      library.loadStats([]);
     }
+  });
+
+  $effect(() => {
+    const files = displayFilesRaw;
+    const stats = library.stats;
+    let total = 0;
+    for (const path of files) {
+      total += stats[path]?.size ?? 0;
+    }
+    untrack(() => library.setViewInfoTotal(total));
   });
 
   // Resume badges are refreshed each time the library opens.
@@ -2055,6 +2094,7 @@
 
   $effect(() => {
     const folders = libraryDirFolders;
+    const requestId = ++folderStatsRequestId;
     if (folders.length === 0 || library.activeTab !== "library") {
       folderStats = {};
       return;
@@ -2062,13 +2102,14 @@
     (async () => {
       try {
         const items = await invokeBatchStat(folders);
+        if (requestId !== folderStatsRequestId) return;
         const map: Record<string, BatchStatItem> = {};
         for (const item of items) {
           map[item.path] = item;
         }
         folderStats = map;
       } catch {
-        folderStats = {};
+        if (requestId === folderStatsRequestId) folderStats = {};
       }
     })();
   });
@@ -2210,7 +2251,6 @@
     const density = library.density;
     const currentPath =
       index >= 0 && index < fileList.length ? fileList[index] : undefined;
-    const indexByPath = new Map(sortedFiles.map((path, i) => [path, i]));
     const tabChanged = tab !== lastScrollTab;
     const shouldScroll =
       index !== lastScrollIndex ||
@@ -2240,6 +2280,7 @@
     }
 
     const layoutKey = `${library.activeTab}:${library.viewMode}`;
+    const indexByPath = new Map(sortedFiles.map((path, i) => [path, i]));
     const needsReady = filmstripReadyKey !== layoutKey;
     const indexChanged = filmstripLastIndex !== currentIndex;
     const densityChanged = filmstripLastDensity !== library.density;
