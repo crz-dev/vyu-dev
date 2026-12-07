@@ -1,6 +1,9 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readFile } from "@tauri-apps/plugin-fs";
-import { invokeWriteFileAtomic } from "$lib/features/media/api";
+import {
+  invokeWriteFileAtomic,
+  allowMediaPathSafe,
+} from "$lib/features/media/api";
 import { stringToBase64 } from "$lib/shared/base64";
 import {
   PROFILE_ICONS,
@@ -103,6 +106,7 @@ export async function importProfileFile(): Promise<ProfileFile | null> {
   });
   if (!selected || Array.isArray(selected)) return null;
 
+  await allowMediaPathSafe(selected);
   const bytes = await readFile(selected);
   if (bytes.byteLength > MAX_PROFILE_FILE_BYTES) {
     throw new Error(locale.t("settings.profiles.file.tooLarge"));

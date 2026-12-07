@@ -16,7 +16,9 @@ use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTIT
 
 use crate::commands::display::{display_cache_dir, record_display_cache_write};
 use crate::constants::{COMIC_EXTS_RUST, COMIC_PAGE_EXTS_RUST};
-use crate::util::{canonicalize_path, ffmpeg_command, hash_path_xxh3, open_image_auto};
+use crate::util::{
+    canonicalize_path, decode_image_bytes, ffmpeg_command, hash_path_xxh3, open_image_auto,
+};
 
 const MAX_COMIC_ENTRIES: usize = 5000;
 const MAX_COMIC_PAGES: usize = 2000;
@@ -375,7 +377,7 @@ fn extract_rar_pages(
 }
 
 fn decode_page(bytes: &[u8]) -> Result<image::DynamicImage, String> {
-    image::load_from_memory(bytes).map_err(|e| format!("Failed to decode comic page: {e}"))
+    decode_image_bytes(bytes).map_err(|e| format!("Failed to decode comic page: {e}"))
 }
 
 fn fit_page(img: image::DynamicImage, max_dimension: u32) -> image::DynamicImage {

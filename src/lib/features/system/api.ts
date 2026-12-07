@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { locale } from "$lib/features/i18n/locale.svelte";
 
 export interface SystemConfig {
   hardwareAcceleration: boolean;
@@ -186,4 +187,27 @@ export function invokeResetSystemIntegrations(): Promise<void> {
 
 export function invokeCheckForUpdates(): Promise<UpdateCheckResult> {
   return invoke("check_for_updates");
+}
+
+/** Localized status text; the backend message is only used as error detail. */
+export function updateStatusMessage(
+  result: Pick<UpdateCheckResult, "status" | "message">,
+): string {
+  switch (result.status) {
+    case "update":
+      return locale.t("shell.update.available");
+    case "current":
+      return locale.t("shell.update.current");
+    case "no-releases":
+      return locale.t("shell.update.noReleases");
+    case "error": {
+      // The backend message already includes this English prefix; keep only
+      // the dynamic detail so the localized key does not repeat it.
+      const detail = result.message.replace(
+        /^Could not check for updates:\s*/i,
+        "",
+      );
+      return locale.t("shell.update.error", { error: detail });
+    }
+  }
 }

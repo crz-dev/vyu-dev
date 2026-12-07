@@ -15,6 +15,11 @@ export function createPanDrag(deps: PanDragDeps) {
   let lastLeftClickTime = 0;
   let pendingPlay: ReturnType<typeof setTimeout> | undefined;
 
+  function cancelPendingPlay() {
+    clearTimeout(pendingPlay);
+    pendingPlay = undefined;
+  }
+
   function startPan(e: MouseEvent) {
     if (e.button !== 0) return;
     if (
@@ -111,5 +116,5 @@ export function createPanDrag(deps: PanDragDeps) {
     await getCurrentWindow().startDragging();
   }
 
-  return { startPan, startDrag };
+  return { startPan, startDrag, cancelPendingPlay };
 }

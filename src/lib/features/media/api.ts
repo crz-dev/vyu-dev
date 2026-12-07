@@ -12,6 +12,7 @@ import type {
   ComicOcrPage,
 } from "$lib/shared/types";
 import { getFileExt } from "$lib/services/files";
+export { allowMediaPath, allowMediaPathSafe } from "$lib/services/files";
 import { arrayBufferToBase64 } from "$lib/shared/base64";
 import {
   isBrowserUnsupportedImage,
@@ -330,6 +331,13 @@ export async function invokeCopyFileUnique(
   outputDir: string,
 ): Promise<string> {
   return invoke("copy_file_unique", { source, outputDir });
+}
+
+export async function invokeMoveFileUnique(
+  source: string,
+  outputDir: string,
+): Promise<string> {
+  return invoke("move_file_unique", { source, outputDir });
 }
 
 // ── Clipboard ──

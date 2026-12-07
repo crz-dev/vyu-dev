@@ -6,8 +6,9 @@ import {
   invokeDeleteCollectionFolder,
   invokeRenameFile,
   invokeCopyFileUnique,
-  invokeDeleteFile,
+  invokeMoveFileUnique,
   invokeMigrateThumbnailCache,
+  allowMediaPathSafe,
 } from "$lib/features/media/api";
 // Side effect: registers the PDF.js renderer with the thumbnail service.
 import "$lib/features/viewer/pdf.svelte";
@@ -737,10 +738,20 @@ function createLibrary() {
     scanKey++;
   }
 
+  /** Extend scopes for stored collections, favorites, and recents at startup. */
+  async function allowStoredRoots() {
+    const roots = new Set<string>();
+    for (const collection of collections) roots.add(collection.path);
+    for (const favorite of favorites) roots.add(favorite.path);
+    for (const recent of recentFiles) roots.add(recent.path);
+    await Promise.all([...roots].map(allowMediaPathSafe));
+  }
+
   async function validateCollections() {
     const valid: CollectionItem[] = [];
     for (const c of collections) {
       try {
+        await allowMediaPathSafe(c.path);
         if (await exists(c.path)) valid.push(c);
       } catch {
         // treat as missing
@@ -856,10 +867,11 @@ function createLibrary() {
     let failCount = 0;
     for (const p of paths) {
       try {
-        await invokeCopyFileUnique(p, colPath);
         if (deleteOriginalAfterCopy) {
-          await invokeDeleteFile(p);
+          await invokeMoveFileUnique(p, colPath);
           removeRecent(p);
+        } else {
+          await invokeCopyFileUnique(p, colPath);
         }
         successCount++;
       } catch {
@@ -1047,6 +1059,7 @@ function createLibrary() {
     triggerRescan,
     openCollection,
     closeCollection,
+    allowStoredRoots,
     validateCollections,
     get favorites() {
       return favorites;

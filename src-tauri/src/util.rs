@@ -5,11 +5,20 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use xxhash_rust::xxh3::xxh3_64;
 
+use image::ImageDecoder as _;
+
 use crate::constants::CREATE_NO_WINDOW;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
 static BUNDLED_FFMPEG_DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// Returned instead of a bare executable name when no bundled FFmpeg was found
+/// in a release build. The angle brackets make this an invalid Windows filename,
+/// so spawning fails and callers report FFmpeg as unavailable instead of
+/// silently trusting a PATH binary that was never integrity-checked.
+const MISSING_FFMPEG_EXE: &str = "<ffmpeg-unavailable>";
+const MISSING_FFPROBE_EXE: &str = "<ffprobe-unavailable>";
 
 fn find_ffmpeg_dir(dir: &Path) -> Option<PathBuf> {
     let ffmpeg = dir.join("ffmpeg.exe");
@@ -51,12 +60,65 @@ pub fn hash_path_xxh3(path: &str) -> String {
     format!("{:016x}", xxh3_64(path.as_bytes()))
 }
 
+const IMAGE_MAX_DIMENSION: u32 = 32_768;
+const IMAGE_MAX_ALLOC: u64 = 512 * 1024 * 1024;
+
+/// Decode limits shared by every image-crate decode path. A malformed header
+/// cannot request a multi-gigabyte allocation before the decoder is rejected.
+pub fn image_limits() -> image::Limits {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(IMAGE_MAX_DIMENSION);
+    limits.max_image_height = Some(IMAGE_MAX_DIMENSION);
+    limits.max_alloc = Some(IMAGE_MAX_ALLOC);
+    limits
+}
+
+fn image_error_string(error: image::ImageError) -> String {
+    match error {
+        image::ImageError::Limits(_) => {
+            "Image dimensions or memory exceed the safe decode limit".to_string()
+        }
+        other => other.to_string(),
+    }
+}
+
 /// Decode an image by sniffing its content instead of trusting the extension.
 /// This keeps JPEG aliases such as `.jfif` working with the image crate.
 pub fn open_image_auto(path: &Path) -> Result<image::DynamicImage, image::ImageError> {
-    image::ImageReader::open(path)?
-        .with_guessed_format()?
-        .decode()
+    let reader = image::ImageReader::open(path)?.with_guessed_format()?;
+    let mut decoder = reader.into_decoder()?;
+    decoder.set_limits(image_limits())?;
+    image::DynamicImage::from_decoder(decoder)
+}
+
+/// Decode image bytes with the shared safety limits and clear limit errors.
+pub fn decode_image_bytes(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    let mut decoder = reader.into_decoder().map_err(image_error_string)?;
+    decoder.set_limits(image_limits()).map_err(image_error_string)?;
+    image::DynamicImage::from_decoder(decoder).map_err(image_error_string)
+}
+
+/// Copy a file into the Vyu temp `originals` folder so an in-place rewrite can
+/// be recovered. A failed copy leaves no partial backup behind.
+pub fn backup_original(path: &Path) -> Result<(), String> {
+    let temp_dir = std::env::temp_dir().join("Vyu-temp").join("originals");
+    fs::create_dir_all(&temp_dir).map_err(|e| format!("Failed to create backup dir: {e}"))?;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("bak");
+    let hash = hash_path_xxh3(&path.to_string_lossy());
+    let backup_path = temp_dir.join(format!("{}.{}", hash, ext));
+    // Keep the first backup: a second edit must not replace the true original
+    // with an already-modified copy.
+    if backup_path.exists() {
+        return Ok(());
+    }
+    if let Err(e) = fs::copy(path, &backup_path) {
+        let _ = fs::remove_file(&backup_path);
+        return Err(format!("Failed to backup PDF: {e}"));
+    }
+    Ok(())
 }
 
 /// Canonicalize path
@@ -208,28 +270,36 @@ pub fn unique_path(path: PathBuf) -> Result<PathBuf, String> {
     Ok(candidate)
 }
 
+static FFMPEG_PATH: OnceLock<&'static str> = OnceLock::new();
+static FFPROBE_PATH: OnceLock<&'static str> = OnceLock::new();
+
 fn ffmpeg_path() -> &'static str {
-    BUNDLED_FFMPEG_DIR
-        .get_or_init(|| None)
-        .as_ref()
-        .and_then(|d| {
-            d.join("ffmpeg.exe")
-                .to_str()
-                .map(|s| Box::leak(s.to_string().into_boxed_str()) as &str)
-        })
-        .unwrap_or("ffmpeg")
+    FFMPEG_PATH.get_or_init(|| {
+        bundled_ffmpeg_dir()
+            .and_then(|dir| leak_path(dir.join("ffmpeg.exe")))
+            .unwrap_or(if cfg!(debug_assertions) {
+                "ffmpeg"
+            } else {
+                MISSING_FFMPEG_EXE
+            })
+    })
 }
 
 fn ffprobe_path() -> &'static str {
-    BUNDLED_FFMPEG_DIR
-        .get_or_init(|| None)
-        .as_ref()
-        .and_then(|d| {
-            d.join("ffprobe.exe")
-                .to_str()
-                .map(|s| Box::leak(s.to_string().into_boxed_str()) as &str)
-        })
-        .unwrap_or("ffprobe")
+    FFPROBE_PATH.get_or_init(|| {
+        bundled_ffmpeg_dir()
+            .and_then(|dir| leak_path(dir.join("ffprobe.exe")))
+            .unwrap_or(if cfg!(debug_assertions) {
+                "ffprobe"
+            } else {
+                MISSING_FFPROBE_EXE
+            })
+    })
+}
+
+fn leak_path(path: PathBuf) -> Option<&'static str> {
+    path.to_str()
+        .map(|text| Box::leak(text.to_string().into_boxed_str()) as &'static str)
 }
 
 pub fn ffmpeg_command() -> Command {
@@ -254,32 +324,43 @@ pub fn ffprobe_binary_path() -> &'static str {
     ffprobe_path()
 }
 
+static FFMPEG_VERSION: OnceLock<String> = OnceLock::new();
+static FFPROBE_VERSION: OnceLock<String> = OnceLock::new();
+
 pub fn ffmpeg_version() -> String {
-    ffmpeg_command()
-        .args(["-hide_banner", "-version"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| {
-            String::from_utf8(output.stdout)
+    FFMPEG_VERSION
+        .get_or_init(|| {
+            ffmpeg_command()
+                .args(["-hide_banner", "-version"])
+                .output()
                 .ok()
-                .and_then(|text| text.lines().next().map(str::to_string))
+                .filter(|output| output.status.success())
+                .and_then(|output| {
+                    String::from_utf8(output.stdout)
+                        .ok()
+                        .and_then(|text| text.lines().next().map(str::to_string))
+                })
+                .unwrap_or_else(|| "Unavailable".to_string())
         })
-        .unwrap_or_else(|| "Unavailable".to_string())
+        .clone()
 }
 
 pub fn ffprobe_version() -> String {
-    ffprobe_command()
-        .args(["-hide_banner", "-version"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .and_then(|output| {
-            String::from_utf8(output.stdout)
+    FFPROBE_VERSION
+        .get_or_init(|| {
+            ffprobe_command()
+                .args(["-hide_banner", "-version"])
+                .output()
                 .ok()
-                .and_then(|text| text.lines().next().map(str::to_string))
+                .filter(|output| output.status.success())
+                .and_then(|output| {
+                    String::from_utf8(output.stdout)
+                        .ok()
+                        .and_then(|text| text.lines().next().map(str::to_string))
+                })
+                .unwrap_or_else(|| "Unavailable".to_string())
         })
-        .unwrap_or_else(|| "Unavailable".to_string())
+        .clone()
 }
 
 static HARDWARE_H264_ENCODERS: OnceLock<Vec<&'static str>> = OnceLock::new();
@@ -525,6 +606,14 @@ pub fn resolve_output_path(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_limits_are_bounded() {
+        let limits = image_limits();
+        assert_eq!(limits.max_image_width, Some(32_768));
+        assert_eq!(limits.max_image_height, Some(32_768));
+        assert_eq!(limits.max_alloc, Some(512 * 1024 * 1024));
+    }
 
     #[test]
     fn rejects_option_like_output_paths() {

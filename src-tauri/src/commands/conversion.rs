@@ -782,8 +782,8 @@ pub struct FfmpegInfo {
 }
 
 #[tauri::command]
-pub fn get_ffmpeg_info() -> FfmpegInfo {
-    FfmpegInfo {
+pub async fn get_ffmpeg_info() -> FfmpegInfo {
+    tauri::async_runtime::spawn_blocking(|| FfmpegInfo {
         ffmpeg_path: ffmpeg_binary_path().to_string(),
         ffmpeg_version: ffmpeg_version(),
         ffprobe_path: ffprobe_binary_path().to_string(),
@@ -792,7 +792,15 @@ pub fn get_ffmpeg_info() -> FfmpegInfo {
             .iter()
             .map(|encoder| encoder.to_string())
             .collect(),
-    }
+    })
+    .await
+    .unwrap_or_else(|_| FfmpegInfo {
+        ffmpeg_path: ffmpeg_binary_path().to_string(),
+        ffmpeg_version: "Unavailable".to_string(),
+        ffprobe_path: ffprobe_binary_path().to_string(),
+        ffprobe_version: "Unavailable".to_string(),
+        hardware_encoders: Vec::new(),
+    })
 }
 
 #[cfg(target_os = "windows")]

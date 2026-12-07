@@ -140,9 +140,24 @@ export async function collectDebugInfo(
   };
 }
 
+function isAbsolutePath(value: string): boolean {
+  return (
+    /^[A-Za-z]:[\\/]/.test(value) ||
+    value.startsWith("/") ||
+    value.startsWith("\\\\") ||
+    value.startsWith("//")
+  );
+}
+
+function redactPath(value: string): string {
+  if (!value || !isAbsolutePath(value)) return value;
+  const separator = value.includes("\\") ? "\\" : "/";
+  const basename = value.split(/[\\/]/).filter(Boolean).pop() ?? "";
+  return basename ? `<redacted>${separator}${basename}` : "<redacted>";
+}
+
 function redactArg(arg: string): string {
-  if (/^[A-Za-z]:[\\/]/.test(arg) || arg.startsWith("/")) return "<file>";
-  return arg;
+  return redactPath(arg);
 }
 
 function currentFileSummary(file: DebugFileInfo) {
@@ -198,11 +213,11 @@ export function buildDiagnosticsReport(info: DebugInfo) {
     ffmpeg: {
       version: info.ffmpeg.ffmpegVersion,
       probeVersion: info.ffmpeg.ffprobeVersion,
-      path: info.ffmpeg.ffmpegPath,
+      path: redactPath(info.ffmpeg.ffmpegPath),
       encoders: info.ffmpeg.hardwareEncoders,
     },
     database: {
-      path: info.database.path,
+      path: redactPath(info.database.path),
       sizeBytes: info.database.sizeBytes,
       walBytes: info.database.walBytes,
       metadataRows: info.database.metadataRows,
@@ -230,7 +245,7 @@ export function diagnosticsJson(info: DebugInfo): string {
 export function fileMetadataJson(file: DebugFileInfo): string {
   return JSON.stringify(
     {
-      path: file.filePath,
+      path: redactPath(file.filePath),
       name: file.fileName,
       type: file.isVideo
         ? "video"
@@ -252,13 +267,4 @@ export function fileMetadataJson(file: DebugFileInfo): string {
   );
 }
 
-export function formatBytes(bytes: number): string {
-  if (!bytes) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const index = Math.min(
-    units.length - 1,
-    Math.floor(Math.log(bytes) / Math.log(1024)),
-  );
-  const value = bytes / 1024 ** index;
-  return `${value >= 10 || index === 0 ? Math.round(value) : value.toFixed(1)} ${units[index]}`;
-}
+export { formatBytes } from "$lib/shared/formatBytes";

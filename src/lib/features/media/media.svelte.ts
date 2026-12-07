@@ -9,6 +9,7 @@ import {
 import {
   prepareDisplayPath,
   invokeGetMediaChapters,
+  allowMediaPathSafe,
 } from "$lib/features/media/api";
 import { getFileMetadataLight } from "$lib/services/database";
 import {
@@ -51,6 +52,7 @@ import {
   clearWaveformPeaks,
 } from "$lib/features/media/waveformPeaks";
 import { locale } from "$lib/features/i18n/locale.svelte";
+import { formatBytes } from "$lib/shared/formatBytes";
 
 export interface MediaState {
   filePath: string;
@@ -109,9 +111,10 @@ let srcNonce = Date.now();
 // Loopback URLs are released as soon as playback moves on.
 let activeNetworkFileUrl: string | null = null;
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+interface DisplaySource {
+  src: string;
+  /** Loopback URL that must be released if this load becomes stale. */
+  networkUrl: string | null;
 }
 
 // Local files go through the asset protocol. UNC paths are served by the
@@ -120,17 +123,25 @@ function formatFileSize(bytes: number): string {
 async function displaySrcFor(
   sourcePath: string,
   displayPath: string,
-): Promise<string> {
+): Promise<DisplaySource> {
   if (isUncPath(sourcePath) && displayPath === sourcePath) {
     try {
       const url = await networkFileUrl(sourcePath);
-      activeNetworkFileUrl = url;
-      return `${url}?v=${++srcNonce}`;
+      return { src: `${url}?v=${++srcNonce}`, networkUrl: url };
     } catch {
       // Fall through to the asset protocol; it may still handle the share.
     }
   }
-  return `${convertFileSrc(displayPath)}?v=${++srcNonce}`;
+  return {
+    src: `${convertFileSrc(displayPath)}?v=${++srcNonce}`,
+    networkUrl: null,
+  };
+}
+
+function releaseStaleDisplaySource(source: DisplaySource): void {
+  if (source.networkUrl) {
+    void releaseNetworkFile(source.networkUrl).catch(() => {});
+  }
 }
 
 export function createMedia(
@@ -308,7 +319,7 @@ export function createMedia(
         if (preloaded) {
           entry.src = preloaded;
         } else if (!isUncPath(path)) {
-          entry.src = await displaySrcFor(path, displayPath);
+          entry.src = (await displaySrcFor(path, displayPath)).src;
         }
       }
       if (metaResult) {
@@ -408,6 +419,10 @@ export function createMedia(
   ): Promise<boolean> {
     const gen = ++loadGen;
     const isDisc = isDiscPath(path);
+    if (!isDisc) {
+      await allowMediaPathSafe(path);
+      if (gen !== loadGen) return false;
+    }
     // Resolve optical sources before touching the current playback. Preparing a
     // disc title can take a while, and a failure should leave the previous file
     // on screen instead of blanking the viewer.
@@ -421,7 +436,12 @@ export function createMedia(
           const separator = source.url.includes("?") ? "&" : "?";
           discSrc = `${source.url}${separator}v=${++srcNonce}`;
         } else if (source.kind === "file" && source.path) {
-          discSrc = await displaySrcFor(path, source.path);
+          const sourceResult = await displaySrcFor(path, source.path);
+          if (gen !== loadGen) {
+            releaseStaleDisplaySource(sourceResult);
+            return false;
+          }
+          discSrc = sourceResult.src;
         } else {
           throw new Error("The disc did not provide a playable source");
         }
@@ -467,12 +487,40 @@ export function createMedia(
     // applies to image -> image switches; media kind changes still clear it.
     const keepPreviousImage = isImage && previousWasImage;
 
+    const cachedSrc =
+      !refresh &&
+      cached?.src &&
+      cached.at !== undefined &&
+      Date.now() - cached.at < PREFETCH_TTL_MS
+        ? cached.src
+        : null;
+    const preloadedSrc = refresh ? null : getPreloadedUrl(path);
+    // Independent of metadata: start display prep and stat while the DB and
+    // FFmpeg chapter queries are in flight.
+    const displayPathPromise =
+      !isDisc && !(cachedSrc ?? preloadedSrc) ? prepareDisplayPath(path) : null;
+    const statPromise = !isDisc && !statCache.has(path) ? stat(path) : null;
+    // Keep an early rejection from being reported as unhandled while metadata
+    // resolves; the real error is handled where the promise is awaited.
+    statPromise?.catch(() => {});
+    displayPathPromise?.catch(() => {});
+
     // Batch metadata fetch — use cached or fresh
     let timestamps: VideoMarker[] = [];
     let clipBoundaries: ClipBoundary[] = [];
     let cutMarkers: CutMarkers = { start: null, end: null };
     let chapters: MediaChapter[] = [];
     let resumePoint: number | null = null;
+    let chaptersPromise: Promise<MediaChapter[]> | null = null;
+    if (
+      (isVideo || isAudio) &&
+      !isDisc &&
+      (!cached?.meta || refresh || (cached.meta.chapters?.length ?? 0) === 0)
+    ) {
+      chaptersPromise = invokeGetMediaChapters(path).catch(
+        () => [] as MediaChapter[],
+      );
+    }
 
     if (cached?.meta && !refresh) {
       timestamps = cached.meta.timestamps;
@@ -510,8 +558,8 @@ export function createMedia(
       }
     }
 
-    if ((isVideo || isAudio) && !isDisc && chapters.length === 0) {
-      chapters = await invokeGetMediaChapters(path).catch(() => []);
+    if (chaptersPromise) {
+      chapters = await chaptersPromise;
       if (gen !== loadGen) return false;
     }
 
@@ -568,19 +616,21 @@ export function createMedia(
       if (gen !== loadGen) return false;
     }
 
-    const cachedSrc =
-      !refresh &&
-      cached?.src &&
-      cached.at !== undefined &&
-      Date.now() - cached.at < PREFETCH_TTL_MS
-        ? cached.src
-        : null;
-    const preloadedSrc = refresh ? null : getPreloadedUrl(path);
     let src = isDisc ? discSrc : (cachedSrc ?? preloadedSrc);
     if (!isDisc && !src) {
-      const displayPath = await prepareDisplayPath(path);
+      const displayPath = displayPathPromise
+        ? await displayPathPromise
+        : await prepareDisplayPath(path);
       if (gen !== loadGen) return false;
-      src = await displaySrcFor(path, displayPath);
+      const sourceResult = await displaySrcFor(path, displayPath);
+      if (gen !== loadGen) {
+        releaseStaleDisplaySource(sourceResult);
+        return false;
+      }
+      if (sourceResult.networkUrl) {
+        activeNetworkFileUrl = sourceResult.networkUrl;
+      }
+      src = sourceResult.src;
     }
     if (gen !== loadGen) return false;
     if (!src) return false;
@@ -595,13 +645,13 @@ export function createMedia(
       try {
         let info = statCache.get(path);
         if (!info) {
-          info = await stat(path);
+          info = statPromise ? await statPromise : await stat(path);
           if (gen !== loadGen) return false;
           statCache.set(path, info);
           evictStatCache();
         }
         set({
-          fileSize: formatFileSize(info.size),
+          fileSize: formatBytes(info.size),
           fileSizeBytes: info.size,
           fileCreated: formatMetaDate(
             getMetaValue(info, "birthtime") ??
@@ -630,6 +680,11 @@ export function createMedia(
     remote: { mediaKind: "video" | "audio" | "image"; name: string },
   ): Promise<boolean> {
     const gen = ++loadGen;
+    // Remote URLs have no filesystem path to scope; local paths still do.
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
+      await allowMediaPathSafe(url);
+      if (gen !== loadGen) return false;
+    }
     clearTimeout(loadingTimer);
     finishLoadingCalled = false;
 

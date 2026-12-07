@@ -1,11 +1,17 @@
 <script lang="ts">
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
+  import { open, save } from "@tauri-apps/plugin-dialog";
+  import { readFile } from "@tauri-apps/plugin-fs";
   import {
+    applyAccessibilityImport,
+    exportAccessibilitySettings,
     resetAccessibilitySection,
     resetAccessibilitySettings,
     type AccessibilitySection,
   } from "$lib/features/accessibility/accessibilityTransfer";
+  import { invokeWriteFileAtomic } from "$lib/features/media/api";
+  import { stringToBase64 } from "$lib/shared/base64";
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
   import { showToast } from "$lib/components/toast.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
@@ -31,6 +37,54 @@
       color: "green",
     });
   }
+
+  async function exportSettings() {
+    const path = await save({
+      defaultPath: "vyu-accessibility.json",
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (!path) return;
+    try {
+      const payload = JSON.stringify(exportAccessibilitySettings(), null, 2);
+      await invokeWriteFileAtomic(path, stringToBase64(`${payload}\n`));
+      showToast({
+        message: t("settings.accessibility.app.export.toast"),
+        color: "green",
+      });
+    } catch (e) {
+      showToast({
+        message: t("settings.accessibility.app.export.failed", {
+          error: String(e),
+        }),
+        color: "red",
+      });
+    }
+  }
+
+  async function importSettings() {
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (!selected || Array.isArray(selected)) return;
+    try {
+      const bytes = await readFile(selected);
+      const text = new TextDecoder("utf-8").decode(bytes);
+      applyAccessibilityImport(JSON.parse(text));
+      showToast({
+        message: t("settings.accessibility.app.import.toast"),
+        color: "green",
+      });
+    } catch (e) {
+      showToast({
+        message: t("settings.accessibility.app.import.failed", {
+          error: String(e),
+        }),
+        color: "red",
+      });
+    }
+  }
 </script>
 
 <div id="accessibility-section-settings" class="settings-section" class:flash>
@@ -50,6 +104,39 @@
     >
     {t("settings.accessibility.app.header")}
   </p>
+
+  <SettingsGroup
+    label={t("settings.accessibility.app.group.transfer")}
+    icon="archive"
+  >
+    <SettingsRow
+      label={t("settings.accessibility.app.export.label")}
+      hint={t("settings.accessibility.app.export.hint")}
+    >
+      {#snippet control()}
+        <button
+          class="settings-action-btn"
+          aria-label={t("settings.accessibility.app.export.aria")}
+          onclick={() => void exportSettings()}
+          >{t("settings.accessibility.app.export.button")}</button
+        >
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.accessibility.app.import.label")}
+      hint={t("settings.accessibility.app.import.hint")}
+    >
+      {#snippet control()}
+        <button
+          class="settings-action-btn"
+          aria-label={t("settings.accessibility.app.import.aria")}
+          onclick={() => void importSettings()}
+          >{t("settings.accessibility.app.import.button")}</button
+        >
+      {/snippet}
+    </SettingsRow>
+  </SettingsGroup>
 
   <SettingsGroup
     label={t("settings.accessibility.app.group.reset")}

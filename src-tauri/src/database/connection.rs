@@ -6,6 +6,76 @@ use tauri::Manager;
 /// Single DB connection
 pub struct DbConnection(pub Mutex<Connection>);
 
+/// Snapshot serialized to the frontend database banner.
+#[derive(Clone, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseStatus {
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+/// Shared initialization status, updated by startup and the retry command.
+pub struct DatabaseStatusState(Mutex<DatabaseStatus>);
+
+impl DatabaseStatusState {
+    pub fn new() -> Self {
+        Self(Mutex::new(DatabaseStatus::default()))
+    }
+
+    fn update(&self, status: DatabaseStatus) {
+        if let Ok(mut current) = self.0.lock() {
+            *current = status;
+        }
+    }
+
+    pub fn snapshot(&self) -> DatabaseStatus {
+        self.0
+            .lock()
+            .map(|status| status.clone())
+            .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
+    }
+}
+
+/// Typed error used by database commands when initialization failed.
+pub fn unavailable_error() -> String {
+    "DATABASE_UNAVAILABLE: database is not initialized".to_string()
+}
+
+/// Open the database once and record the outcome for the status banner and the
+/// retry command. Calling this after a successful init is a no-op.
+pub fn init_with_status(app: &tauri::AppHandle) -> Result<(), String> {
+    let status = app.try_state::<DatabaseStatusState>();
+    if app.try_state::<DbConnection>().is_some() {
+        if let Some(status) = &status {
+            status.update(DatabaseStatus {
+                ok: true,
+                error: None,
+            });
+        }
+        return Ok(());
+    }
+    match init(app) {
+        Ok(()) => {
+            if let Some(status) = &status {
+                status.update(DatabaseStatus {
+                    ok: true,
+                    error: None,
+                });
+            }
+            Ok(())
+        }
+        Err(error) => {
+            if let Some(status) = &status {
+                status.update(DatabaseStatus {
+                    ok: false,
+                    error: Some(error.clone()),
+                });
+            }
+            Err(error)
+        }
+    }
+}
+
 pub fn get_db_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let mut path = app
         .path()

@@ -43,7 +43,9 @@
     invokeCreateCollectionFolder,
     invokeDeleteCollectionFolder,
     invokeCopyFileUnique,
+    allowMediaPathSafe,
   } from "$lib/features/media/api";
+  import { formatBytes } from "$lib/shared/formatBytes";
   import { showToast } from "$lib/components/toast.svelte";
   import { maskFileName } from "$lib/shared/privacy";
   import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
@@ -890,11 +892,7 @@
   }
 
   function formatFileSize(bytes: number): string {
-    if (bytes === 0) return "0 B";
-    const units = ["B", "KB", "MB", "GB", "TB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    const val = bytes / Math.pow(1024, i);
-    return `${val < 10 ? val.toFixed(1) : Math.round(val)} ${units[i]}`;
+    return formatBytes(bytes);
   }
 
   function formatDate(ms: number): string {
@@ -1059,6 +1057,7 @@
       }
     }
     const sep = path.includes("\\") ? "\\" : "/";
+    await allowMediaPathSafe(path);
     const entries = await readDir(path);
     const folders: string[] = [];
     const filesList: string[] = [];
@@ -2020,6 +2019,7 @@
     (async () => {
       try {
         const sep = path.includes("\\") ? "\\" : "/";
+        await allowMediaPathSafe(path);
         const entries = await readDir(path);
         if (library.activeTab !== "library") return;
         const folders: string[] = [];
@@ -2089,6 +2089,7 @@
     (async () => {
       try {
         const sep = path.includes("\\") ? "\\" : "/";
+        await allowMediaPathSafe(path);
         const entries = await readDir(path);
         if (library.activeCollectionPath !== path) return;
         const folders: string[] = [];
@@ -2158,6 +2159,7 @@
       (async () => {
         try {
           const sep = col.path.includes("\\") ? "\\" : "/";
+          await allowMediaPathSafe(col.path);
           const entries = await readDir(col.path);
           const first = entries.find((e) =>
             ALL_EXTS_SET.has(getFileExt(e.name ?? "")),
@@ -2208,6 +2210,7 @@
     const density = library.density;
     const currentPath =
       index >= 0 && index < fileList.length ? fileList[index] : undefined;
+    const indexByPath = new Map(sortedFiles.map((path, i) => [path, i]));
     const tabChanged = tab !== lastScrollTab;
     const shouldScroll =
       index !== lastScrollIndex ||
@@ -2331,8 +2334,8 @@
               }
             });
             if (closestPath) {
-              const idx = sortedFiles.indexOf(closestPath);
-              if (idx >= 0) highlightIndex = idx;
+              const idx = indexByPath.get(closestPath);
+              if (idx !== undefined) highlightIndex = idx;
             }
           }, 60);
         };

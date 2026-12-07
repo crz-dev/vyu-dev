@@ -95,6 +95,9 @@ pub fn run() {
             cut_media,
             rename_file,
             copy_file,
+            move_file,
+            move_file_unique,
+            allow_media_path,
             pick_media_file,
             copy_file_unique,
             set_file_modified_time,
@@ -162,6 +165,8 @@ pub fn run() {
             start_phone_share,
             stop_phone_share,
             db_get_file_metadata,
+            database_status,
+            retry_database_init,
             db_get_file_metadata_light,
             db_get_file_metadata_position,
             db_get_resume_positions,
@@ -243,7 +248,8 @@ pub fn run() {
             state::tray::apply(app.handle(), &tray_config);
             commands::media_session::init(app.handle());
 
-            if let Err(e) = database::connection::init(app.handle()) {
+            app.manage(database::connection::DatabaseStatusState::new());
+            if let Err(e) = database::connection::init_with_status(app.handle()) {
                 eprintln!("Database initialization failed: {e}");
             }
 

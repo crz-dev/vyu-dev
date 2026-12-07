@@ -16,7 +16,18 @@
     "core:window:allow-is-fullscreen",
     {
       "identifier": "fs:scope",
-      "allow": ["**"]
+      "allow": [
+        "$HOME/**",
+        "$APPDATA/**",
+        "$TEMP/**",
+        "$DESKTOP/**",
+        "$DOCUMENT/**",
+        "$PICTURE/**",
+        "$VIDEO/**",
+        "$MUSIC/**",
+        "$DOWNLOAD/**",
+        "$RESOURCE/**"
+      ]
     },
     "dialog:default",
     "dialog:allow-open",

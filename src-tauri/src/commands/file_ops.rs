@@ -3,12 +3,14 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
+use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_fs::FsExt;
 use tokio::sync::oneshot;
 
 use crate::constants::{AUDIO_EXTS_RUST, IMAGE_EXTS_RUST, VIDEO_EXTS_RUST};
 use crate::types::BatchStatItem;
-use crate::util::{canonicalize_path, hash_path_xxh3};
+use crate::util::{canonicalize_path, hash_path_xxh3, unique_path};
 
 #[cfg(target_os = "windows")]
 use std::ffi::OsStr;
@@ -144,74 +146,173 @@ pub async fn batch_stat(paths: Vec<String>) -> Result<Vec<BatchStatItem>, String
 }
 
 #[tauri::command]
-pub fn delete_file(path: String) -> Result<(), String> {
-    let p = canonicalize_path(&path)?;
-    std::fs::remove_file(&p).map_err(|e| format!("Failed to delete file: {e}"))
+pub async fn delete_file(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let p = canonicalize_path(&path)?;
+        std::fs::remove_file(&p).map_err(|e| format!("Failed to delete file: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
 }
 
 #[tauri::command]
-pub fn rename_file(old_path: String, new_path: String) -> Result<(), String> {
-    let old = canonicalize_path(&old_path)?;
-    let dest = PathBuf::from(&new_path);
-    if dest.exists() {
-        return Err("Destination already exists".into());
-    }
-    match std::fs::rename(&old, &dest) {
-        Ok(()) => Ok(()),
-        Err(e) if e.raw_os_error() == Some(17) => {
-            // Cross-device fallback
-            std::fs::copy(&old, &dest)
-                .map_err(|ce| format!("Failed to copy across devices: {ce}"))?;
-            std::fs::remove_file(&old)
-                .map_err(|de| format!("Copied but failed to remove original: {de}"))?;
-            Ok(())
+pub async fn rename_file(old_path: String, new_path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let old = canonicalize_path(&old_path)?;
+        let dest = PathBuf::from(&new_path);
+        if dest.exists() {
+            return Err("Destination already exists".into());
         }
-        Err(e) => Err(format!("Failed to rename file: {e}")),
-    }
+        match std::fs::rename(&old, &dest) {
+            Ok(()) => Ok(()),
+            Err(e) if e.raw_os_error() == Some(17) => {
+                // Cross-device fallback
+                std::fs::copy(&old, &dest)
+                    .map_err(|ce| format!("Failed to copy across devices: {ce}"))?;
+                std::fs::remove_file(&old)
+                    .map_err(|de| format!("Copied but failed to remove original: {de}"))?;
+                Ok(())
+            }
+            Err(e) => Err(format!("Failed to rename file: {e}")),
+        }
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
 }
 
 #[tauri::command]
-pub fn copy_file(source: String, destination: String) -> Result<(), String> {
-    let src = canonicalize_path(&source)?;
-    std::fs::copy(&src, &destination)
-        .map(|_| ())
-        .map_err(|e| format!("Failed to copy file: {e}"))
+pub async fn copy_file(source: String, destination: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let src = canonicalize_path(&source)?;
+        std::fs::copy(&src, &destination)
+            .map(|_| ())
+            .map_err(|e| format!("Failed to copy file: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
 }
 
-#[tauri::command]
-pub fn copy_file_unique(source: String, output_dir: String) -> Result<String, String> {
-    use crate::util::unique_path;
-
-    let src = canonicalize_path(&source)?;
-    let out_dir = PathBuf::from(&output_dir);
-    if !out_dir.exists() {
-        fs::create_dir_all(&out_dir).map_err(|e| format!("Failed to create output folder: {e}"))?;
+/// Build a collision-free destination in `output_dir`, keeping the source name.
+fn unique_destination(source: &Path, output_dir: &Path) -> Result<PathBuf, String> {
+    if !output_dir.exists() {
+        fs::create_dir_all(output_dir)
+            .map_err(|e| format!("Failed to create output folder: {e}"))?;
     }
-    let stem = src
+    let stem = source
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("file")
         .to_string();
-    let ext = src
+    let ext = source
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_string();
     let dest_name = if ext.is_empty() {
-        stem.clone()
+        stem
     } else {
         format!("{stem}.{ext}")
     };
-    let dest = unique_path(out_dir.join(&dest_name))?;
-    std::fs::copy(&src, &dest)
-        .map(|_| dest.to_string_lossy().to_string())
-        .map_err(|e| format!("Failed to copy file: {e}"))
+    unique_path(output_dir.join(dest_name))
 }
 
 #[tauri::command]
-pub fn trash_file(path: String) -> Result<(), String> {
-    let p = canonicalize_path(&path)?;
-    trash_file_inner(&p)
+pub async fn copy_file_unique(source: String, output_dir: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let src = canonicalize_path(&source)?;
+        let dest = unique_destination(&src, Path::new(&output_dir))?;
+        std::fs::copy(&src, &dest)
+            .map(|_| dest.to_string_lossy().to_string())
+            .map_err(|e| format!("Failed to copy file: {e}"))
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+/// Move a file without losing timestamps or ACLs when the platform supports it.
+/// `rename` handles same-volume moves; on Windows `MoveFileExW` with
+/// `MOVEFILE_COPY_ALLOWED` performs a metadata-preserving copy across volumes.
+/// Only when both fail do we fall back to a plain copy-and-delete.
+fn move_file_preserving_metadata(source: &Path, destination: &Path) -> Result<(), String> {
+    let rename_error = match std::fs::rename(source, destination) {
+        Ok(()) => return Ok(()),
+        Err(error) => error,
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        if move_file_ex(source, destination).is_ok() {
+            return Ok(());
+        }
+    }
+
+    std::fs::copy(source, destination)
+        .map_err(|e| format!("Failed to move file ({rename_error}); copy failed: {e}"))?;
+    std::fs::remove_file(source)
+        .map_err(|e| format!("Copied but failed to remove original: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn move_file_ex(source: &Path, destination: &Path) -> Result<(), String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_COPY_ALLOWED, MOVEFILE_WRITE_THROUGH,
+    };
+
+    fn wide(path: &Path) -> Vec<u16> {
+        OsStr::new(path.as_os_str())
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let source = wide(source);
+    let destination = wide(destination);
+    unsafe {
+        MoveFileExW(
+            PCWSTR::from_raw(source.as_ptr()),
+            PCWSTR::from_raw(destination.as_ptr()),
+            MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH,
+        )
+        .map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn move_file(source: String, destination: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let src = canonicalize_path(&source)?;
+        let dest = PathBuf::from(&destination);
+        if dest.exists() {
+            return Err("Destination already exists".into());
+        }
+        move_file_preserving_metadata(&src, &dest)
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn move_file_unique(source: String, output_dir: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let src = canonicalize_path(&source)?;
+        let dest = unique_destination(&src, Path::new(&output_dir))?;
+        move_file_preserving_metadata(&src, &dest)?;
+        Ok(dest.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+#[tauri::command]
+pub async fn trash_file(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let p = canonicalize_path(&path)?;
+        trash_file_inner(&p)
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
 }
 
 /// `SHFileOperationW` rejects extended-length (`\\?\`) paths, while
@@ -341,6 +442,38 @@ pub fn set_file_modified_time(path: String, timestamp_ms: u64) -> Result<(), Str
 #[tauri::command]
 pub fn cleanup_temp_folder() {
     crate::util::cleanup_vyu_temp();
+}
+
+/// Extend the filesystem and asset-protocol scopes for a user-opened path.
+/// Dialog and drag-drop already add their selections; this covers stored,
+/// recent, CLI, and other paths that do not pass through those APIs.
+#[tauri::command]
+pub async fn allow_media_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    // Canonicalizing a UNC path can block for seconds when the share is slow,
+    // so keep scope extension off the UI thread.
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let canonical = canonicalize_path(&path)?;
+        let fs_scope = app.fs_scope();
+        let asset_scope = app.asset_protocol_scope();
+        if canonical.is_dir() {
+            fs_scope
+                .allow_directory(&canonical, true)
+                .map_err(|e| e.to_string())?;
+            asset_scope
+                .allow_directory(&canonical, true)
+                .map_err(|e| e.to_string())?;
+        } else {
+            fs_scope
+                .allow_file(&canonical)
+                .map_err(|e| e.to_string())?;
+            asset_scope
+                .allow_file(&canonical)
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
 }
 
 fn allowed_output_extension(path: &Path) -> bool {

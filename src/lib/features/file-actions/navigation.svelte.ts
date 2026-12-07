@@ -92,7 +92,7 @@ export interface NavigationDeps extends SetMediaStateSetters {
   getVideoEl: () => HTMLVideoElement | null;
   getAudioEl: () => HTMLAudioElement | null;
   getFsPillEl: () => HTMLButtonElement | null;
-  getPendingPlay: () => ReturnType<typeof setTimeout> | undefined;
+  cancelPendingPlay: () => void;
   getCropContainerEl: () => HTMLElement | null;
   getSortMode: () => SortMode;
   getSortDesc: () => boolean;
@@ -145,6 +145,7 @@ export function createNavigation(deps: NavigationDeps) {
   );
 
   function handleBeforeSwitch(_nextPath: string) {
+    deps.cancelPendingPlay();
     saveCurrentPosition();
     if (resumeToast && resumeToast.path !== _nextPath) {
       dismissToast(resumeToast.id);
@@ -647,13 +648,17 @@ export function createNavigation(deps: NavigationDeps) {
     const fileList = deps.getFileList();
     if (fileList.length === 0) return false;
     // Advance the index before awaiting so a second fast press targets the
-    // following file instead of recomputing the same target.
-    const next =
-      (deps.getCurrentIndex() + direction + fileList.length) % fileList.length;
+    // following file instead of recomputing the same target. Restore it only
+    // when the failed load still owns the index, so a newer press wins.
+    const previous = deps.getCurrentIndex();
+    const next = (previous + direction + fileList.length) % fileList.length;
     const nextPath = fileList[next];
     deps.setCurrentIndex(next);
     try {
-      if (!(await media.displayFile(nextPath, setMediaState))) return false;
+      if (!(await media.displayFile(nextPath, setMediaState))) {
+        if (deps.getCurrentIndex() === next) deps.setCurrentIndex(previous);
+        return false;
+      }
       if (isDiscPath(nextPath)) deps.setFileName(discNameFor(nextPath));
       else library.addRecent(nextPath);
       if (warmNeighbours) {
@@ -661,6 +666,7 @@ export function createNavigation(deps: NavigationDeps) {
       }
       return true;
     } catch (e) {
+      if (deps.getCurrentIndex() === next) deps.setCurrentIndex(previous);
       console.error("Navigation failed:", e);
       return false;
     }
@@ -715,8 +721,13 @@ export function createNavigation(deps: NavigationDeps) {
     }
     slideshow.stop();
     editing.exitCropMode();
+    const previous = deps.getCurrentIndex();
     deps.setCurrentIndex(index);
-    await media.displayFile(fileList[index], setMediaState);
+    const loaded = await media.displayFile(fileList[index], setMediaState);
+    if (!loaded) {
+      if (deps.getCurrentIndex() === index) deps.setCurrentIndex(previous);
+      return;
+    }
     if (isDiscPath(fileList[index]))
       deps.setFileName(discNameFor(fileList[index]));
     else library.addRecent(fileList[index]);
@@ -801,7 +812,7 @@ export function createNavigation(deps: NavigationDeps) {
     slideshow.stop();
     folderWatcher.stopWatching();
     void stopActiveNetworkSession();
-    clearTimeout(deps.getPendingPlay());
+    deps.cancelPendingPlay();
     markerStore.resumeTooltipVisible = false;
     editing.cleanup();
     markup.cleanup();

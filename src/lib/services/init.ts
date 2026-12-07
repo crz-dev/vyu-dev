@@ -9,8 +9,13 @@ import { trayPrefs } from "$lib/features/system/tray.svelte";
 import {
   invokeCheckForUpdates,
   invokeRecoverPipWindow,
+  updateStatusMessage,
 } from "$lib/features/system/api";
-import { showToast } from "$lib/components/toast.svelte";
+import {
+  showToast,
+  updateToast,
+  dismissToast,
+} from "$lib/components/toast.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
 import {
   cleanupStaleStorageEntries,
@@ -18,10 +23,15 @@ import {
   loadLoopMode,
   loadSliderMode,
 } from "$lib/services/storage";
-import { migrateFromLocalStorage } from "$lib/services/database";
+import {
+  migrateFromLocalStorage,
+  getDatabaseStatus,
+  retryDatabaseInit,
+} from "$lib/services/database";
 import type { LoopMode } from "$lib/shared/constants";
 import { ALL_EXTS_SET } from "$lib/shared/constants";
 import { getFileExt } from "$lib/services/files";
+import { allowMediaPathSafe } from "$lib/features/media/api";
 import { createPasteHandler } from "$lib/features/file-actions/paste";
 
 export interface InitState {
@@ -56,6 +66,7 @@ export interface InitState {
   pausePlayback: () => void;
   hasOpenEdits: () => boolean;
   cleanupBeforeClose: () => void | Promise<void>;
+  allowStoredRoots: () => void;
   handleKeydown: (e: KeyboardEvent) => void;
   handleKeyup: (e: KeyboardEvent) => void;
   handleGlobalMouseDown: (e: MouseEvent) => void;
@@ -73,6 +84,7 @@ export function setupInit(s: InitState) {
       s.speedSliderMode.get(),
     );
     s.clips.loadPrefs();
+    s.allowStoredRoots();
     powerStatus.start();
     void trayPrefs.load();
     // A webview reload during PiP leaves the window at mini geometry; restore
@@ -96,6 +108,7 @@ export function setupInit(s: InitState) {
         }
         if (systemPrefs.startupView === "last-file" && systemPrefs.lastFile) {
           const last = systemPrefs.lastFile;
+          await allowMediaPathSafe(last);
           if (await exists(last)) {
             await s.loadFile(last);
           } else {
@@ -107,12 +120,65 @@ export function setupInit(s: InitState) {
       }
     })();
 
+    // A failed SQLite open only degrades history and saved settings, so keep
+    // the app usable and offer a bounded retry instead of blocking startup.
+    void (async () => {
+      let toastId: number | null = null;
+      let attempts = 0;
+
+      const retryAction = () => ({
+        label: locale.t("shell.database.retry"),
+        variant: "accent" as const,
+        onClick: () => void retry(),
+      });
+
+      async function retry() {
+        attempts++;
+        let ok = false;
+        try {
+          ok = (await retryDatabaseInit()).ok;
+        } catch (e) {
+          console.error("Failed to retry database init:", e);
+        }
+        if (ok) {
+          if (toastId !== null) dismissToast(toastId);
+          toastId = null;
+          return;
+        }
+        if (toastId === null) return;
+        if (attempts >= 3) {
+          updateToast(toastId, {
+            message: locale.t("shell.database.restartRequired"),
+            actions: [],
+          });
+        } else {
+          updateToast(toastId, {
+            message: locale.t("shell.database.unavailable"),
+            actions: [retryAction()],
+          });
+        }
+      }
+
+      try {
+        const status = await getDatabaseStatus();
+        if (status.ok) return;
+        toastId = showToast({
+          message: locale.t("shell.database.unavailable"),
+          color: "red",
+          duration: 0,
+          actions: [retryAction()],
+        });
+      } catch (e) {
+        console.error("Failed to check database status:", e);
+      }
+    })();
+
     if (systemPrefs.checkUpdatesOnLaunch) {
       void invokeCheckForUpdates()
         .then((result) => {
           if (result.status === "update") {
             showToast({
-              message: result.message,
+              message: updateStatusMessage(result),
               color: "grey",
               duration: 7000,
             });

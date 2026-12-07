@@ -242,7 +242,6 @@
   let dragDropActive = $state(false);
   let dragStart = $state({ x: 0, y: 0, tx: 0, ty: 0 });
   let lastLeftClickTime = 0;
-  let pendingPlay: ReturnType<typeof setTimeout> | undefined;
   let isScrubbing = $state(false);
   let propertiesOpen = $state(false);
   let libraryPropertiesOpen = $state(false);
@@ -1015,6 +1014,14 @@
     }
   }
 
+  const { startPan, startDrag, cancelPendingPlay } = createPanDrag({
+    getIsVideo: () => isVideo,
+    getPipActive: () => pip.state.active,
+    exitPip: () => void pip.exit(),
+    toggleFullscreen,
+    togglePlay,
+  });
+
   const navigation = createNavigation({
     setFilePath: (v) => (filePath = v),
     setFileSrc: (v) => (fileSrc = v),
@@ -1059,7 +1066,7 @@
     getVideoEl: () => videoEl,
     getAudioEl: () => audioEl,
     getFsPillEl: () => fsPillEl,
-    getPendingPlay: () => pendingPlay,
+    cancelPendingPlay,
     getCropContainerEl: () => cropContainerEl,
     getSortMode: () => sort.mode,
     getSortDesc: () => sort.desc,
@@ -1441,14 +1448,6 @@
     }
     await openDiscEntries(disc.entries, Math.max(0, index));
   }
-  const { startPan, startDrag } = createPanDrag({
-    getIsVideo: () => isVideo,
-    getPipActive: () => pip.state.active,
-    exitPip: () => void pip.exit(),
-    toggleFullscreen,
-    togglePlay,
-  });
-
   const frameStep = createFrameStep({ getVideoEl: () => videoEl });
 
   function isTimedMedia(): boolean {
@@ -2495,6 +2494,7 @@
     pausePlayback,
     hasOpenEdits,
     cleanupBeforeClose,
+    allowStoredRoots: () => void library.allowStoredRoots(),
     handleKeydown,
     handleKeyup,
     handleGlobalMouseDown,

@@ -10,6 +10,7 @@ use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -27,6 +28,9 @@ const FTP_IO_TIMEOUT: Duration = Duration::from_secs(20);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const RELAY_START_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_DIRECTORY_ENTRIES: usize = 5000;
+/// The loopback server only feeds one app, so a small fixed pool is enough.
+/// Excess connections are closed instead of spawning unbounded threads.
+const MAX_CONCURRENT_CONNECTIONS: usize = 8;
 /// Loopback file URLs stay valid while they keep being used. Once playback
 /// moves on, requests stop and the token is pruned on the next lookup.
 const FILE_URL_TTL: Duration = Duration::from_secs(6 * 60 * 60);
@@ -53,6 +57,14 @@ use windows::Win32::NetworkManagement::WNet::{
 #[derive(Default)]
 pub struct NetworkState {
     inner: Arc<Mutex<NetworkInner>>,
+}
+
+struct ActiveConnection(Arc<AtomicUsize>);
+
+impl Drop for ActiveConnection {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 impl NetworkState {
@@ -1363,9 +1375,17 @@ fn ensure_server(inner: &Arc<Mutex<NetworkInner>>) -> Result<u16, String> {
     guard.port = Some(port);
     let shared = inner.clone();
     std::thread::spawn(move || {
+        let active = Arc::new(AtomicUsize::new(0));
         for stream in listener.incoming().flatten() {
+            if active.fetch_add(1, Ordering::Relaxed) >= MAX_CONCURRENT_CONNECTIONS {
+                active.fetch_sub(1, Ordering::Relaxed);
+                // Drop the stream without a thread to keep the pool bounded.
+                continue;
+            }
             let shared = shared.clone();
+            let active = active.clone();
             std::thread::spawn(move || {
+                let _guard = ActiveConnection(active);
                 let _ = serve_connection(stream, &shared);
             });
         }

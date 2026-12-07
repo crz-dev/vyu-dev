@@ -8,6 +8,8 @@ use std::thread;
 use std::time::Duration;
 use uuid::Uuid;
 
+use crate::constants::AUDIO_EXTS_RUST;
+
 const MAX_CONCURRENT_CONNECTIONS: usize = 4;
 
 #[derive(Default)]
@@ -48,6 +50,9 @@ pub fn start_phone_share(
     let path = std::fs::canonicalize(&file_path).map_err(|_| "FILE_NOT_FOUND")?;
     if !path.is_file() {
         return Err("FILE_NOT_FOUND".into());
+    }
+    if !share_allowed(&path) {
+        return Err("FILE_TYPE_NOT_ALLOWED".into());
     }
 
     let ip = lan_ipv4().ok_or("NO_LAN")?;
@@ -359,7 +364,21 @@ fn content_type(path: &Path) -> &'static str {
         Some("dsf") => "audio/x-dsf",
         Some("dff") => "audio/x-dff",
         Some("mka") => "audio/x-matroska",
+        Some("pdf") => "application/pdf",
         _ => "application/octet-stream",
+    }
+}
+
+/// Phone sharing is for listening and reading, so only audio files and PDFs
+/// may be served. The allowlist mirrors the share UI.
+fn share_allowed(path: &Path) -> bool {
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_ascii_lowercase());
+    match extension.as_deref() {
+        Some("pdf") => true,
+        Some(extension) => AUDIO_EXTS_RUST.contains(&extension),
+        None => false,
     }
 }
 
@@ -395,10 +414,22 @@ mod tests {
     fn common_audio_types_are_named() {
         assert_eq!(content_type(Path::new("song.mp3")), "audio/mpeg");
         assert_eq!(content_type(Path::new("song.flac")), "audio/flac");
+        assert_eq!(content_type(Path::new("book.pdf")), "application/pdf");
         assert_eq!(
             content_type(Path::new("track.unknown")),
             "application/octet-stream"
         );
+    }
+
+    #[test]
+    fn only_audio_and_pdf_files_can_be_shared() {
+        assert!(share_allowed(Path::new("song.mp3")));
+        assert!(share_allowed(Path::new("SONG.FLAC")));
+        assert!(share_allowed(Path::new("book.pdf")));
+        assert!(!share_allowed(Path::new("movie.mp4")));
+        assert!(!share_allowed(Path::new("image.png")));
+        assert!(!share_allowed(Path::new("script.exe")));
+        assert!(!share_allowed(Path::new("README")));
     }
 
     #[test]
