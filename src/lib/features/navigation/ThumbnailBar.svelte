@@ -42,7 +42,7 @@
   const ITEM_W = 70;
   const ITEM_GAP = 6;
   const ITEM_STEP = ITEM_W + ITEM_GAP;
-  const OVERSCAN = 6;
+  const OVERSCAN = 3;
   const THUMB_SIZE = 120;
   const VIDEO_EXTS_SET = new Set(VIDEO_EXTS);
   const AUDIO_EXTS_SET = new Set(AUDIO_EXTS);

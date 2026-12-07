@@ -334,7 +334,7 @@
   const GRID_OVERSCAN = 5;
   // Prefetch further ahead than we render so cached thumbnails are already in
   // memory by the time a row scrolls into view.
-  const GRID_THUMB_LOOKAHEAD_ROWS = 8;
+  const GRID_THUMB_LOOKAHEAD_ROWS = 2;
   const gridContentWidth = $derived(
     containerWidth > 0
       ? Math.max(0, containerWidth - GRID_HORIZONTAL_PADDING)
@@ -1927,11 +1927,22 @@
 
     const items = flatGridItems;
     if (items) {
-      const range = gridVirtualRange;
-      if (!range) return;
-      const lookahead = GRID_THUMB_LOOKAHEAD_ROWS * gridColCount;
-      const from = Math.max(0, range.firstIdx - lookahead);
-      const to = Math.min(items.length - 1, range.lastIdx + lookahead);
+      if (gridRowStep <= 0 || items.length === 0) return;
+      // Request only the cells near the actual viewport, not the full render
+      // overscan. Opening a large folder used to queue several screenfuls of
+      // thumbnails at once and saturate the CPU.
+      const totalRows = Math.ceil(items.length / gridColCount);
+      const firstRow = Math.max(
+        0,
+        Math.floor(scrollTop / gridRowStep) - GRID_THUMB_LOOKAHEAD_ROWS,
+      );
+      const lastRow = Math.min(
+        totalRows - 1,
+        Math.ceil((scrollTop + containerHeight) / gridRowStep) +
+          GRID_THUMB_LOOKAHEAD_ROWS,
+      );
+      const from = firstRow * gridColCount;
+      const to = Math.min(items.length - 1, (lastRow + 1) * gridColCount - 1);
       for (let i = from; i <= to; i++) {
         const item = items[i];
         if (item.type === "file" && !item.path.startsWith("__")) {
@@ -1964,7 +1975,7 @@
           requestIfFile(el.dataset.path);
         }
       },
-      { root, rootMargin: "800px 0px" },
+      { root, rootMargin: "500px 0px" },
     );
     for (const el of root.querySelectorAll<HTMLElement>("[data-path]")) {
       observer.observe(el);
