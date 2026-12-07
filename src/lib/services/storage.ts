@@ -1414,8 +1414,9 @@ export function saveRecentRetentionDays(days: number): void {
 
 export function loadLibraryThumbnailSize(): number {
   const raw = localStorage.getItem("vyu-library-thumbnail-size");
-  if (raw === "128" || raw === "256" || raw === "512") return Number(raw);
-  return 256;
+  // 256 was the old "normal" preset; map it to the sharper 384 default.
+  if (raw === "128" || raw === "512") return Number(raw);
+  return 384;
 }
 
 export function saveLibraryThumbnailSize(size: number): void {

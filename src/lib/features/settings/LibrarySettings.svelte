@@ -89,8 +89,8 @@
           >
           <button
             class="pill-btn"
-            class:active={library.thumbnailSize === 256}
-            onclick={() => library.setThumbnailSize(256)}
+            class:active={library.thumbnailSize === 384}
+            onclick={() => library.setThumbnailSize(384)}
             >{t("settings.library.preview.normal")}</button
           >
           <button
