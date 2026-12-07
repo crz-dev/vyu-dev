@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { cubicInOut } from "svelte/easing";
   import { fade } from "svelte/transition";
   import { menuOut } from "$lib/features/menus/menuTransition";
@@ -8,6 +9,7 @@
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import { copyTextToClipboard } from "$lib/services/clipboard";
+  import type { FeedbackSection } from "$lib/features/menus/menuVisibility.svelte";
   import {
     FeedbackNotConfiguredError,
     ISSUE_URL,
@@ -23,9 +25,11 @@
   let {
     feedbackOpen,
     closeFeedback,
+    initialSection = null,
   }: {
     feedbackOpen: boolean;
     closeFeedback: () => void;
+    initialSection?: FeedbackSection | null;
   } = $props();
 
   const t = locale.t;
@@ -35,7 +39,7 @@
   type FeatureRating = Usefulness | "";
   type Frequency = "low" | "medium" | "high" | "";
   type Retention = "no" | "maybe" | "yes" | "";
-  type Mode = "feedback" | "bug" | "feature" | "security";
+  type Mode = FeedbackSection;
   type Severity = "low" | "medium" | "high" | "critical" | "";
 
   const tabs: { id: Mode; labelKey: string }[] = [
@@ -45,13 +49,20 @@
     { id: "security", labelKey: "dialogs.feedback.tabs.security" },
   ];
 
-  let mode = $state<Mode>("feedback");
+  let mode = $state<Mode>(untrack(() => initialSection) ?? "feedback");
   let tabDirection = $state(1);
   let contentEl = $state<HTMLDivElement | null>(null);
+  let tabsEl = $state<HTMLDivElement | null>(null);
   let panelReady = $state(false);
 
   $effect(() => {
     panelReady = true;
+  });
+
+  $effect(() => {
+    if (!feedbackOpen) return;
+    const active = tabsEl?.querySelector<HTMLElement>(".feedback-tab.active");
+    active?.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
 
   function selectMode(id: Mode) {
@@ -625,6 +636,7 @@
         class="feedback-tabs"
         role="tablist"
         aria-label={t("dialogs.feedback.title")}
+        bind:this={tabsEl}
       >
         {#each tabs as tab (tab.id)}
           <button

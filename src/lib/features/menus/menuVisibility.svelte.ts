@@ -1,3 +1,5 @@
+export type FeedbackSection = "feedback" | "bug" | "feature" | "security";
+
 function createMenuVisibilityStore() {
   let editMenuVisible = $state(false);
   let markupMenuVisible = $state(false);
@@ -18,6 +20,7 @@ function createMenuVisibilityStore() {
   let aboutInstance = $state(0);
   let feedbackOpen = $state(false);
   let feedbackInstance = $state(0);
+  let feedbackSection = $state<FeedbackSection | null>(null);
   let networkOpen = $state(false);
   let networkRequest = $state("");
   let libraryOpen = $state(false);
@@ -143,6 +146,12 @@ function createMenuVisibilityStore() {
     },
     get feedbackInstance() {
       return feedbackInstance;
+    },
+    get feedbackSection() {
+      return feedbackSection;
+    },
+    set feedbackSection(v: FeedbackSection | null) {
+      feedbackSection = v;
     },
     get networkOpen() {
       return networkOpen;
@@ -390,7 +399,10 @@ export function createMenuBindings() {
     openAccessibility: () => (menuStore.accessibilityOpen = true),
     openHelp: () => (menuStore.helpOpen = true),
     openAbout: () => (menuStore.aboutOpen = true),
-    openFeedback: () => (menuStore.feedbackOpen = true),
+    openFeedback: (section?: FeedbackSection) => {
+      menuStore.feedbackSection = section ?? null;
+      menuStore.feedbackOpen = true;
+    },
     get settingsOpen() {
       return menuStore.settingsOpen;
     },
@@ -412,6 +424,9 @@ export function createMenuBindings() {
     closeAbout: () => (menuStore.aboutOpen = false),
     get feedbackOpen() {
       return menuStore.feedbackOpen;
+    },
+    get feedbackSection() {
+      return menuStore.feedbackSection;
     },
     closeFeedback: () => (menuStore.feedbackOpen = false),
     openLibrary: () => (menuStore.libraryOpen = true),

@@ -20,7 +20,10 @@
   import AccessibilityDialog from "$lib/features/dialogs/AccessibilityDialog.svelte";
   import VisualAlert from "$lib/features/accessibility/VisualAlert.svelte";
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
-  import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
+  import {
+    menuStore,
+    type FeedbackSection,
+  } from "$lib/features/menus/menuVisibility.svelte";
   import HelpDialog from "$lib/features/dialogs/HelpDialog.svelte";
   import AboutDialog from "$lib/features/dialogs/AboutDialog.svelte";
   import FeedbackDialog from "$lib/features/dialogs/FeedbackDialog.svelte";
@@ -159,6 +162,7 @@
     closeAbout,
     feedbackOpen,
     closeFeedback,
+    feedbackSection,
     contextMenu,
     onOpenContextMenu,
     editMenuVisible,
@@ -372,7 +376,7 @@
     openAccessibility: () => void;
     openHelp: () => void;
     openAbout: () => void;
-    openFeedback: () => void;
+    openFeedback: (section?: FeedbackSection) => void;
     openLibrary: () => void;
     libraryOpen: boolean;
     closeLibrary: () => void;
@@ -386,6 +390,7 @@
     closeAbout: () => void;
     feedbackOpen: boolean;
     closeFeedback: () => void;
+    feedbackSection: FeedbackSection | null;
     contextMenu: ContextMenu;
     onOpenContextMenu: (e: MouseEvent) => void;
     editMenuVisible: boolean;
@@ -1224,10 +1229,21 @@
     <HelpDialog {helpOpen} closeHelp={() => closeHelp()} />
   {/key}
   {#key menuStore.aboutInstance}
-    <AboutDialog {aboutOpen} closeAbout={() => closeAbout()} />
+    <AboutDialog
+      {aboutOpen}
+      closeAbout={() => closeAbout()}
+      onReportIssue={() => {
+        closeAbout();
+        openFeedback("bug");
+      }}
+    />
   {/key}
   {#key menuStore.feedbackInstance}
-    <FeedbackDialog {feedbackOpen} closeFeedback={() => closeFeedback()} />
+    <FeedbackDialog
+      {feedbackOpen}
+      initialSection={feedbackSection}
+      closeFeedback={() => closeFeedback()}
+    />
   {/key}
 
   <ShortcutCheatSheet />

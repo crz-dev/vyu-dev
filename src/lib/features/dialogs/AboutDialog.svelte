@@ -1,18 +1,140 @@
 <script lang="ts">
   import { fade } from "svelte/transition";
+  import { openUrl } from "@tauri-apps/plugin-opener";
   import { menuOut } from "$lib/features/menus/menuTransition";
+  import { showToast } from "$lib/components/toast.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
+  import { copyTextToClipboard } from "$lib/services/clipboard";
 
   let {
     aboutOpen,
     closeAbout,
+    onReportIssue,
   }: {
     aboutOpen: boolean;
     closeAbout: () => void;
+    onReportIssue: () => void;
   } = $props();
 
   const t = locale.t;
+
+  const GITHUB_URL = "https://github.com/vyumedia";
+
+  interface FormatGroup {
+    id: "images" | "videos" | "audio" | "other";
+    labelKey: string;
+    formats: string[];
+  }
+
+  const FORMAT_GROUPS: FormatGroup[] = [
+    {
+      id: "images",
+      labelKey: "dialogs.about.formats.images",
+      formats: [
+        "JPG",
+        "JPEG",
+        "JFIF",
+        "PNG",
+        "GIF",
+        "WebP",
+        "BMP",
+        "ICO",
+        "SVG",
+        "AVIF",
+        "TIFF",
+        "TIF",
+        "PSD",
+        "JXL",
+        "HEIC",
+        "HEIF",
+        "RAW",
+      ],
+    },
+    {
+      id: "videos",
+      labelKey: "dialogs.about.formats.videos",
+      formats: [
+        "MP4",
+        "WebM",
+        "MKV",
+        "AVI",
+        "MOV",
+        "WMV",
+        "MPEG",
+        "MPG",
+        "TS",
+        "M2TS",
+        "M4V",
+        "VOB",
+      ],
+    },
+    {
+      id: "audio",
+      labelKey: "dialogs.about.formats.audio",
+      formats: [
+        "MP3",
+        "AAC",
+        "WAV",
+        "FLAC",
+        "OGG",
+        "WMA",
+        "M4A",
+        "M4B",
+        "Opus",
+        "AIFF",
+        "ALAC",
+      ],
+    },
+    {
+      id: "other",
+      labelKey: "dialogs.about.formats.other",
+      formats: [
+        "PDF",
+        "CBZ",
+        "CBR",
+        "M3U",
+        "M3U8",
+        "PLS",
+        "SRT",
+        "VTT",
+        "ASS",
+        "SSA",
+        "SUP",
+        "IDX",
+        "SUB",
+      ],
+    },
+  ];
+
+  function formatLine(formats: string[]): string {
+    return formats.join("\u00A0· ");
+  }
+
+  async function copyFormats(group: FormatGroup) {
+    try {
+      await copyTextToClipboard(group.formats.join(", "));
+      showToast({ message: t("dialogs.dialog.toast.copied"), color: "green" });
+    } catch {
+      showToast({
+        message: t("dialogs.dialog.toast.copyFailed"),
+        color: "red",
+      });
+    }
+  }
+
+  async function openGithub() {
+    try {
+      await openUrl(GITHUB_URL);
+    } catch (error) {
+      showToast({
+        message: t("dialogs.about.toast.openFailed", {
+          error: String(error),
+        }),
+        color: "red",
+      });
+    }
+  }
 </script>
 
 {#if aboutOpen}
@@ -114,41 +236,29 @@
             {t("dialogs.about.formats.title")}
           </div>
           <div class="about-panel-body">
-            <div class="about-format-row">
-              <span class="about-format-badge"
-                >{t("dialogs.about.formats.images")}</span
-              >
-              <span class="about-format-items"
-                >JPG · PNG · GIF · WebP · BMP · HEIC · AVIF · TIFF · JXL · JFIF</span
-              >
-            </div>
-            <div class="about-sep"></div>
-            <div class="about-format-row">
-              <span class="about-format-badge"
-                >{t("dialogs.about.formats.videos")}</span
-              >
-              <span class="about-format-items"
-                >MP4 · MKV · MOV · AVI · WebM · WMV · M4V · MPG · TS · M2TS</span
-              >
-            </div>
-            <div class="about-sep"></div>
-            <div class="about-format-row">
-              <span class="about-format-badge"
-                >{t("dialogs.about.formats.audio")}</span
-              >
-              <span class="about-format-items"
-                >MP3 · AAC · WAV · FLAC · M4A · M4B · OGG · WMA · AIFF · Opus</span
-              >
-            </div>
-            <div class="about-sep"></div>
-            <div class="about-format-row">
-              <span class="about-format-badge"
-                >{t("dialogs.about.formats.other")}</span
-              >
-              <span class="about-format-items"
-                >PSD · PDF · SVG · ICO · RAW · M3U · M3U8 · PLS · CBZ · CBR</span
-              >
-            </div>
+            {#each FORMAT_GROUPS as group, index (group.id)}
+              <div class="about-format-row">
+                <button
+                  type="button"
+                  class="about-format-badge"
+                  title={t("dialogs.about.formats.copy", {
+                    category: t(group.labelKey),
+                  })}
+                  aria-label={t("dialogs.about.formats.copy", {
+                    category: t(group.labelKey),
+                  })}
+                  onclick={() => copyFormats(group)}
+                >
+                  {t(group.labelKey)}
+                </button>
+                <span class="about-format-items"
+                  >{formatLine(group.formats)}</span
+                >
+              </div>
+              {#if index < FORMAT_GROUPS.length - 1}
+                <div class="about-sep"></div>
+              {/if}
+            {/each}
           </div>
         </div>
 
@@ -172,7 +282,7 @@
             {t("dialogs.about.links.title")}
           </div>
           <div class="about-panel-body about-panel-body-center">
-            <button class="about-link-btn" onclick={() => {}}>
+            <button class="about-link-btn" onclick={() => void openGithub()}>
               <svg
                 width="12"
                 height="12"
@@ -189,7 +299,7 @@
               >
               GitHub
             </button>
-            <button class="about-link-btn" onclick={() => {}}>
+            <button class="about-link-btn" onclick={onReportIssue}>
               <svg
                 width="12"
                 height="12"
