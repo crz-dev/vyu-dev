@@ -5,6 +5,7 @@
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import { ALL_EXTS_SET } from "$lib/shared/constants";
+  import { formatBytes } from "$lib/shared/formatBytes";
   import { normalizeNetworkAddress } from "$lib/shared/mediaKind";
   import {
     listOpticalDrives,
@@ -303,12 +304,7 @@
   }
 
   function formatSize(size: number | null): string {
-    if (size == null) return "";
-    if (size < 1024) return `${size} B`;
-    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-    if (size < 1024 * 1024 * 1024)
-      return `${(size / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(size / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    return size == null ? "" : formatBytes(size);
   }
 
   function formatDuration(seconds: number): string {

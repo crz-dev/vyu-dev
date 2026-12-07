@@ -8,6 +8,7 @@ import {
   invokeExportEditedMedia,
   invokeSetFileModifiedTime,
   onEditApplyProgress,
+  allowMediaPathSafe,
 } from "$lib/features/media/api";
 import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
@@ -296,6 +297,7 @@ export function createEditActions(deps: EditActionsDeps) {
       let originalMtime: number | null = null;
       if (keepOriginalDate && !pngOverride) {
         try {
+          await allowMediaPathSafe(filePath);
           originalMtime = (await stat(filePath)).mtime?.getTime() ?? null;
         } catch {
           // timestamp preservation is best-effort
@@ -396,6 +398,7 @@ export function createEditActions(deps: EditActionsDeps) {
       const outputDir = getParentFolder(filePath);
       let outputPath = joinPath(outputDir, `${stem}.${overrideExt}`);
       let copyIndex = 1;
+      await allowMediaPathSafe(outputDir);
       while (await exists(outputPath)) {
         outputPath = joinPath(
           outputDir,

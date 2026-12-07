@@ -6,7 +6,10 @@
   import { showToast } from "$lib/components/toast.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
-  import { invokeCheckForUpdates } from "$lib/features/system/api";
+  import {
+    invokeCheckForUpdates,
+    updateStatusMessage,
+  } from "$lib/features/system/api";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import {
     loadLastDialogSection,
@@ -355,7 +358,7 @@
       const result = await invokeCheckForUpdates();
       const url = result.status === "update" ? result.releaseUrl : null;
       showToast({
-        message: result.message,
+        message: updateStatusMessage(result),
         color: "grey",
         duration: url ? 7000 : 4000,
         actions: url

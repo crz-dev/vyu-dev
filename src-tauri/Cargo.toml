@@ -67,6 +67,8 @@ windows = { version = "0.62", features = [
 ] }
 futures = "0.3.32"
 lopdf = "0.34"
+encoding_rs = "0.8"
+chardetng = "0.1"
 
 [profile.release]
 lto = "thin"

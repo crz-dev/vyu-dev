@@ -11,7 +11,6 @@ import {
   invokeRemoveThumbnail,
   invokeStoreThumbnail,
 } from "$lib/features/media/api";
-import { getFileExt } from "$lib/services/files";
 import { loadPdfNightMode, savePdfNightMode } from "$lib/services/storage";
 import {
   deletePdfBookmarks,
@@ -19,7 +18,6 @@ import {
   savePdfBookmarks,
 } from "$lib/services/database";
 import { DRAW_COLORS } from "$lib/features/markup/markup.svelte";
-import { DOCUMENT_EXTS } from "$lib/shared/constants";
 import { locale } from "$lib/features/i18n/locale.svelte";
 import type {
   PDFDocumentLoadingTask,
@@ -162,10 +160,6 @@ export function generatePdfThumbnail(
 
   pdfThumbRequests.set(key, request);
   return request;
-}
-
-export function isPdfPath(path: string): boolean {
-  return DOCUMENT_EXTS.includes(getFileExt(path));
 }
 
 // Let the shared thumbnail service route PDFs here instead of the backend.

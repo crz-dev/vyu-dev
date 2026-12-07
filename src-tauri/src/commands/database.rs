@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
-use crate::database::connection::{get_db_path, DbConnection};
+use crate::database::connection::{
+    get_db_path, unavailable_error, DatabaseStatus, DatabaseStatusState, DbConnection,
+};
 use crate::database::models::{
     FileMetadata, FileMetadataLight, FileMetadataPosition, ResumePosition,
 };
@@ -32,7 +34,9 @@ where
 {
     let _order = db_order().lock().await;
     tauri::async_runtime::spawn_blocking(move || {
-        let db = app.state::<DbConnection>();
+        let db = app
+            .try_state::<DbConnection>()
+            .ok_or_else(unavailable_error)?;
         let mut conn =
             db.0.lock()
                 .map_err(|e| format!("Failed to lock database: {e}"))?;
@@ -40,6 +44,27 @@ where
     })
     .await
     .map_err(|e| format!("Database task failed: {e}"))?
+}
+
+/// Snapshot of the database initialization state for the frontend banner.
+#[tauri::command]
+pub fn database_status(app: AppHandle) -> DatabaseStatus {
+    app.try_state::<DatabaseStatusState>()
+        .map(|state| state.snapshot())
+        .unwrap_or_default()
+}
+
+/// Retry a failed database init. A successful connection makes this a no-op.
+#[tauri::command]
+pub async fn retry_database_init(app: AppHandle) -> DatabaseStatus {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _ = crate::database::connection::init_with_status(&app);
+        app.try_state::<DatabaseStatusState>()
+            .map(|state| state.snapshot())
+            .unwrap_or_default()
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -490,7 +515,9 @@ fn file_size(path: &Path) -> u64 {
 
 fn read_database_stats(app: &AppHandle) -> Result<DatabaseStats, String> {
     let (path, wal) = database_paths(app)?;
-    let db = app.state::<DbConnection>();
+    let db = app
+        .try_state::<DbConnection>()
+        .ok_or_else(unavailable_error)?;
     let conn =
         db.0.lock()
             .map_err(|e| format!("Failed to lock database: {e}"))?;
@@ -555,7 +582,9 @@ pub async fn clear_all_markers(app: AppHandle, mode: String) -> Result<u64, Stri
 #[tauri::command]
 pub async fn factory_reset_database(app: AppHandle) -> Result<u64, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let db = app.state::<DbConnection>();
+        let db = app
+            .try_state::<DbConnection>()
+            .ok_or_else(unavailable_error)?;
         let conn =
             db.0.lock()
                 .map_err(|e| format!("Failed to lock database: {e}"))?;
@@ -577,7 +606,9 @@ pub async fn vacuum_database(app: AppHandle) -> Result<u64, String> {
         let (path, wal) = database_paths(&app)?;
         let before = file_size(&path) + file_size(&wal);
         {
-            let db = app.state::<DbConnection>();
+            let db = app
+                .try_state::<DbConnection>()
+                .ok_or_else(unavailable_error)?;
             let conn =
                 db.0.lock()
                     .map_err(|e| format!("Failed to lock database: {e}"))?;

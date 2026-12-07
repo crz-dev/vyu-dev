@@ -25,6 +25,7 @@
     invokeSetClearCacheOnExit,
     invokeSetLaunchMinimized,
     invokeSetStartOnLogin,
+    updateStatusMessage,
     type CacheStats,
     type LoginStartState,
     type SystemConfig,
@@ -33,6 +34,7 @@
   import { showToast } from "$lib/components/toast.svelte";
   import type { StartupView } from "$lib/services/storage";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { formatBytes } from "$lib/shared/formatBytes";
 
   let { flash = false }: { flash?: boolean } = $props();
 
@@ -119,19 +121,6 @@
     loading = false;
   }
 
-  function formatBytes(bytes: number): string {
-    if (!bytes) return "0 B";
-    const units = ["B", "KB", "MB", "GB"];
-    const index = Math.min(
-      units.length - 1,
-      Math.floor(Math.log(bytes) / Math.log(1024)),
-    );
-    const value = bytes / 1024 ** index;
-    const rounded =
-      value >= 10 || index === 0 ? Math.round(value) : Number(value.toFixed(1));
-    return `${rounded} ${units[index]}`;
-  }
-
   function powerHint(): string {
     if (!powerStatus.supported) return "";
     if (!powerStatus.onBattery) return t("settings.system.power.pluggedIn");
@@ -143,9 +132,10 @@
 
   function updateHint(): string {
     if (updateResult) {
+      const message = updateStatusMessage(updateResult);
       return updateResult.latestVersion
-        ? `${updateResult.message} (${updateResult.latestVersion})`
-        : updateResult.message;
+        ? `${message} (${updateResult.latestVersion})`
+        : message;
     }
     return appVersion
       ? t("settings.system.version.value", { version: appVersion })

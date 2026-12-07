@@ -1,4 +1,5 @@
 import { invokeGetVideoPreview } from "$lib/features/media/api";
+import { getParentFolder } from "$lib/services/files";
 
 export const TIMELINE_PREVIEW_BUCKET_SECS = 2;
 // Maximum preview width; the tooltip shrinks it for vertical videos.
@@ -6,6 +7,7 @@ export const TIMELINE_PREVIEW_WIDTH = 128;
 
 const PREVIEW_CACHE_LIMIT = 64;
 const SLOW_PREVIEW_THRESHOLD_MS = 500;
+const SLOW_PATHS_LIMIT = 128;
 
 const cache = new Map<string, string>();
 const inFlight = new Map<string, Promise<string>>();
@@ -93,8 +95,14 @@ function loadPreview(
     })
     .catch(() => "")
     .finally(() => {
-      if (performance.now() - started > SLOW_PREVIEW_THRESHOLD_MS)
+      if (performance.now() - started > SLOW_PREVIEW_THRESHOLD_MS) {
         slowPaths.add(path);
+        while (slowPaths.size > SLOW_PATHS_LIMIT) {
+          const oldest = slowPaths.keys().next().value;
+          if (oldest === undefined) break;
+          slowPaths.delete(oldest);
+        }
+      }
       inFlight.delete(key);
     });
 
@@ -132,6 +140,9 @@ export function requestTimelinePreview(
   }
 
   if (path !== currentPath) {
+    if (getParentFolder(path) !== getParentFolder(currentPath)) {
+      slowPaths.clear();
+    }
     currentPath = path;
     cancelPendingTimelinePreviews();
   }

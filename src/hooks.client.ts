@@ -3,7 +3,9 @@ import { applyStartupProfilePreference } from "$lib/services/storage";
 
 export const handleError: HandleClientError = ({ error, status, message }) => {
   console.error(`SvelteKit error (${status}):`, error, message);
-  return { message: "An unexpected error occurred" };
+  // The error page renders the localized generic body; don't leak an English
+  // sentence from the hook.
+  return { message: "" };
 };
 
 export function init() {

@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
 
 use crate::types::{ApplyMarkupRequest, MarkupStrokeData};
-use crate::util::hash_path_xxh3;
 
 #[derive(Clone, Copy)]
 struct PageGeometry {
@@ -122,16 +121,7 @@ pub async fn apply_markup_to_pdf(request: ApplyMarkupRequest) -> Result<(), Stri
         }
 
         // Backup original before modifying
-        let temp_dir = std::env::temp_dir().join("Vyu-temp").join("originals");
-        std::fs::create_dir_all(&temp_dir)
-            .map_err(|e| format!("Failed to create backup dir: {e}"))?;
-        let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("bak");
-        let hash = hash_path_xxh3(&path);
-        let backup_path = temp_dir.join(format!("{}.{}", hash, ext));
-        if let Err(e) = std::fs::copy(&source, &backup_path) {
-            let _ = std::fs::remove_file(&backup_path);
-            return Err(format!("Failed to backup PDF: {e}"));
-        }
+        crate::util::backup_original(&source)?;
 
         // Open the PDF with lopdf
         let mut doc = Document::load(&source).map_err(|e| format!("Failed to open PDF: {e}"))?;

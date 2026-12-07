@@ -28,7 +28,6 @@
       "assetProtocol": {
         "enable": true,
         "scope": [
-          "**",
           "$HOME/**",
           "$APPDATA/**",
           "$TEMP/**",
@@ -37,7 +36,8 @@
           "$PICTURE/**",
           "$VIDEO/**",
           "$MUSIC/**",
-          "$DOWNLOAD/**"
+          "$DOWNLOAD/**",
+          "$RESOURCE/**"
         ]
       }
     }

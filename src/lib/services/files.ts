@@ -12,6 +12,31 @@ import type { SortMode } from "$lib/shared/constants";
 import type { BatchStatItem } from "$lib/shared/types";
 import type { SubtitleSidecar } from "$lib/shared/types";
 
+/** Extend the Tauri fs and asset scopes to a stored or recent path. */
+export async function allowMediaPath(path: string): Promise<void> {
+  if (!path) return;
+  return invoke("allow_media_path", { path });
+}
+
+let scopeWarningLogged = false;
+const allowedScopePaths = new Set<string>();
+
+/** Scope failures only affect optional features; log once and continue. */
+export async function allowMediaPathSafe(path: string): Promise<void> {
+  if (!path || allowedScopePaths.has(path)) return;
+  // Record before awaiting so concurrent callers do not duplicate the IPC.
+  allowedScopePaths.add(path);
+  try {
+    await allowMediaPath(path);
+  } catch (e) {
+    allowedScopePaths.delete(path);
+    if (!scopeWarningLogged) {
+      scopeWarningLogged = true;
+      console.error("Failed to extend media scope:", e);
+    }
+  }
+}
+
 const FOLDER_CACHE_MAX = 50;
 const folderCache = new Map<string, string[]>();
 const folderCacheOrder: string[] = [];
@@ -50,6 +75,8 @@ async function sortFileList(
   }
 
   // Modes that need file stats — batch-query via single IPC call
+  const folders = new Set(list.map((path) => getParentFolder(path)));
+  await Promise.all([...folders].map(allowMediaPathSafe));
   const items: BatchStatItem[] = await invoke("batch_stat", { paths: list });
   const statMap = new Map<string, BatchStatItem>();
   for (const item of items) {
@@ -201,6 +228,7 @@ export async function readMediaFilesInFolder(
   const key = cacheKey(folder, mode, desc);
   const cached = folderCache.get(key);
   if (cached) return cached;
+  await allowMediaPathSafe(folder);
   const entries = await readDir(folder);
   const list = entries
     .filter((e) => ALL_EXTS_SET.has(getFileExt(e.name ?? "")))
@@ -223,6 +251,7 @@ export async function findSubtitleSidecars(
   if (!folder || lastDot <= 0) return [];
 
   const mediaStem = fileName.slice(0, lastDot).toLowerCase();
+  await allowMediaPathSafe(folder);
   const entries = await readDir(folder);
   const sep = detectSep(folder);
   const names = new Set(
@@ -265,6 +294,7 @@ export async function rescanFolder(
   desc = false,
 ): Promise<string[]> {
   clearFolderCache(folderPath);
+  await allowMediaPathSafe(folderPath);
   const entries = await readDir(folderPath);
   const sep = detectSep(folderPath + "\\");
   const list = entries

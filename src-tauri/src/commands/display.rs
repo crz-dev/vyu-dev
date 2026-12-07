@@ -11,6 +11,7 @@ use crate::constants::{
     REMUX_VIDEO_EXTS_RUST,
 };
 use crate::util::{check_cache, ffmpeg_command, hash_path_xxh3, open_image_auto};
+use crate::types::ThumbState;
 
 const DISPLAY_CACHE_MAX: u64 = 2 * 1024 * 1024 * 1024;
 const EVICTION_MARGIN: u64 = 50 * 1024 * 1024;
@@ -204,6 +205,7 @@ fn try_evict_display_cache(cache_dir: &Path) {
 #[tauri::command]
 pub async fn prepare_display_image(
     app: tauri::AppHandle,
+    state: tauri::State<'_, ThumbState>,
     path: String,
 ) -> Result<Option<String>, String> {
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -234,6 +236,12 @@ pub async fn prepare_display_image(
     let ext_clone = ext.clone();
     let is_ffmpeg = FFMPEG_IMAGE_EXTS_RUST.contains(&ext.as_str())
         || RAW_IMAGE_EXTS_RUST.contains(&ext.as_str());
+
+    let _permit = state
+        .image_sem
+        .acquire()
+        .await
+        .map_err(|e| format!("Semaphore error: {e}"))?;
 
     tauri::async_runtime::spawn_blocking(move || {
         if is_ffmpeg {
@@ -312,6 +320,7 @@ fn video_prepare_mode(ext: &str) -> Option<VideoPrepareMode> {
 #[tauri::command]
 pub async fn prepare_video_display(
     app: tauri::AppHandle,
+    state: tauri::State<'_, ThumbState>,
     path: String,
 ) -> Result<Option<String>, String> {
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -332,6 +341,12 @@ pub async fn prepare_video_display(
 
     let path_clone = path.clone();
     let cached_clone = cached_mp4.clone();
+
+    let _permit = state
+        .video_sem
+        .acquire()
+        .await
+        .map_err(|e| format!("Semaphore error: {e}"))?;
 
     tauri::async_runtime::spawn_blocking(move || {
         let temp_path = display_dir.join(format!(

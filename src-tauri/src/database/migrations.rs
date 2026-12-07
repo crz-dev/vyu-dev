@@ -49,9 +49,6 @@ pub fn run(conn: &mut Connection) -> Result<(), String> {
             .map_err(|e| format!("Migration v1 failed: {e}"))?;
         }
 
-        // Add future migrations here:
-        // if current < 2 { ... }
-
         if current < 2 {
             let has_column = {
                 let mut stmt = tx

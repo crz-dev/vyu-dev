@@ -32,6 +32,7 @@ fn redact_pdf_sync(request: RedactPdfRequest) -> Result<(), String> {
     if !source.is_file() {
         return Err("Source file does not exist".into());
     }
+    crate::util::backup_original(&source)?;
 
     let prepared: Vec<PreparedPage> = request
         .pages

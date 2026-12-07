@@ -10,7 +10,7 @@ use crate::commands::display::{
     unpin_display_cache_file, unpin_display_cache_files,
 };
 use crate::commands::subtitles::{self, ass, bitmap, vtt};
-use crate::database::connection::DbConnection;
+use crate::database::connection::{unavailable_error, DbConnection};
 use crate::database::loudness as loudness_cache;
 use crate::types::{AudioLoudnessInfo, MediaTrack, MediaTrackCatalog, SubtitleDocument};
 use crate::util::{ffmpeg_command, ffprobe_command, hash_path_xxh3};
@@ -327,13 +327,30 @@ fn read_limited(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
 
 fn read_subtitle_text(path: &Path) -> Result<String, String> {
     let bytes = read_limited(path, MAX_SUBTITLE_BYTES)?;
+    if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
+        return Ok(String::from_utf8_lossy(&bytes[3..]).to_string());
+    }
     if bytes.starts_with(&[0xff, 0xfe]) {
         return Ok(decode_utf16(&bytes[2..], true));
     }
     if bytes.starts_with(&[0xfe, 0xff]) {
         return Ok(decode_utf16(&bytes[2..], false));
     }
-    Ok(String::from_utf8_lossy(&bytes).to_string())
+    if let Ok(text) = std::str::from_utf8(&bytes) {
+        return Ok(text.to_string());
+    }
+
+    // Legacy subtitle files are commonly Windows-1252, Shift_JIS, or similar.
+    // Detect the charset instead of letting from_utf8_lossy corrupt accented text.
+    let mut detector = chardetng::EncodingDetector::new();
+    detector.feed(&bytes, true);
+    let encoding = detector.guess(None, true);
+    let (decoded, _, had_errors) = encoding.decode(&bytes);
+    if had_errors {
+        Ok(String::from_utf8_lossy(&bytes).to_string())
+    } else {
+        Ok(decoded.into_owned())
+    }
 }
 
 fn decode_utf16(bytes: &[u8], little_endian: bool) -> String {
@@ -1115,7 +1132,9 @@ pub async fn get_audio_loudness(
 
         let (file_size, file_modified) = loudness_cache::file_stamp(&path)?;
         let read_cache = || -> Result<Option<loudness_cache::CachedLoudness>, String> {
-            let db = app.state::<DbConnection>();
+            let db = app
+                .try_state::<DbConnection>()
+                .ok_or_else(unavailable_error)?;
             let conn = db
                 .0
                 .lock()
@@ -1145,7 +1164,9 @@ pub async fn get_audio_loudness(
 
         let (integrated_lufs, peak_db) = measure_loudness(&path)?;
         {
-            let db = app.state::<DbConnection>();
+            let db = app
+                .try_state::<DbConnection>()
+                .ok_or_else(unavailable_error)?;
             let conn = db
                 .0
                 .lock()
@@ -1170,7 +1191,7 @@ pub async fn get_audio_loudness(
 mod tests {
     use super::{
         catalog_from_probe, extract_json_object, loudness_from_tags, parse_db_number,
-        read_limited, TEMP_NONCE,
+        read_limited, read_subtitle_text, TEMP_NONCE,
     };
     use crate::commands::subtitles;
     use std::sync::atomic::Ordering;
@@ -1188,6 +1209,33 @@ mod tests {
         assert_eq!(read_limited(&path, 5).unwrap(), b"12345");
 
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn reads_utf8_and_utf16_subtitles_with_bom() {
+        let nonce = TEMP_NONCE.fetch_add(1, Ordering::Relaxed);
+        let utf8 = std::env::temp_dir().join(format!(
+            "vyu-subtitle-utf8-{}-{nonce}.srt",
+            std::process::id()
+        ));
+        let mut utf8_bytes = vec![0xef, 0xbb, 0xbf];
+        utf8_bytes.extend_from_slice("1\n00:00:01,000 --> 00:00:02,000\ncafé\n".as_bytes());
+        std::fs::write(&utf8, &utf8_bytes).unwrap();
+        assert!(read_subtitle_text(&utf8).unwrap().contains("café"));
+
+        let utf16 = std::env::temp_dir().join(format!(
+            "vyu-subtitle-utf16-{}-{nonce}.srt",
+            std::process::id()
+        ));
+        let mut utf16_bytes = vec![0xff, 0xfe];
+        for unit in "héllo".encode_utf16() {
+            utf16_bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        std::fs::write(&utf16, &utf16_bytes).unwrap();
+        assert_eq!(read_subtitle_text(&utf16).unwrap(), "héllo");
+
+        let _ = std::fs::remove_file(utf8);
+        let _ = std::fs::remove_file(utf16);
     }
 
     #[test]

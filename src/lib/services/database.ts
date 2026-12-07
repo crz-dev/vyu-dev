@@ -35,6 +35,19 @@ export interface ResumePosition {
   position: number;
 }
 
+export interface DatabaseStatus {
+  ok: boolean;
+  error: string | null;
+}
+
+export async function getDatabaseStatus(): Promise<DatabaseStatus> {
+  return invoke("database_status");
+}
+
+export async function retryDatabaseInit(): Promise<DatabaseStatus> {
+  return invoke("retry_database_init");
+}
+
 interface BatchEntry {
   path: string;
   last_position: number | null;
@@ -162,6 +175,7 @@ async function saveMeta(
 ): Promise<void> {
   if (!path) return;
   invalidateMetaCache(path);
+  positionCache.delete(path);
   try {
     await invoke("db_save_file_metadata", {
       path,
@@ -187,6 +201,7 @@ async function saveMeta(
 async function clearField(path: string, field: string): Promise<void> {
   if (!path) return;
   invalidateMetaCache(path);
+  positionCache.delete(path);
   try {
     await invoke("db_clear_file_metadata_field", { path, field });
   } catch (e) {

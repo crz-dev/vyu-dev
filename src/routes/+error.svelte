@@ -22,7 +22,7 @@
         ? t("common.error.notFound")
         : t("common.error.unexpected")}
     </p>
-    {#if $page.error}
+    {#if $page.error?.message}
       <p class="error-detail">{$page.error.message}</p>
     {/if}
     <button class="error-reload" onclick={reload}

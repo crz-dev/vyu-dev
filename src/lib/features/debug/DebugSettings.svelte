@@ -186,7 +186,7 @@
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const path = await save({
       defaultPath: `vyu-file-metadata-${stamp}.txt`,
-      filters: [{ name: "Text", extensions: ["txt"] }],
+      filters: [{ name: t("shell.files.filterText"), extensions: ["txt"] }],
     });
     if (!path) return;
     try {
