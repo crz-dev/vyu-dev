@@ -766,9 +766,42 @@ main:not(.fullscreen).thumbnail-bar-open {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   height: 36px;
   width: auto;
   flex: 0 0 auto;
+}
+.zoom-anchor {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+}
+.zoom-lock-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    transform 0.15s ease;
+}
+.zoom-lock-toggle:hover {
+  color: var(--text-secondary);
+}
+.zoom-lock-toggle:active {
+  transform: scale(0.96);
+}
+.zoom-lock-toggle:focus-visible {
+  box-shadow: 0 0 0 1px var(--text-muted);
 }
 .audio-volume {
   display: flex;
@@ -819,11 +852,6 @@ main:not(.fullscreen).thumbnail-bar-open {
 }
 [data-reduce-motion="true"] .record-stream.recording .record-dot {
   animation: none;
-}
-.zoom-lock-icon {
-  flex-shrink: 0;
-  margin-right: 2px;
-  transform: translateY(-1px);
 }
 .zoom-menu-clip {
   position: absolute;
