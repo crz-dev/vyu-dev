@@ -1057,6 +1057,14 @@ export function saveProcessPreserveMetadata(enabled: boolean): void {
   localStorage.setItem("vyu-process-preserve-metadata", String(enabled));
 }
 
+export function loadProcessScrubMetadata(): boolean {
+  return localStorage.getItem("vyu-process-scrub-metadata") === "true";
+}
+
+export function saveProcessScrubMetadata(enabled: boolean): void {
+  localStorage.setItem("vyu-process-scrub-metadata", String(enabled));
+}
+
 export function loadProcessCoverArtMode(): CoverArtMode {
   const value = localStorage.getItem("vyu-process-cover-art");
   return value === "waveform" ? "waveform" : "cover";

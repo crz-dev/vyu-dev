@@ -199,6 +199,25 @@ fn subtitle_filter(path: &Path) -> String {
     format!("subtitles='{escaped}'")
 }
 
+fn append_scrub_metadata_args(args: &mut Vec<String>) {
+    // Drop global, per-stream, and chapter metadata, and stop the muxer from
+    // re-adding encoder/version tags for private sharing.
+    args.extend([
+        "-map_metadata".into(),
+        "-1".into(),
+        "-map_metadata:s".into(),
+        "-1".into(),
+        "-map_chapters".into(),
+        "-1".into(),
+        "-fflags".into(),
+        "+bitexact".into(),
+        "-metadata".into(),
+        "encoder=".into(),
+        "-metadata:s".into(),
+        "encoder=".into(),
+    ]);
+}
+
 fn build_convert_args(
     input: &Path,
     output: &Path,
@@ -206,6 +225,7 @@ fn build_convert_args(
     preset: &str,
     audio_bitrate: u32,
     preserve_metadata: bool,
+    scrub_metadata: bool,
     encoder: &str,
     subtitle_path: Option<&Path>,
 ) -> Vec<String> {
@@ -321,7 +341,9 @@ fn build_convert_args(
         }
     }
 
-    if preserve_metadata {
+    if scrub_metadata {
+        append_scrub_metadata_args(&mut args);
+    } else if preserve_metadata {
         args.extend([
             "-map_metadata".into(),
             "0".into(),
@@ -343,6 +365,7 @@ pub async fn convert_media(
     custom_output: Option<String>,
     audio_bitrate: u32,
     preserve_metadata: bool,
+    scrub_metadata: bool,
     overwrite: bool,
     gpu_encoding: bool,
     hardware_encoder: Option<String>,
@@ -413,6 +436,7 @@ pub async fn convert_media(
             &preset,
             audio_bitrate,
             preserve_metadata,
+            scrub_metadata,
             encoder,
             subtitle.as_deref(),
         );
@@ -434,6 +458,7 @@ pub async fn convert_media(
                 &preset,
                 audio_bitrate,
                 preserve_metadata,
+                scrub_metadata,
                 "libx264",
                 subtitle.as_deref(),
             );
@@ -463,6 +488,7 @@ pub async fn convert_audio_to_waveform_video(
     overwrite: bool,
     cover_art_mode: String,
     preset: String,
+    scrub_metadata: bool,
 ) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         convert_audio_to_waveform_video_sync(
@@ -474,6 +500,7 @@ pub async fn convert_audio_to_waveform_video(
             overwrite,
             cover_art_mode,
             preset,
+            scrub_metadata,
         )
     })
     .await
@@ -489,6 +516,7 @@ fn convert_audio_to_waveform_video_sync(
     overwrite: bool,
     cover_art_mode: String,
     preset: String,
+    scrub_metadata: bool,
 ) -> Result<String, String> {
     use std::io::BufRead;
     use tauri::Emitter;
@@ -628,6 +656,9 @@ fn convert_audio_to_waveform_video_sync(
         "+faststart".into(),
         "-shortest".into(),
     ];
+    if scrub_metadata {
+        append_scrub_metadata_args(&mut args);
+    }
     args.push(output_path.to_string_lossy().to_string());
 
     let mut child = ffmpeg_command()
@@ -1007,6 +1038,7 @@ mod tests {
             "Balanced",
             192,
             false,
+            false,
             "libx264",
             None,
         );
@@ -1027,6 +1059,7 @@ mod tests {
             "Balanced",
             192,
             false,
+            false,
             "libx264",
             Some(subtitle),
         );
@@ -1041,9 +1074,33 @@ mod tests {
             "Balanced",
             192,
             false,
+            false,
             "libx264",
             Some(subtitle),
         );
         assert!(!audio.join(" ").contains("subtitles="));
+    }
+
+    #[test]
+    fn scrub_metadata_strips_all_metadata_sources() {
+        let args = build_convert_args(
+            Path::new("input.mp4"),
+            Path::new("output.mp4"),
+            "mp4",
+            "Balanced",
+            192,
+            true,
+            true,
+            "libx264",
+            None,
+        );
+        let joined = args.join(" ");
+        assert!(joined.contains("-map_metadata -1"));
+        assert!(joined.contains("-map_metadata:s -1"));
+        assert!(joined.contains("-map_chapters -1"));
+        assert!(joined.contains("-fflags +bitexact"));
+        assert!(joined.contains("-metadata encoder="));
+        assert!(joined.contains("-metadata:s encoder="));
+        assert!(!joined.contains("-map_metadata 0"));
     }
 }

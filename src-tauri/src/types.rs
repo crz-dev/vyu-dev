@@ -18,6 +18,10 @@ pub struct MediaProperties {
     pub color_transfer: Option<String>,
     pub bit_depth: Option<String>,
     pub frame_rate: Option<String>,
+    pub bit_rate: Option<String>,
+    pub sample_rate: Option<String>,
+    pub channels: Option<String>,
+    pub channel_layout: Option<String>,
     pub exif: Option<ExifInfo>,
 }
 

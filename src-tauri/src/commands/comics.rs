@@ -93,11 +93,23 @@ pub struct ComicPageInfo {
     pub name: String,
 }
 
+#[derive(Clone, Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComicMetadata {
+    pub title: Option<String>,
+    pub series: Option<String>,
+    pub number: Option<String>,
+    pub year: Option<String>,
+    pub genre: Option<String>,
+    pub writer: Option<String>,
+}
+
 #[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ComicInfo {
     pub pages: Vec<ComicPageInfo>,
     pub page_count: u32,
+    pub metadata: ComicMetadata,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -325,6 +337,86 @@ fn read_entry_bytes(path: &str, kind: ArchiveKind, entry: &ComicEntry) -> Result
     match kind {
         ArchiveKind::Zip => read_zip_entry(path, entry),
         ArchiveKind::Rar => read_rar_entry(path, entry),
+    }
+}
+
+const MAX_COMIC_INFO_BYTES: u64 = 1024 * 1024;
+
+fn is_comic_info_name(name: &str) -> bool {
+    name.rsplit(['/', '\\'])
+        .next()
+        .is_some_and(|name| name.eq_ignore_ascii_case("ComicInfo.xml"))
+}
+
+fn read_comic_info_xml(path: &str) -> Option<String> {
+    let kind = comic_kind(path)?;
+    match kind {
+        ArchiveKind::Zip => {
+            let file = File::open(path).ok()?;
+            let mut archive = zip::ZipArchive::new(file).ok()?;
+            let index = (0..archive.len()).find(|index| {
+                archive
+                    .by_index(*index)
+                    .ok()
+                    .and_then(|entry| entry.name().ok().map(|name| name.to_string()))
+                    .is_some_and(|name| is_comic_info_name(&name))
+            })?;
+            let entry = archive.by_index(index).ok()?;
+            let mut bytes = Vec::new();
+            entry
+                .take(MAX_COMIC_INFO_BYTES)
+                .read_to_end(&mut bytes)
+                .ok()?;
+            Some(String::from_utf8_lossy(&bytes).to_string())
+        }
+        ArchiveKind::Rar => {
+            let mut archive =
+                rar_reader::Archive::open_path(path, rar_reader::Limits::default()).ok()?;
+            let index = archive
+                .entries()
+                .iter()
+                .position(|entry| entry.is_file() && is_comic_info_name(&entry.name))?;
+            let mut writer = LimitedWriter::new(MAX_COMIC_INFO_BYTES);
+            archive.extract(index, &mut writer).ok()?;
+            if writer.exceeded {
+                return None;
+            }
+            Some(String::from_utf8_lossy(&writer.into_inner()).to_string())
+        }
+    }
+}
+
+fn comic_xml_field(xml: &str, tag: &str) -> Option<String> {
+    let lower = xml.to_ascii_lowercase();
+    let open = format!("<{}>", tag.to_ascii_lowercase());
+    let close = format!("</{}>", tag.to_ascii_lowercase());
+    let start = lower.find(&open)? + open.len();
+    let end = lower[start..].find(&close)? + start;
+    let value = xml[start..end].trim();
+    if value.is_empty() {
+        return None;
+    }
+    Some(
+        value
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&"),
+    )
+}
+
+fn read_comic_metadata(path: &str) -> ComicMetadata {
+    let Some(xml) = read_comic_info_xml(path) else {
+        return ComicMetadata::default();
+    };
+    ComicMetadata {
+        title: comic_xml_field(&xml, "Title"),
+        series: comic_xml_field(&xml, "Series"),
+        number: comic_xml_field(&xml, "Number"),
+        year: comic_xml_field(&xml, "Year"),
+        genre: comic_xml_field(&xml, "Genre"),
+        writer: comic_xml_field(&xml, "Writer"),
     }
 }
 
@@ -595,6 +687,7 @@ pub async fn list_comic_pages(path: String) -> Result<ComicInfo, String> {
         Ok(ComicInfo {
             page_count: pages.len() as u32,
             pages,
+            metadata: read_comic_metadata(&path),
         })
     })
     .await
@@ -912,6 +1005,13 @@ mod tests {
         }
         zip.start_file("notes.txt", options).unwrap();
         zip.write_all(b"not a page").unwrap();
+        zip.start_file("meta/ComicInfo.xml", options).unwrap();
+        zip.write_all(
+            b"<ComicInfo><Title>Sample &amp; Test</Title><Series>Series A</Series>\
+              <Number>3</Number><Year>2024</Year><Genre>Adventure</Genre>\
+              <Writer>Jane Doe</Writer></ComicInfo>",
+        )
+        .unwrap();
         let bytes = zip.finish().unwrap().into_inner();
 
         let dir = std::env::temp_dir().join(format!("vyu-comic-test-{}", std::process::id()));
@@ -929,6 +1029,14 @@ mod tests {
 
         let bytes = read_entry_bytes(&path_str, kind, &entries[0]).unwrap();
         assert!(image::load_from_memory(&bytes).is_ok());
+
+        let metadata = read_comic_metadata(&path_str);
+        assert_eq!(metadata.title.as_deref(), Some("Sample & Test"));
+        assert_eq!(metadata.series.as_deref(), Some("Series A"));
+        assert_eq!(metadata.number.as_deref(), Some("3"));
+        assert_eq!(metadata.year.as_deref(), Some("2024"));
+        assert_eq!(metadata.genre.as_deref(), Some("Adventure"));
+        assert_eq!(metadata.writer.as_deref(), Some("Jane Doe"));
 
         let _ = fs::remove_dir_all(&dir);
     }

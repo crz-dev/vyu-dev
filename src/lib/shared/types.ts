@@ -61,7 +61,23 @@ export interface MediaProperties {
   color_transfer?: string;
   bit_depth?: string;
   frame_rate?: string;
+  bit_rate?: string;
+  sample_rate?: string;
+  channels?: string;
+  channel_layout?: string;
   exif?: ExifInfo | null;
+}
+
+export interface PdfDocumentMeta {
+  title: string;
+  author: string;
+  subject: string;
+  keywords: string;
+  creator: string;
+  producer: string;
+  creationDate: string;
+  modificationDate: string;
+  linearized: boolean | null;
 }
 
 export interface ExifInfo {
@@ -200,9 +216,19 @@ export interface ComicPageInfo {
   name: string;
 }
 
+export interface ComicMetadata {
+  title: string | null;
+  series: string | null;
+  number: string | null;
+  year: string | null;
+  genre: string | null;
+  writer: string | null;
+}
+
 export interface ComicInfo {
   pages: ComicPageInfo[];
   pageCount: number;
+  metadata: ComicMetadata;
 }
 
 export interface ComicOcrWord {

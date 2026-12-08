@@ -25,6 +25,7 @@ import type {
   PDFPageProxy,
   RefProxy,
 } from "pdfjs-dist/types/src/display/api";
+import type { PdfDocumentMeta } from "$lib/shared/types";
 
 // Standalone PDF page 1 thumbnail generator.
 // Used by library and thumbnail bar when the backend (FFmpeg) can't handle PDFs.
@@ -235,6 +236,20 @@ export const PDF_BOOKMARK_COLORS = DRAW_COLORS.filter(
   (color) => !["#000000", "#888888", "#ffffff"].includes(color),
 );
 
+function emptyPdfDocumentMeta(): PdfDocumentMeta {
+  return {
+    title: "",
+    author: "",
+    subject: "",
+    keywords: "",
+    creator: "",
+    producer: "",
+    creationDate: "",
+    modificationDate: "",
+    linearized: null,
+  };
+}
+
 export interface PdfState {
   pages: PdfPage[];
   scale: number;
@@ -271,6 +286,7 @@ export interface PdfState {
   pdfVersion: string;
   pdfPageSize: string;
   documentInfo: string;
+  documentMeta: PdfDocumentMeta;
   resumePage: number | null;
   bookmarks: PdfBookmark[];
 }
@@ -347,6 +363,7 @@ export function createPdf() {
     pdfVersion: "",
     pdfPageSize: "",
     documentInfo: "",
+    documentMeta: emptyPdfDocumentMeta(),
     resumePage: null,
     bookmarks: [],
   });
@@ -1293,6 +1310,18 @@ export function createPdf() {
           readString("Creator"),
         ].filter(meaningful);
         state.documentInfo = documentParts.slice(0, 2).join(" · ");
+        state.documentMeta = {
+          title: readString("Title"),
+          author: readString("Author"),
+          subject: readString("Subject"),
+          keywords: readString("Keywords"),
+          creator: readString("Creator"),
+          producer: readString("Producer"),
+          creationDate: readString("CreationDate"),
+          modificationDate: readString("ModDate"),
+          linearized:
+            typeof info?.IsLinearized === "boolean" ? info.IsLinearized : null,
+        };
       } catch {
         /* ignore */
       }
@@ -1427,6 +1456,7 @@ export function createPdf() {
     state.pdfVersion = "";
     state.pdfPageSize = "";
     state.documentInfo = "";
+    state.documentMeta = emptyPdfDocumentMeta();
     state.resumePage = null;
     state.bookmarks = [];
     pageThumbnailCache.clear();

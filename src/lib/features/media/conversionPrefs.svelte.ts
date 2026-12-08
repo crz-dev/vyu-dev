@@ -8,6 +8,7 @@ import {
   loadProcessOverwrite,
   loadProcessPreserveMetadata,
   loadProcessQuality,
+  loadProcessScrubMetadata,
   saveProcessCoverArtMode,
   saveProcessDeleteOriginal,
   saveProcessGpuEncoding,
@@ -17,6 +18,7 @@ import {
   saveProcessOverwrite,
   saveProcessPreserveMetadata,
   saveProcessQuality,
+  saveProcessScrubMetadata,
   type CoverArtMode,
   type ProcessQuality,
 } from "$lib/services/storage";
@@ -27,6 +29,7 @@ function createConversionPrefs() {
   let overwriteExisting = $state(loadProcessOverwrite());
   let gpuEncoding = $state(loadProcessGpuEncoding());
   let preserveMetadata = $state(loadProcessPreserveMetadata());
+  let scrubMetadata = $state(loadProcessScrubMetadata());
   let coverArtMode = $state<CoverArtMode>(loadProcessCoverArtMode());
   let outputDir = $state(loadProcessOutputDir());
   let openOutputFolder = $state(loadProcessOpenOutputFolder());
@@ -55,6 +58,11 @@ function createConversionPrefs() {
   function setPreserveMetadata(enabled: boolean) {
     preserveMetadata = enabled;
     saveProcessPreserveMetadata(enabled);
+  }
+
+  function setScrubMetadata(enabled: boolean) {
+    scrubMetadata = enabled;
+    saveProcessScrubMetadata(enabled);
   }
 
   function setCoverArtMode(mode: CoverArtMode) {
@@ -93,6 +101,9 @@ function createConversionPrefs() {
     get preserveMetadata() {
       return preserveMetadata;
     },
+    get scrubMetadata() {
+      return scrubMetadata;
+    },
     get coverArtMode() {
       return coverArtMode;
     },
@@ -110,6 +121,7 @@ function createConversionPrefs() {
     setOverwriteExisting,
     setGpuEncoding,
     setPreserveMetadata,
+    setScrubMetadata,
     setCoverArtMode,
     setOutputDir,
     setOpenOutputFolder,

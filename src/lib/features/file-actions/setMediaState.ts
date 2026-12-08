@@ -53,8 +53,13 @@ export function createSetMediaState(s: SetMediaStateSetters) {
         setCdColorIndex: s.setCdColorIndex,
         setCoverArtSrc: s.setCoverArtSrc,
       });
+    }
+    if ((data.isAudio || data.isVideo) && data.filePath) {
       void audioTags.load(data.filePath);
-    } else if (data.isAudio === false || data.filePath === "") {
+    } else if (
+      data.filePath === "" ||
+      (data.isAudio === false && data.isVideo === false)
+    ) {
       audioTags.clear();
     }
     if (data.isPdf !== undefined) s.setIsPdf(data.isPdf);

@@ -42,7 +42,9 @@
     ClipBoundary,
     CutMarkers,
     CutRegion,
+    ComicMetadata,
     MediaProperties,
+    PdfDocumentMeta,
   } from "$lib/shared/types";
   import type { ClipDeleteConfirmState } from "$lib/features/media/clips.svelte";
   import type { PipPhase } from "$lib/features/viewer/pip.svelte";
@@ -72,6 +74,7 @@
     pdfVersion,
     pdfPageSize,
     pdfDocumentInfo,
+    pdfDocumentMeta,
     pdfScale,
     pdfFitScale,
     pdfAutoFit,
@@ -80,6 +83,7 @@
     pdfGoToPage,
     comicCurrentPage,
     comicPageCount,
+    comicMetadata,
     comicPageSize,
     comicGoToPage,
     fileDimensions,
@@ -297,6 +301,7 @@
     pdfVersion: string;
     pdfPageSize: string;
     pdfDocumentInfo: string;
+    pdfDocumentMeta: PdfDocumentMeta;
     pdfScale: number;
     pdfFitScale: number;
     pdfAutoFit: boolean;
@@ -305,6 +310,7 @@
     pdfGoToPage: (page: number) => void;
     comicCurrentPage: number;
     comicPageCount: number;
+    comicMetadata: ComicMetadata;
     comicPageSize: string;
     comicGoToPage: (page: number) => void;
     fileDimensions: string;
@@ -1052,7 +1058,9 @@
     {pdfVersion}
     {pdfPageSize}
     {pdfDocumentInfo}
+    {pdfDocumentMeta}
     {comicPageCount}
+    {comicMetadata}
     {comicPageSize}
     {onPdfSaveAs}
     {timestamps}
