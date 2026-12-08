@@ -927,6 +927,24 @@ pub async fn extract_video_frame(path: String, time_secs: f64) -> Result<String,
         .map_err(|e| format!("Thread join error: {e}"))?
 }
 
+/// Open the default browser without a target, so the user can reach webmail.
+#[tauri::command]
+pub fn open_default_browser() -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let browser =
+            default_browser_executable().ok_or_else(|| "NO_DEFAULT_BROWSER".to_string())?;
+        Command::new(browser)
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Opening the browser is only supported on Windows.".into())
+    }
+}
+
 /// Open in browser
 #[tauri::command]
 pub async fn open_in_browser(path: String) -> Result<(), String> {

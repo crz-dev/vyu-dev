@@ -9,6 +9,7 @@
   "app.pip": "Picture in picture",
   "app.pipExit": "Exit picture in picture",
   "app.renameFile": "Rename file",
+  "app.restore": "Restore",
   "app.toast.fileRenamed": "File renamed",
   "app.toast.folderRenamed": "Folder renamed",
   "app.toast.invalidFilename": "Invalid filename",

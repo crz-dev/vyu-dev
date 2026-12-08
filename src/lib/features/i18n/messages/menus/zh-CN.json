@@ -9,6 +9,7 @@
   "app.pip": "画中画",
   "app.pipExit": "退出画中画",
   "app.renameFile": "重命名文件",
+  "app.restore": "还原",
   "app.toast.fileRenamed": "文件已重命名",
   "app.toast.folderRenamed": "文件夹已重命名",
   "app.toast.invalidFilename": "文件名无效",

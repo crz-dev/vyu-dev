@@ -9,6 +9,7 @@
   "app.pip": "ピクチャーインピクチャー",
   "app.pipExit": "ピクチャーインピクチャーを終了",
   "app.renameFile": "ファイル名を変更",
+  "app.restore": "元に戻す",
   "app.toast.fileRenamed": "ファイル名を変更しました",
   "app.toast.folderRenamed": "フォルダ名を変更しました",
   "app.toast.invalidFilename": "無効なファイル名です",

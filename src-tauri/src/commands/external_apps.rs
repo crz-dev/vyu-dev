@@ -20,9 +20,24 @@ use windows::Media::Playback::MediaPlayer;
 #[cfg(target_os = "windows")]
 use windows::Storage::{IStorageItem, StorageFile};
 #[cfg(target_os = "windows")]
+use windows::Win32::System::Mapi::{
+    MapiFileDescW, MapiMessageW, MAPI_DIALOG, MAPI_LOGON_UI,
+};
+#[cfg(target_os = "windows")]
 use windows::Win32::UI::Shell::{IDataTransferManagerInterop, IInitializeWithWindow};
 #[cfg(target_os = "windows")]
 use windows_collections::IIterable;
+
+#[cfg(target_os = "windows")]
+windows::core::link!(
+    "mapi32.dll" "system" fn MAPISendMailW(
+        lhSession: usize,
+        ulUIParam: usize,
+        lpMessage: *const MapiMessageW,
+        flFlags: u32,
+        ulReserved: u32,
+    ) -> u32
+);
 
 use crate::constants::CREATE_NO_WINDOW;
 use crate::util::{canonicalize_path, ffprobe_command};
@@ -283,6 +298,128 @@ pub async fn share_file(window: tauri::WebviewWindow, path: String) -> Result<()
     {
         let _ = window;
         return Err("Sharing is only supported on Windows.".into());
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn mapi_send_mail(path: &str, hwnd: usize) -> u32 {
+    use std::os::windows::ffi::OsStrExt;
+
+    let file_path = Path::new(path);
+    let name = file_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("attachment");
+    let mut wide_path: Vec<u16> = file_path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut wide_name: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut file = MapiFileDescW {
+        nPosition: u32::MAX,
+        lpszPathName: windows::core::PWSTR(wide_path.as_mut_ptr()),
+        lpszFileName: windows::core::PWSTR(wide_name.as_mut_ptr()),
+        ..Default::default()
+    };
+    let message = MapiMessageW {
+        nFileCount: 1,
+        lpFiles: &mut file,
+        ..Default::default()
+    };
+    unsafe { MAPISendMailW(0, hwnd, &message, MAPI_LOGON_UI | MAPI_DIALOG, 0) }
+}
+
+#[cfg(target_os = "windows")]
+fn registry_default_string(
+    root: windows::Win32::System::Registry::HKEY,
+    subkey: &str,
+) -> Option<String> {
+    use windows::Win32::System::Registry::{RegGetValueW, RRF_RT_REG_SZ};
+
+    let subkey = windows::core::HSTRING::from(subkey);
+    let empty_value = windows::core::HSTRING::new();
+    let mut size = 0u32;
+    let status = unsafe {
+        RegGetValueW(
+            root,
+            &subkey,
+            &empty_value,
+            RRF_RT_REG_SZ,
+            None,
+            None,
+            Some(&mut size),
+        )
+    };
+    if status.0 != 0 || size == 0 {
+        return None;
+    }
+
+    let mut buffer = vec![0u16; (size as usize / 2) + 1];
+    let mut output_size = (buffer.len() * 2) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            root,
+            &subkey,
+            &empty_value,
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr() as *mut _),
+            Some(&mut output_size),
+        )
+    };
+    if status.0 != 0 {
+        return None;
+    }
+
+    let end = buffer
+        .iter()
+        .position(|character| *character == 0)
+        .unwrap_or(buffer.len());
+    let text = String::from_utf16_lossy(&buffer[..end])
+        .trim()
+        .to_string();
+    if text.is_empty() { None } else { Some(text) }
+}
+
+#[cfg(target_os = "windows")]
+fn default_mail_client() -> Option<String> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+    registry_default_string(HKEY_CURRENT_USER, r"Software\Clients\Mail")
+        .or_else(|| registry_default_string(HKEY_LOCAL_MACHINE, r"SOFTWARE\Clients\Mail"))
+}
+
+/// Opens the default mail client with the file attached. Simple MAPI blocks
+/// until the compose window closes, so the caller fires this without awaiting
+/// the result. When no mail client is registered, returns NO_MAIL_APP so the
+/// frontend can offer copy/browser fallbacks instead of a Windows notice.
+#[tauri::command]
+pub async fn send_email(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err("File does not exist".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if default_mail_client().is_none() {
+            return Err("NO_MAIL_APP".into());
+        }
+        let hwnd = window.hwnd().map(|handle| handle.0 as usize).unwrap_or(0);
+        let path_for_mapi = path.clone();
+        let code =
+            tauri::async_runtime::spawn_blocking(move || mapi_send_mail(&path_for_mapi, hwnd))
+                .await
+                .map_err(|e| format!("Thread join error: {e}"))?;
+        match code {
+            0 | 1 => Ok(()),
+            _ => Err("NO_MAIL_APP".into()),
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window;
+        Err("Email is only supported on Windows.".into())
     }
 }
 
@@ -758,33 +895,958 @@ fn open_in_spotify_sync(path: String, executable: Option<String>) -> Result<(), 
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty());
-        let spotify_exe = if let Some(exe) = custom {
+        if let Some(exe) = custom {
             if !Path::new(exe).is_file() {
                 let _ = fs::remove_file(&dest);
                 return Err("Custom Spotify path not found".into());
             }
-            exe.to_string()
-        } else {
-            let local_app = std::env::var("LOCALAPPDATA").unwrap_or_default();
-            format!("{local_app}\\Spotify\\Spotify.exe")
+            if let Err(error) = Command::new(exe)
+                .creation_flags(CREATE_NO_WINDOW)
+                .arg("spotify:localfiles")
+                .spawn()
+            {
+                let _ = fs::remove_file(&dest);
+                return Err(format!("Failed to launch Spotify: {error}"));
+            }
+            return Ok(());
+        }
+
+        // Prefer the registered spotify: handler; it works for both the
+        // desktop installer and the Microsoft Store package.
+        let result = unsafe {
+            windows::Win32::UI::Shell::ShellExecuteW(
+                None,
+                windows::core::w!("open"),
+                windows::core::w!("spotify:localfiles"),
+                None,
+                None,
+                windows::Win32::UI::WindowsAndMessaging::SW_SHOWDEFAULT,
+            )
         };
-        if !Path::new(&spotify_exe).exists() {
-            let _ = fs::remove_file(&dest);
-            return Err("APP_NOT_FOUND:Spotify:https://www.spotify.com/download/".into());
+        if result.0 as isize > 32 {
+            return Ok(());
         }
-        if let Err(error) = Command::new(&spotify_exe)
-            .creation_flags(CREATE_NO_WINDOW)
-            .arg("spotify:localfiles")
-            .spawn()
-        {
-            let _ = fs::remove_file(&dest);
-            return Err(format!("Failed to launch Spotify: {error}"));
+
+        if let Some(exe) = find_spotify_executable() {
+            if let Err(error) = Command::new(exe)
+                .creation_flags(CREATE_NO_WINDOW)
+                .arg("spotify:localfiles")
+                .spawn()
+            {
+                let _ = fs::remove_file(&dest);
+                return Err(format!("Failed to launch Spotify: {error}"));
+            }
+            return Ok(());
         }
+
+        let _ = fs::remove_file(&dest);
+        return Err("APP_NOT_FOUND:Spotify:https://www.spotify.com/download/".into());
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = executable;
         return Err("Opening in Spotify is only supported on Windows.".into());
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn program_files_dirs() -> Vec<String> {
+    ["ProgramFiles", "ProgramFiles(x86)"]
+        .iter()
+        .filter_map(|key| std::env::var(key).ok())
+        .filter(|value| !value.is_empty())
+        .collect()
+}
+
+#[cfg(target_os = "windows")]
+fn local_appdata_dir() -> Option<String> {
+    std::env::var("LOCALAPPDATA")
+        .ok()
+        .filter(|value| !value.is_empty())
+}
+
+#[cfg(target_os = "windows")]
+fn roaming_appdata_dir() -> Option<String> {
+    std::env::var("APPDATA")
+        .ok()
+        .filter(|value| !value.is_empty())
+}
+
+#[cfg(target_os = "windows")]
+fn find_executable(candidates: Vec<String>, exe_name: &str) -> Option<String> {
+    if let Some(found) = candidates
+        .into_iter()
+        .find(|candidate| Path::new(candidate).is_file())
+    {
+        return Some(found);
+    }
+    let path_var = std::env::var("PATH").unwrap_or_default();
+    path_var
+        .split(';')
+        .map(|dir| format!("{dir}\\{exe_name}"))
+        .find(|candidate| Path::new(candidate).is_file())
+}
+
+#[cfg(target_os = "windows")]
+fn find_acrobat_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        for relative in [
+            r"Adobe\Acrobat DC\Acrobat\Acrobat.exe",
+            r"Adobe\Acrobat Reader DC\Reader\AcroRd32.exe",
+            r"Adobe\Acrobat\Acrobat.exe",
+            r"Adobe\Reader 11.0\Reader\AcroRd32.exe",
+            r"Adobe\Reader 10.0\Reader\AcroRd32.exe",
+        ] {
+            candidates.push(format!("{root}\\{relative}"));
+        }
+    }
+    find_executable(candidates, "Acrobat.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_sumatra_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\SumatraPDF\SumatraPDF.exe"));
+    }
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\SumatraPDF\SumatraPDF.exe"));
+    }
+    find_executable(candidates, "SumatraPDF.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_yacreader_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\YACReader\YACReader.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\YACReader\YACReader.exe"));
+        candidates.push(format!(r"{local}\Programs\YACReader\YACReader.exe"));
+    }
+    find_executable(candidates, "YACReader.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_cdisplayex_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\CDisplayEx\CDisplayEx.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\CDisplayEx\CDisplayEx.exe"));
+        candidates.push(format!(r"{local}\Programs\CDisplayEx\CDisplayEx.exe"));
+    }
+    find_executable(candidates, "CDisplayEx.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_comicrack_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\ComicRack\ComicRack.exe"));
+    }
+    find_executable(candidates, "ComicRack.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn comic_reader_app() -> Option<(&'static str, String)> {
+    if let Some(exe) = find_yacreader_executable() {
+        return Some(("yacreader", exe));
+    }
+    if let Some(exe) = find_cdisplayex_executable() {
+        return Some(("cdisplayex", exe));
+    }
+    if let Some(exe) = find_comicrack_executable() {
+        return Some(("comicrack", exe));
+    }
+    find_sumatra_executable().map(|exe| ("sumatrapdf", exe))
+}
+
+#[cfg(target_os = "windows")]
+fn find_7zip_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\7-Zip\7zFM.exe"));
+    }
+    find_executable(candidates, "7zFM.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_winrar_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\WinRAR\WinRAR.exe"));
+    }
+    find_executable(candidates, "WinRAR.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_nanazip_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\NanaZip\NanaZip.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\NanaZip\NanaZip.exe"));
+        candidates.push(format!(r"{local}\Microsoft\WindowsApps\NanaZip.exe"));
+    }
+    find_executable(candidates, "NanaZip.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn archiver_app() -> Option<(&'static str, String)> {
+    if let Some(exe) = find_7zip_executable() {
+        return Some(("7zip", exe));
+    }
+    if let Some(exe) = find_winrar_executable() {
+        return Some(("winrar", exe));
+    }
+    find_nanazip_executable().map(|exe| ("nanazip", exe))
+}
+
+#[cfg(target_os = "windows")]
+fn find_word_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        for version in ["Office16", "Office15", "Office14", "Office12"] {
+            candidates.push(format!(r"{root}\Microsoft Office\{version}\WINWORD.EXE"));
+            candidates.push(format!(
+                r"{root}\Microsoft Office\root\{version}\WINWORD.EXE"
+            ));
+        }
+    }
+    find_executable(candidates, "WINWORD.EXE")
+}
+
+#[cfg(target_os = "windows")]
+fn find_libreoffice_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\LibreOffice\program\soffice.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\LibreOffice\program\soffice.exe"));
+    }
+    find_executable(candidates, "soffice.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_onlyoffice_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(
+            r"{root}\ONLYOFFICE\DesktopEditors\DesktopEditors.exe"
+        ));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(
+            r"{local}\Programs\ONLYOFFICE\DesktopEditors\DesktopEditors.exe"
+        ));
+    }
+    find_executable(candidates, "DesktopEditors.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_wps_executable() -> Option<String> {
+    let mut roots = Vec::new();
+    if let Some(local) = local_appdata_dir() {
+        roots.push(PathBuf::from(local).join("Kingsoft").join("WPS Office"));
+    }
+    for root in program_files_dirs() {
+        roots.push(PathBuf::from(root).join("Kingsoft").join("WPS Office"));
+    }
+    for root in roots {
+        for exe in ["wpspdf.exe", "wps.exe"] {
+            let candidate = root.join("office6").join(exe);
+            if candidate.is_file() {
+                return Some(candidate.to_string_lossy().into_owned());
+            }
+        }
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                for exe in ["wpspdf.exe", "wps.exe"] {
+                    let candidate = entry.path().join("office6").join(exe);
+                    if candidate.is_file() {
+                        return Some(candidate.to_string_lossy().into_owned());
+                    }
+                }
+            }
+        }
+    }
+    find_executable(Vec::new(), "wps.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_file_recursive(root: &Path, file_name: &str, depth: u8) -> Option<String> {
+    if depth == 0 {
+        return None;
+    }
+    let entries = fs::read_dir(root).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() {
+            let matches = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .map(|name| name.eq_ignore_ascii_case(file_name))
+                .unwrap_or(false);
+            if matches {
+                return Some(path.to_string_lossy().into_owned());
+            }
+        } else if path.is_dir() {
+            if let Some(found) = find_file_recursive(&path, file_name, depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn file_handler_command(extension: &str) -> Option<String> {
+    use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_NONE, ASSOCSTR_COMMAND};
+
+    let extension = windows::core::HSTRING::from(extension);
+    let verb = windows::core::HSTRING::from("open");
+    let mut size = 0u32;
+    let result = unsafe {
+        AssocQueryStringW(
+            ASSOCF_NONE,
+            ASSOCSTR_COMMAND,
+            &extension,
+            &verb,
+            None,
+            &mut size,
+        )
+    };
+    if result.is_err() || size == 0 {
+        return None;
+    }
+    let mut buffer = vec![0u16; size as usize];
+    let result = unsafe {
+        AssocQueryStringW(
+            ASSOCF_NONE,
+            ASSOCSTR_COMMAND,
+            &extension,
+            &verb,
+            Some(windows::core::PWSTR(buffer.as_mut_ptr())),
+            &mut size,
+        )
+    };
+    if result.is_err() {
+        return None;
+    }
+    let end = buffer
+        .iter()
+        .position(|character| *character == 0)
+        .unwrap_or(buffer.len());
+    Some(String::from_utf16_lossy(&buffer[..end]))
+}
+
+#[cfg(target_os = "windows")]
+fn default_handler_is_photos(extension: &str) -> bool {
+    file_handler_command(extension)
+        .map(|command| {
+            let command = command.to_lowercase();
+            command.contains("photos") || command.contains("microsoft.windows.photos")
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "windows")]
+fn photos_package_available() -> bool {
+    let Some(local) = local_appdata_dir() else {
+        return false;
+    };
+    let packages = Path::new(&local).join("Packages");
+    let Ok(entries) = fs::read_dir(packages) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("Microsoft.Windows.Photos_")
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn photos_available() -> bool {
+    photos_package_available()
+        || [".jpg", ".png", ".mp4", ".mp3"]
+            .iter()
+            .any(|extension| default_handler_is_photos(extension))
+}
+
+#[cfg(target_os = "windows")]
+fn find_paint_executable() -> Option<String> {
+    find_executable(Vec::new(), "mspaint.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_vlc_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\VideoLAN\VLC\vlc.exe"));
+    }
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\VideoLAN\VLC\vlc.exe"));
+    }
+    find_executable(candidates, "vlc.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_spotify_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    if let Some(roaming) = roaming_appdata_dir() {
+        candidates.push(format!(r"{roaming}\Spotify\Spotify.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Spotify\Spotify.exe"));
+        candidates.push(format!(r"{local}\Programs\Spotify\Spotify.exe"));
+        candidates.push(format!(r"{local}\Microsoft\WindowsApps\Spotify.exe"));
+    }
+    find_executable(candidates, "Spotify.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_irfanview_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\IrfanView\i_view64.exe"));
+        candidates.push(format!(r"{root}\IrfanView\i_view32.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\IrfanView\i_view64.exe"));
+        candidates.push(format!(r"{local}\Programs\IrfanView\i_view32.exe"));
+    }
+    find_executable(candidates, "i_view64.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_imageglass_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\ImageGlass\ImageGlass.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\ImageGlass\ImageGlass.exe"));
+        candidates.push(format!(r"{local}\ImageGlass\ImageGlass.exe"));
+    }
+    find_executable(candidates, "ImageGlass.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_photoshop_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        let adobe = Path::new(&root).join("Adobe");
+        if let Some(found) = find_file_recursive(&adobe, "Photoshop.exe", 3) {
+            candidates.push(found);
+        }
+    }
+    find_executable(candidates, "Photoshop.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_gimp_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\GIMP 3\bin\gimp-3.0.exe"));
+        candidates.push(format!(r"{root}\GIMP 2\bin\gimp-2.10.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(
+            r"{local}\Programs\GIMP 3\bin\gimp-3.0.exe"
+        ));
+        candidates.push(format!(
+            r"{local}\Programs\GIMP 2\bin\gimp-2.10.exe"
+        ));
+    }
+    find_executable(candidates, "gimp-3.0.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_mpv_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\mpv\mpv.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\mpv\mpv.exe"));
+        candidates.push(format!(r"{local}\mpv\mpv.exe"));
+    }
+    find_executable(candidates, "mpv.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_mpchc_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\MPC-HC\mpc-hc64.exe"));
+        candidates.push(format!(r"{root}\MPC-HC\mpc-hc.exe"));
+        candidates.push(format!(r"{root}\MPC-HC64\mpc-hc64.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\MPC-HC\mpc-hc64.exe"));
+    }
+    find_executable(candidates, "mpc-hc64.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_davinci_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(
+            r"{root}\Blackmagic Design\DaVinci Resolve\Resolve.exe"
+        ));
+    }
+    find_executable(candidates, "Resolve.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_capcut_executable() -> Option<String> {
+    let mut roots = Vec::new();
+    if let Some(local) = local_appdata_dir() {
+        roots.push(PathBuf::from(&local).join("CapCut"));
+        roots.push(PathBuf::from(&local).join("Programs").join("CapCut"));
+    }
+    for root in program_files_dirs() {
+        roots.push(PathBuf::from(root).join("CapCut"));
+    }
+    for root in roots {
+        if let Some(found) = find_file_recursive(&root, "CapCut.exe", 5) {
+            return Some(found);
+        }
+    }
+    find_executable(Vec::new(), "CapCut.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_shotcut_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\Shotcut\shotcut.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\Shotcut\shotcut.exe"));
+    }
+    find_executable(candidates, "shotcut.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_foobar2000_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\foobar2000\foobar2000.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\foobar2000\foobar2000.exe"));
+    }
+    find_executable(candidates, "foobar2000.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_audacity_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\Audacity\Audacity.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\Audacity\Audacity.exe"));
+    }
+    find_executable(candidates, "Audacity.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_audition_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        let adobe = Path::new(&root).join("Adobe");
+        if let Some(found) = find_file_recursive(&adobe, "Adobe Audition.exe", 3) {
+            candidates.push(found);
+        }
+    }
+    find_executable(candidates, "Adobe Audition.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_ocenaudio_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\ocenaudio\ocenaudio.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\ocenaudio\ocenaudio.exe"));
+    }
+    find_executable(candidates, "ocenaudio.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_foxit_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(
+            r"{root}\Foxit Software\Foxit PDF Reader\FoxitPDFReader.exe"
+        ));
+        candidates.push(format!(
+            r"{root}\Foxit Software\Foxit Reader\FoxitReader.exe"
+        ));
+    }
+    find_executable(candidates, "FoxitPDFReader.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_xnviewmp_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\XnViewMP\xnviewmp.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\XnViewMP\xnviewmp.exe"));
+    }
+    find_executable(candidates, "xnviewmp.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_krita_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\Krita (x64)\bin\krita.exe"));
+        candidates.push(format!(r"{root}\Krita\bin\krita.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\Krita\bin\krita.exe"));
+    }
+    find_executable(candidates, "krita.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_openshot_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(
+            r"{root}\OpenShot Video Editor\openshot-qt.exe"
+        ));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(
+            r"{local}\Programs\OpenShot Video Editor\openshot-qt.exe"
+        ));
+    }
+    find_executable(candidates, "openshot-qt.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_wavepad_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\NCH Software\WavePad\wavepad.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(
+            r"{local}\Programs\NCH Software\WavePad\wavepad.exe"
+        ));
+    }
+    find_executable(candidates, "wavepad.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_pdfxchange_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(
+            r"{root}\Tracker Software\PDF Editor\PDFXEdit.exe"
+        ));
+    }
+    find_executable(candidates, "PDFXEdit.exe")
+}
+
+#[cfg(target_os = "windows")]
+fn find_peazip_executable() -> Option<String> {
+    let mut candidates = Vec::new();
+    for root in program_files_dirs() {
+        candidates.push(format!(r"{root}\PeaZip\PeaZip.exe"));
+    }
+    if let Some(local) = local_appdata_dir() {
+        candidates.push(format!(r"{local}\Programs\PeaZip\PeaZip.exe"));
+    }
+    find_executable(candidates, "PeaZip.exe")
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportAppChoices {
+    pub primary: Option<String>,
+    pub secondary: Option<String>,
+    pub mail_client: Option<String>,
+}
+
+const IMAGE_VIEWERS: &[&str] = &["photos", "irfanview", "imageglass", "xnviewmp"];
+const IMAGE_EDITORS: &[&str] = &["photoshop", "gimp", "krita", "paint"];
+const VIDEO_PLAYERS: &[&str] = &["vlc", "mpv", "mpchc", "photos"];
+const VIDEO_EDITORS: &[&str] = &["davinci", "capcut", "shotcut", "openshot"];
+const AUDIO_PLAYERS: &[&str] = &["spotify", "vlc", "foobar2000", "photos"];
+const AUDIO_EDITORS: &[&str] = &["audacity", "audition", "ocenaudio", "wavepad"];
+const PDF_VIEWERS: &[&str] = &["acrobat", "sumatrapdf", "foxit", "pdfxchange"];
+const PDF_EDITORS: &[&str] = &["word", "libreoffice", "onlyoffice", "wps"];
+const COMIC_READERS: &[&str] = &["yacreader", "cdisplayex", "sumatrapdf", "comicrack"];
+const COMIC_ARCHIVERS: &[&str] = &["7zip", "winrar", "nanazip", "peazip"];
+
+#[cfg(target_os = "windows")]
+fn app_executable(app: &str) -> Option<String> {
+    match app {
+        "irfanview" => find_irfanview_executable(),
+        "imageglass" => find_imageglass_executable(),
+        "xnviewmp" => find_xnviewmp_executable(),
+        "photoshop" => find_photoshop_executable(),
+        "gimp" => find_gimp_executable(),
+        "krita" => find_krita_executable(),
+        "paint" => find_paint_executable(),
+        "vlc" => find_vlc_executable(),
+        "mpv" => find_mpv_executable(),
+        "mpchc" => find_mpchc_executable(),
+        "davinci" => find_davinci_executable(),
+        "capcut" => find_capcut_executable(),
+        "shotcut" => find_shotcut_executable(),
+        "openshot" => find_openshot_executable(),
+        "spotify" => find_spotify_executable(),
+        "foobar2000" => find_foobar2000_executable(),
+        "audacity" => find_audacity_executable(),
+        "audition" => find_audition_executable(),
+        "ocenaudio" => find_ocenaudio_executable(),
+        "wavepad" => find_wavepad_executable(),
+        "acrobat" => find_acrobat_executable(),
+        "sumatrapdf" => find_sumatra_executable(),
+        "foxit" => find_foxit_executable(),
+        "pdfxchange" => find_pdfxchange_executable(),
+        "word" => find_word_executable(),
+        "libreoffice" => find_libreoffice_executable(),
+        "onlyoffice" => find_onlyoffice_executable(),
+        "wps" => find_wps_executable(),
+        "yacreader" => find_yacreader_executable(),
+        "cdisplayex" => find_cdisplayex_executable(),
+        "comicrack" => find_comicrack_executable(),
+        "7zip" => find_7zip_executable(),
+        "winrar" => find_winrar_executable(),
+        "nanazip" => find_nanazip_executable(),
+        "peazip" => find_peazip_executable(),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn spotify_protocol_available() -> bool {
+    registry_default_string(
+        windows::Win32::System::Registry::HKEY_CLASSES_ROOT,
+        r"spotify\shell\open\command",
+    )
+    .is_some()
+}
+
+#[cfg(target_os = "windows")]
+fn is_app_available(app: &str) -> bool {
+    if app == "photos" {
+        return photos_available();
+    }
+    if app == "spotify" {
+        return find_spotify_executable().is_some() || spotify_protocol_available();
+    }
+    app_executable(app).is_some()
+}
+
+#[cfg(target_os = "windows")]
+fn app_install_info(app: &str) -> Option<(&'static str, &'static str)> {
+    Some(match app {
+        "irfanview" => ("IrfanView", "https://www.irfanview.com/"),
+        "imageglass" => ("ImageGlass", "https://imageglass.org/"),
+        "xnviewmp" => ("XnView MP", "https://www.xnview.com/en/xnviewmp/"),
+        "photoshop" => ("Photoshop", "https://www.adobe.com/products/photoshop.html"),
+        "gimp" => ("GIMP", "https://www.gimp.org/downloads/"),
+        "krita" => ("Krita", "https://krita.org/en/download/"),
+        "paint" => ("Paint", "https://apps.microsoft.com/detail/9pcfs5b6t72h"),
+        "vlc" => ("VLC", "https://www.videolan.org/vlc/"),
+        "mpv" => ("MPV", "https://mpv.io/installation/"),
+        "mpchc" => ("MPC-HC", "https://github.com/clsid2/mpc-hc/releases"),
+        "davinci" => (
+            "DaVinci Resolve",
+            "https://www.blackmagicdesign.com/products/davinciresolve",
+        ),
+        "capcut" => ("CapCut", "https://www.capcut.com/download"),
+        "shotcut" => ("Shotcut", "https://shotcut.org/download/"),
+        "openshot" => ("OpenShot", "https://www.openshot.org/download/"),
+        "spotify" => ("Spotify", "https://www.spotify.com/download/"),
+        "foobar2000" => ("foobar2000", "https://www.foobar2000.org/download"),
+        "audacity" => ("Audacity", "https://www.audacityteam.org/download/"),
+        "audition" => ("Adobe Audition", "https://www.adobe.com/products/audition.html"),
+        "ocenaudio" => ("ocenaudio", "https://www.ocenaudio.com/en/download"),
+        "wavepad" => ("WavePad", "https://www.nch.com.au/wavepad/"),
+        "acrobat" => ("Acrobat", "https://get.adobe.com/reader/"),
+        "sumatrapdf" => (
+            "SumatraPDF",
+            "https://www.sumatrapdfreader.org/download-free-pdf-viewer",
+        ),
+        "foxit" => ("Foxit Reader", "https://www.foxit.com/pdf-reader/"),
+        "pdfxchange" => (
+            "PDF-XChange Editor",
+            "https://www.pdf-xchange.com/product/pdf-xchange-editor",
+        ),
+        "word" => ("Word", "https://www.microsoft.com/microsoft-365/word"),
+        "libreoffice" => ("LibreOffice", "https://www.libreoffice.org/download/"),
+        "onlyoffice" => (
+            "OnlyOffice",
+            "https://www.onlyoffice.com/download-desktop.aspx",
+        ),
+        "wps" => ("WPS Office", "https://www.wps.com/download/"),
+        "yacreader" => ("YACReader", "https://www.yacreader.com/"),
+        "cdisplayex" => ("CDisplayEx", "https://www.cdisplayex.com/"),
+        "comicrack" => ("ComicRack", "https://comicrack.cyolito.com/"),
+        "7zip" => ("7-Zip", "https://www.7-zip.org/download.html"),
+        "winrar" => ("WinRAR", "https://www.win-rar.com/download.html"),
+        "nanazip" => ("NanaZip", "https://github.com/M2Team/NanaZip/releases"),
+        "peazip" => ("PeaZip", "https://peazip.github.io/"),
+        _ => return None,
+    })
+}
+
+#[tauri::command]
+pub async fn detect_export_apps(kind: String) -> Result<ExportAppChoices, String> {
+    tauri::async_runtime::spawn_blocking(move || detect_export_apps_sync(kind))
+        .await
+        .map_err(|e| format!("Thread join error: {e}"))
+}
+
+fn detect_export_apps_sync(kind: String) -> ExportAppChoices {
+    #[cfg(target_os = "windows")]
+    {
+        let (primary_ids, secondary_ids) = match kind.as_str() {
+            "image" => (IMAGE_VIEWERS, IMAGE_EDITORS),
+            "video" => (VIDEO_PLAYERS, VIDEO_EDITORS),
+            "audio" => (AUDIO_PLAYERS, AUDIO_EDITORS),
+            "pdf" => (PDF_VIEWERS, PDF_EDITORS),
+            "comic" => (COMIC_READERS, COMIC_ARCHIVERS),
+            _ => (&[][..], &[][..]),
+        };
+        let primary = primary_ids
+            .iter()
+            .find(|id| is_app_available(id))
+            .map(|id| id.to_string());
+        let secondary = secondary_ids
+            .iter()
+            .find(|id| is_app_available(id))
+            .map(|id| id.to_string());
+        ExportAppChoices {
+            primary,
+            secondary,
+            mail_client: default_mail_client(),
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        ExportAppChoices {
+            primary: None,
+            secondary: None,
+            mail_client: None,
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn launch_with_file(executable: &str, path: &str, app_label: &str) -> Result<(), String> {
+    Command::new(executable)
+        .creation_flags(CREATE_NO_WINDOW)
+        .arg(path)
+        .spawn()
+        .map_err(|e| format!("Failed to launch {app_label}: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn open_in_document_app(path: String, app: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err("File does not exist".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        match app.as_str() {
+            "photos" => return open_in_default_app(path),
+            "spotify" => return open_in_spotify_sync(path, None),
+            "paint" => return open_in_paint(path, None),
+            "vlc" => return open_in_vlc(path, None),
+            "comic_reader" => {
+                let (label, exe) = comic_reader_app().ok_or_else(|| {
+                    "APP_NOT_FOUND:Comic reader:https://www.sumatrapdfreader.org/download-free-pdf-viewer"
+                        .to_string()
+                })?;
+                launch_with_file(&exe, &path, label)?;
+                return Ok(());
+            }
+            "archiver" => {
+                let (label, exe) = archiver_app().ok_or_else(|| {
+                    "APP_NOT_FOUND:Archiver:https://www.7-zip.org/download.html".to_string()
+                })?;
+                launch_with_file(&exe, &path, label)?;
+                return Ok(());
+            }
+            _ => {}
+        }
+        let (label, url) =
+            app_install_info(&app).ok_or_else(|| format!("Unknown app: {app}"))?;
+        let exe = app_executable(&app).ok_or_else(|| format!("APP_NOT_FOUND:{label}:{url}"))?;
+        launch_with_file(&exe, &path, label)?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        return Err("Opening documents is only supported on Windows.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn is_vyu_executable(path: String) -> bool {
+    let Ok(current) = std::env::current_exe() else {
+        return false;
+    };
+    let Ok(current) = std::fs::canonicalize(current) else {
+        return false;
+    };
+    let Ok(candidate) = std::fs::canonicalize(path) else {
+        return false;
+    };
+    candidate
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&current.to_string_lossy())
+}
+
+#[tauri::command]
+pub fn open_in_custom_app(path: String, executable: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err("File does not exist".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let exe = PathBuf::from(&executable);
+        if !exe.is_file() {
+            return Err("Custom app not found".into());
+        }
+        let label = exe
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("App")
+            .to_string();
+        let exe_path = exe.to_string_lossy().into_owned();
+        launch_with_file(&exe_path, &path, &label)?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = executable;
+        return Err("Opening in a custom app is only supported on Windows.".into());
     }
     Ok(())
 }

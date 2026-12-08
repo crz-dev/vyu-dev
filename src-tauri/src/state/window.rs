@@ -3,9 +3,33 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{LogicalSize, Manager, PhysicalPosition, PhysicalSize, Position, Size};
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+use windows::core::Interface;
 
 use crate::constants::WINDOW_STATE_FILE;
 use crate::types::SavedWindowState;
+
+/// WebView2 ships browser affordances (native context menu, print, reload,
+/// find, view source, devtools) that do not belong in the viewer. Disable them
+/// at the host level so they cannot appear on surfaces the app does not cover,
+/// such as portalled overlays or the empty state.
+pub fn disable_browser_ui(window: &tauri::WebviewWindow) {
+    let result = window.with_webview(|webview| unsafe {
+        let Ok(core) = webview.controller().CoreWebView2() else {
+            return;
+        };
+        let Ok(settings) = core.Settings() else {
+            return;
+        };
+        let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
+            let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
+        }
+    });
+    if let Err(e) = result {
+        eprintln!("Failed to disable WebView2 browser UI: {e}");
+    }
+}
 
 /// Set while the window is in picture-in-picture mode. The mini geometry must
 /// never replace the user's real window geometry on disk.

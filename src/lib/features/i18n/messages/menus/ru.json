@@ -9,6 +9,7 @@
   "app.pip": "Картинка в картинке",
   "app.pipExit": "Выйти из режима «картинка в картинке»",
   "app.renameFile": "Переименовать файл",
+  "app.restore": "Восстановить",
   "app.toast.fileRenamed": "Файл переименован",
   "app.toast.folderRenamed": "Папка переименована",
   "app.toast.invalidFilename": "Недопустимое имя файла",
