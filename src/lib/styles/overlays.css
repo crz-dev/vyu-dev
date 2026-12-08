@@ -2644,6 +2644,8 @@ main.fullscreen .pdf-page-panel {
 .props-dialog {
   width: 480px;
   max-width: calc(100vw - 32px);
+  /* Matches the export menu's 485px outer height (content-box). */
+  height: min(467px, calc(100vh - 50px));
   gap: 10px;
   padding: 0 24px 16px;
   overflow: hidden;
@@ -2652,6 +2654,8 @@ main.fullscreen .pdf-page-panel {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1 1 auto;
+  min-height: 0;
   border: 0.5px solid var(--bg-elevated);
   border-radius: 10px;
   padding: 8px;
@@ -2665,6 +2669,8 @@ main.fullscreen .pdf-page-panel {
 .props-pages {
   display: grid;
   width: 100%;
+  flex: 1 1 auto;
+  align-content: center;
 }
 .props-page {
   grid-area: 1 / 1;
@@ -2689,53 +2695,33 @@ main.fullscreen .pdf-page-panel {
 .props-pages.no-motion .props-page {
   transition: none;
 }
-.props-pager {
+.props-page-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  align-self: center;
   margin-left: auto;
-  margin-right: 2px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  border: 0.5px solid var(--bg-elevated);
-  background: rgba(255, 255, 255, 0.04);
-}
-.props-pager-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
+  padding: 1px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s,
-    transform 0.15s ease;
-}
-.props-pager-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-primary);
-}
-.props-pager-btn:active:not(:disabled) {
-  transform: scale(0.94);
-}
-.props-pager-btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.props-pager-count {
-  min-width: 24px;
-  text-align: center;
-  font-size: 10.5px;
-  line-height: 14px;
   color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  line-height: 13px;
+  font-family: var(--font-family);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.props-page-switch:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+}
+.props-page-switch svg {
+  flex-shrink: 0;
 }
 .props-row {
   display: flex;
@@ -2806,6 +2792,7 @@ main.fullscreen .pdf-page-panel {
   border: 0.5px solid var(--bg-elevated);
   border-radius: 10px;
   padding: 8px;
+  flex-shrink: 0;
   background: color-mix(
     in srgb,
     var(--bg-primary) var(--menu-opacity),
@@ -3383,6 +3370,7 @@ main.fullscreen .pdf-page-panel {
   padding-right: 48px;
   border-bottom: 0.5px solid var(--bg-elevated);
   position: relative;
+  flex-shrink: 0;
 }
 .props-header-bar > svg {
   color: var(--yellow-soft);

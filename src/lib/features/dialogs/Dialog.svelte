@@ -370,18 +370,6 @@
 
     if (isVideo) {
       add(
-        "dimensions",
-        t("dialogs.dialog.properties.dimensions"),
-        fileDimensions,
-        "dimensions",
-      );
-      add(
-        "duration",
-        t("dialogs.dialog.properties.duration"),
-        durationDisplay,
-        "clock",
-      );
-      add(
         "frameRate",
         t("dialogs.dialog.properties.frameRate"),
         showValue(mediaProps?.frame_rate),
@@ -3069,51 +3057,6 @@
           <p class="delete-title">{t("dialogs.dialog.properties.title")}</p>
           <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
         </div>
-        {#if hasMediaPage}
-          <div class="props-pager">
-            <button
-              class="props-pager-btn"
-              disabled={!showMediaPage}
-              aria-label={t("dialogs.dialog.properties.previousPage")}
-              title={t("dialogs.dialog.properties.previousPage")}
-              onclick={() => goToPage("general")}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg
-              >
-            </button>
-            <span class="props-pager-count"
-              >{showMediaPage ? "2" : "1"} / 2</span
-            >
-            <button
-              class="props-pager-btn"
-              disabled={showMediaPage}
-              aria-label={t("dialogs.dialog.properties.nextPage")}
-              title={t("dialogs.dialog.properties.nextPage")}
-              onclick={() => goToPage("media")}
-            >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg
-              >
-            </button>
-          </div>
-        {/if}
         <button
           class="dialog-close-x"
           onclick={closeProperties}
@@ -3166,6 +3109,35 @@
                 {t("dialogs.dialog.properties.type")}
               </span>
               <span class="props-v">{fileTypeValue()}</span>
+              {#if hasMediaPage}
+                <button
+                  class="props-page-switch"
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    goToPage("media");
+                  }}
+                  onkeydown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      goToPage("media");
+                    }
+                  }}
+                >
+                  {t("dialogs.dialog.properties.pageMedia")}
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg
+                  >
+                </button>
+              {/if}
             </div>
             {#if isPdf}
               <div
@@ -3230,74 +3202,65 @@
                 </span>
                 <span class="props-v">{pdfPageCount}</span>
               </div>
-              {#if pdfPageSize}
-                <div
-                  class="props-row"
-                  onclick={() => copyPropValue(pdfPageSize)}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      copyPropValue(pdfPageSize);
-                    }
-                  }}
-                  role="button"
-                  tabindex="0"
-                >
-                  <span class="props-k">
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
+              <div
+                class="props-row"
+                onclick={() => copyPropValue(pdfPageSize)}
+                onkeydown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    copyPropValue(pdfPageSize);
+                  }
+                }}
+                role="button"
+                tabindex="0"
+              >
+                <span class="props-k">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    ><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg
+                  >
+                  {t("dialogs.dialog.properties.pageSize")}
+                </span>
+                <span class="props-v">{pdfPageSize}</span>
+              </div>
+              <div
+                class="props-row"
+                onclick={() => copyPropValue(pdfVersion)}
+                onkeydown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    copyPropValue(pdfVersion);
+                  }
+                }}
+                role="button"
+                tabindex="0"
+              >
+                <span class="props-k">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    ><circle cx="12" cy="12" r="9" /><path
+                      d="M12 10.5V16"
                       stroke-linecap="round"
-                      stroke-linejoin="round"
-                      ><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg
-                    >
-                    {t("dialogs.dialog.properties.pageSize")}
-                  </span>
-                  <span class="props-v">{pdfPageSize}</span>
-                </div>
-              {/if}
-              {#if pdfVersion}
-                <div
-                  class="props-row"
-                  onclick={() => copyPropValue(pdfVersion)}
-                  onkeydown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      copyPropValue(pdfVersion);
-                    }
-                  }}
-                  role="button"
-                  tabindex="0"
-                >
-                  <span class="props-k">
-                    <svg
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      ><circle cx="12" cy="12" r="9" /><path
-                        d="M12 10.5V16"
-                        stroke-linecap="round"
-                      /><circle
-                        cx="12"
-                        cy="7.5"
-                        r="1"
-                        fill="currentColor"
-                      /></svg
-                    >
-                    > {t("dialogs.dialog.properties.version")}
-                  </span>
-                  <span class="props-v">{pdfVersion}</span>
-                </div>
-              {/if}
+                    /><circle cx="12" cy="7.5" r="1" fill="currentColor" /></svg
+                  >
+                  > {t("dialogs.dialog.properties.version")}
+                </span>
+                <span class="props-v">{pdfVersion}</span>
+              </div>
             {:else if isComic}
               <div
                 class="props-row"
@@ -3359,6 +3322,79 @@
                   <span class="props-v">{comicPageSize}</span>
                 </div>
               {/if}
+              <div
+                class="props-row"
+                onclick={() => copyPropValue(fileExt().toUpperCase())}
+                onkeydown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    copyPropValue(fileExt().toUpperCase());
+                  }
+                }}
+                role="button"
+                tabindex="0"
+              >
+                <span class="props-k">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    ><path
+                      d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"
+                    /></svg
+                  >
+                  {t("dialogs.dialog.properties.archive")}
+                </span>
+                <span class="props-v">{fileExt().toUpperCase()}</span>
+              </div>
+              <div
+                class="props-row"
+                onclick={() =>
+                  copyPropValue(fileExt() === "cbz" ? "ZIP" : "RAR")}
+                onkeydown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    copyPropValue(fileExt() === "cbz" ? "ZIP" : "RAR");
+                  }
+                }}
+                role="button"
+                tabindex="0"
+              >
+                <span class="props-k">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    ><rect
+                      x="2"
+                      y="3"
+                      width="20"
+                      height="14"
+                      rx="2"
+                      ry="2"
+                    /><line x1="8" y1="21" x2="16" y2="21" /><line
+                      x1="12"
+                      y1="17"
+                      x2="12"
+                      y2="21"
+                    /></svg
+                  >
+                  {t("dialogs.dialog.properties.compression")}
+                </span>
+                <span class="props-v"
+                  >{fileExt() === "cbz" ? "ZIP" : "RAR"}</span
+                >
+              </div>
             {:else}
               <div
                 class="props-row"
@@ -3553,7 +3589,7 @@
                 </span>
               </div>
             {/if}
-            {#if !isPdf && !isComic}
+            {#if !isPdf && !isComic && !isVideo}
               <div
                 class="props-row"
                 onclick={() =>
@@ -3609,51 +3645,6 @@
                     ? t("dialogs.dialog.properties.loading")
                     : colorValue()}
                 </span>
-              </div>
-            {/if}
-            {#if isVideo}
-              <div
-                class="props-row"
-                onclick={() =>
-                  copyPropValue(
-                    mediaPropsLoading
-                      ? t("dialogs.dialog.properties.loading")
-                      : showValue(mediaProps?.frame_rate),
-                  )}
-                onkeydown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    copyPropValue(
-                      mediaPropsLoading
-                        ? t("dialogs.dialog.properties.loading")
-                        : showValue(mediaProps?.frame_rate),
-                    );
-                  }
-                }}
-                role="button"
-                tabindex="0"
-              >
-                <span class="props-k">
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    ><polygon
-                      points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"
-                    /></svg
-                  >
-                  {t("dialogs.dialog.properties.frameRate")}
-                </span>
-                <span class="props-v"
-                  >{mediaPropsLoading
-                    ? t("dialogs.dialog.properties.loading")
-                    : showValue(mediaProps?.frame_rate)}</span
-                >
               </div>
             {/if}
             <div
@@ -3850,7 +3841,7 @@
               inert={!showMediaPage}
               aria-hidden={!showMediaPage}
             >
-              {#each mediaRows as row (row.key)}
+              {#each mediaRows as row, index (row.key)}
                 <div
                   class="props-row"
                   onclick={() => copyPropValue(row.value)}
@@ -3879,6 +3870,36 @@
                     {row.label}
                   </span>
                   <span class="props-v">{row.value}</span>
+                  {#if index === 0}
+                    <button
+                      class="props-page-switch"
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        goToPage("general");
+                      }}
+                      onkeydown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          goToPage("general");
+                        }
+                      }}
+                    >
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                        ><polyline points="15 18 9 12 15 6" /></svg
+                      >
+                      {t("dialogs.dialog.properties.pageGeneral")}
+                    </button>
+                  {/if}
                 </div>
               {/each}
             </div>
