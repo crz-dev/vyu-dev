@@ -6,6 +6,7 @@
   import { queue } from "$lib/features/media/queue.svelte";
   import { saveQueueAsPlaylist } from "$lib/features/playlists/playlistActions";
   import { getFileName, getParentFolder } from "$lib/services/files";
+  import { library } from "$lib/features/library/library.svelte";
   import { showToast } from "$lib/components/toast.svelte";
   import Marquee from "$lib/components/Marquee.svelte";
   import RangeSlider from "$lib/components/RangeSlider.svelte";
@@ -481,13 +482,13 @@
               >
                 <Marquee
                   class="queue-row-name"
-                  text={getFileName(path)}
+                  text={library.displayFileName(getFileName(path))}
                   scrollOnHover
                   truncateMiddle
                 />
                 <Marquee
                   class="queue-row-folder"
-                  text={folderLabel(path)}
+                  text={library.displayFolderName(folderLabel(path))}
                   scrollOnHover
                   truncateMiddle
                 />

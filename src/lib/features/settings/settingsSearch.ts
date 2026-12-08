@@ -341,7 +341,9 @@ const SETTINGS_SEARCH_ALIASES: Record<string, string[]> = {
   "privacy mode": ["privacy", "blur", "hide", "secret", "private", "mask"],
   "blur strength": ["blur", "privacy", "strength", "amount", "intensity"],
   "hide file names": ["privacy", "hide", "names", "filename", "mask"],
-  "reveal on hover": ["privacy", "hover", "reveal", "show", "names"],
+  "hide metadata": ["privacy", "hide", "metadata", "exif", "gps", "tags"],
+  "hide paths": ["privacy", "hide", "paths", "folders", "breadcrumbs"],
+  "reveal on hover": ["privacy", "hover", "click", "reveal", "show", "names"],
 
   "always on top": ["top", "topmost", "overlay", "pin", "window", "float"],
   "hardware acceleration": [

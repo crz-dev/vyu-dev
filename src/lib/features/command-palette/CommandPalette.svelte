@@ -16,6 +16,7 @@
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import { getFileName } from "$lib/services/files";
+  import { library } from "$lib/features/library/library.svelte";
 
   interface EntryItem {
     kind: "action" | "command";
@@ -325,7 +326,9 @@
     }}
     onclick={() => run(item)}
   >
-    <span class="command-palette-label">{item.name}</span>
+    <span class="command-palette-label"
+      >{library.displayFileName(item.name)}</span
+    >
   </div>
 {/snippet}
 

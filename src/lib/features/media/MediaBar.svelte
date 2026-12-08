@@ -912,7 +912,7 @@
             {:else if fileDimensions && fileSize}
               {fileDimensions} · {fileSize}
             {:else if !fileInfoLoading && fileName !== t("media.player.noFileOpen")}
-              {fileName}
+              {library.displayFileName(fileName)}
             {/if}
           </button>
         {/if}

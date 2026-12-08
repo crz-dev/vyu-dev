@@ -222,7 +222,8 @@
     }
   });
 
-  function handleClick(index: number) {
+  function handleClick(index: number, path: string) {
+    if (library.handlePrivacyClick(path)) return;
     if (index === currentIndex) return;
     onSelect(index);
   }
@@ -279,10 +280,11 @@
         class:active={item.index === currentIndex}
         class:queued={queue.has(item.path)}
         class:privacy-blur={library.privacyMode}
+        class:privacy-revealed={library.isPrivacyRevealed(item.path)}
         data-path={item.path}
         data-index={item.index}
         style="width: {ITEM_W}px; height: {ITEM_W}px;"
-        onclick={() => handleClick(item.index)}
+        onclick={() => handleClick(item.index, item.path)}
         oncontextmenu={(e) => handleQueueToggle(e, item.path)}
         aria-label={t("menus.thumbnail.openFile")}
       >

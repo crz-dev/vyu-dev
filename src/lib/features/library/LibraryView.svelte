@@ -47,7 +47,7 @@
   } from "$lib/features/media/api";
   import { formatBytes } from "$lib/shared/formatBytes";
   import { showToast } from "$lib/components/toast.svelte";
-  import { maskFileName } from "$lib/shared/privacy";
+  import { maskFileName, maskLabel } from "$lib/shared/privacy";
   import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
   import { queue } from "$lib/features/media/queue.svelte";
   import { saveLastDialogSection } from "$lib/services/storage";
@@ -293,9 +293,84 @@
   }
 
   function displayName(path: string): string {
-    return library.privacyMode && library.privacyHideNames
-      ? maskFileName(path)
-      : getFileName(path);
+    if (!library.privacyMode || !library.privacyHideNames) {
+      return getFileName(path);
+    }
+    return library.isPrivacyRevealed(path)
+      ? getFileName(path)
+      : maskFileName(path);
+  }
+
+  function displayFolderName(path: string, label = getFileName(path)): string {
+    if (!library.privacyMode || !library.privacyHidePaths) return label;
+    return library.isPrivacyRevealed(path) ? label : maskLabel(label);
+  }
+
+  function displayCollectionName(path: string, label: string): string {
+    if (!library.privacyMode || !library.privacyHideNames) return label;
+    return library.isPrivacyRevealed(path) ? label : maskLabel(label);
+  }
+
+  function privacyPathFromEvent(event: Event): string | null {
+    const target = event.target;
+    if (!(target instanceof Element)) return null;
+    return target.closest<HTMLElement>("[data-path]")?.dataset.path ?? null;
+  }
+
+  function handlePrivacyHover(event: MouseEvent) {
+    if (!library.privacyMode || !library.privacyRevealHover) return;
+    const path = privacyPathFromEvent(event);
+    if (path) library.revealPrivacyPath(path);
+  }
+
+  function handlePrivacyLeave(event: MouseEvent) {
+    if (!library.privacyMode || !library.privacyRevealHover) return;
+    const path = privacyPathFromEvent(event);
+    if (!path) return;
+    const related = event.relatedTarget;
+    const next =
+      related instanceof Element
+        ? related.closest<HTMLElement>("[data-path]")?.dataset.path
+        : null;
+    if (next !== path) library.clearPrivacyReveal();
+  }
+
+  function handlePrivacyFocus(event: FocusEvent) {
+    if (!library.privacyMode || !library.privacyRevealHover) return;
+    const path = privacyPathFromEvent(event);
+    if (path) library.revealPrivacyPath(path);
+  }
+
+  function handlePrivacyBlur(event: FocusEvent) {
+    if (!library.privacyMode || !library.privacyRevealHover) return;
+    const path = privacyPathFromEvent(event);
+    if (!path) return;
+    const related = event.relatedTarget;
+    const next =
+      related instanceof Element
+        ? related.closest<HTMLElement>("[data-path]")?.dataset.path
+        : null;
+    if (next !== path) library.clearPrivacyReveal();
+  }
+
+  function handlePrivacyClickCapture(event: MouseEvent) {
+    if (!library.privacyMode || library.privacyRevealHover) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const cell = target.closest<HTMLElement>("[data-path]");
+    const path = cell?.dataset.path;
+    if (!cell || !path) return;
+    const control = target.closest(
+      "button, input, select, textarea, [role='button'], [role='checkbox'], [role='menuitem']",
+    );
+    if (control && control !== cell) return;
+    const hasPreview = !!cell.querySelector("img");
+    if (!hasPreview && !library.privacyHideNames && !library.privacyHidePaths) {
+      return;
+    }
+    if (!library.handlePrivacyClick(path)) return;
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   function densityMap(
@@ -2589,7 +2664,7 @@
       {/if}
     </div>
   {/if}
-  {#if resumeAt !== null}
+  {#if resumeAt !== null && !(library.privacyMode && library.privacyHideMetadata)}
     <div class="library-resume-badge">
       {t("library.tile.resume", { time: formatTime(resumeAt) })}
     </div>
@@ -2600,7 +2675,9 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class={className}
+    class:privacy-revealed={library.isPrivacyRevealed(path)}
     {style}
+    data-path={path}
     role="button"
     tabindex="0"
     onclick={() => navigateToFolder(path)}
@@ -2625,16 +2702,23 @@
         d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
       />
     </svg>
-    <div class="library-subfolder-name">{getFileName(path)}</div>
+    <div class="library-subfolder-name">{displayFolderName(path)}</div>
   </div>
 {/snippet}
 
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions a11y_mouse_events_have_key_events -->
 <div
   class="library-view"
   tabindex="-1"
   bind:this={viewEl}
   onkeydown={handleKeydown}
+  onmouseover={handlePrivacyHover}
+  onmouseout={handlePrivacyLeave}
+  onfocus={handlePrivacyFocus}
+  onblur={handlePrivacyBlur}
+  onfocusin={handlePrivacyFocus}
+  onfocusout={handlePrivacyBlur}
+  onclickcapture={handlePrivacyClickCapture}
   onclick={() => {
     confirmRename();
     closeLibCtxMenu();
@@ -2699,6 +2783,7 @@
             <button
               class="library-breadcrumb-segment"
               class:active={i === breadcrumb.length - 1}
+              data-path={seg.path ?? undefined}
               onclick={() =>
                 seg.path === null
                   ? library.closeCollection()
@@ -2721,7 +2806,13 @@
                   /></svg
                 >
               {/if}
-              {seg.label}
+              {i === 0
+                ? seg.label
+                : i === 1 && seg.path
+                  ? displayCollectionName(seg.path, seg.label)
+                  : seg.path
+                    ? displayFolderName(seg.path, seg.label)
+                    : seg.label}
               {#if i === breadcrumb.length - 1}
                 <span class="library-header-count">({collectionItemCount})</span
                 >
@@ -2849,6 +2940,7 @@
             <button
               class="library-breadcrumb-segment"
               class:active={i === libraryBreadcrumb.length - 1}
+              data-path={seg.path}
               onclick={() =>
                 i === libraryBreadcrumb.length - 1
                   ? invokeOpenDirectory(seg.path)
@@ -2877,7 +2969,10 @@
                   /></svg
                 >
               {/if}
-              {i === 0 ? libraryRootName : seg.label}
+              {displayFolderName(
+                seg.path,
+                i === 0 ? libraryRootName : seg.label,
+              )}
             </button>
           {/each}
         {:else}
@@ -2904,8 +2999,9 @@
           >
           <button
             class="library-breadcrumb-segment active"
+            data-path={libraryDirPath}
             onclick={() => invokeOpenDirectory(libraryDirPath!)}
-            >{libraryRootName}
+            >{displayFolderName(libraryDirPath, libraryRootName)}
             <span class="library-header-count">({displayFiles.length})</span
             ></button
           >
@@ -3226,6 +3322,7 @@
                         class:queued={queue.has(path)}
                         class:names-on={library.namesOn}
                         class:privacy-blur={library.privacyMode}
+                        class:privacy-revealed={library.isPrivacyRevealed(path)}
                         data-path={path}
                         role="button"
                         tabindex="0"
@@ -3430,6 +3527,9 @@
                           class:queued={queue.has(path)}
                           class:names-on={library.namesOn}
                           class:privacy-blur={library.privacyMode}
+                          class:privacy-revealed={library.isPrivacyRevealed(
+                            path,
+                          )}
                           data-path={path}
                           role="button"
                           tabindex="0"
@@ -3603,6 +3703,7 @@
                         class:queued={queue.has(path)}
                         class:names-on={library.namesOn}
                         class:privacy-blur={library.privacyMode}
+                        class:privacy-revealed={library.isPrivacyRevealed(path)}
                         data-path={path}
                         role="button"
                         tabindex="0"
@@ -3797,6 +3898,7 @@
                       class:queued={queue.has(path)}
                       class:names-on={library.namesOn}
                       class:privacy-blur={library.privacyMode}
+                      class:privacy-revealed={library.isPrivacyRevealed(path)}
                       data-path={path}
                       role="button"
                       tabindex="0"
@@ -4129,6 +4231,7 @@
                         class:queued={queue.has(path)}
                         class:even={idx % 2 === 0}
                         class:privacy-blur={library.privacyMode}
+                        class:privacy-revealed={library.isPrivacyRevealed(path)}
                         data-path={path}
                         role="button"
                         tabindex="0"
@@ -4253,7 +4356,11 @@
                           {stat?.size != null ? formatFileSize(stat.size) : ""}
                         </span>
                         <span class="list-col list-col-date">
-                          {stat?.mtime_ms ? formatDate(stat.mtime_ms) : ""}
+                          {library.privacyMode && library.privacyHideMetadata
+                            ? ""
+                            : stat?.mtime_ms
+                              ? formatDate(stat.mtime_ms)
+                              : ""}
                         </span>
                         <span class="list-col list-col-type"
                           >{getExt(path)}</span
@@ -4558,6 +4665,8 @@
                     class:collect-mode={library.collectMode}
                     class:renaming={renamingPath === col.path}
                     class:privacy-blur={library.privacyMode}
+                    class:privacy-revealed={library.isPrivacyRevealed(col.path)}
+                    data-path={col.path}
                     role="button"
                     tabindex="0"
                     onclick={() => {
@@ -4634,7 +4743,7 @@
                           }}
                         />
                       {:else}
-                        {col.name}
+                        {displayCollectionName(col.path, col.name)}
                       {/if}
                     </div>
                     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -5323,7 +5432,7 @@
               <button class="library-dialog-thumb-btn" onclick={pickThumbnail}>
                 {#if newCollectionThumbnail}
                   <span class="library-dialog-thumb-name"
-                    >{getFileName(newCollectionThumbnail)}</span
+                    >{displayName(newCollectionThumbnail)}</span
                   >
                 {:else}
                   <svg

@@ -85,7 +85,7 @@
     showFilenameTooltip,
     hideFilenameTooltip,
   } from "$lib/services/filenameTooltip";
-  import { obscurePath } from "$lib/shared/privacy";
+  import { maskFileName, maskLabel } from "$lib/shared/privacy";
   import { library } from "$lib/features/library/library.svelte";
   import { showValue } from "$lib/services/clipboard";
   import { isDiscPath } from "$lib/shared/mediaKind";
@@ -1202,17 +1202,25 @@
       const background = backgroundAudio.active;
       const mediaEl = background ? null : getMediaEl();
       const hasMedia = background || isVideo || isAudio;
-      const useTags = !background && isAudio;
+      const hideMetadata = library.privacyMode && library.privacyHideMetadata;
+      const hideNames = library.privacyMode && library.privacyHideNames;
+      const useTags = !background && isAudio && !hideMetadata;
+      const rawTitle = background
+        ? backgroundAudio.name
+        : useTags && audioTags.title
+          ? audioTags.title
+          : fileName;
       return {
         hasMedia,
         path: background ? backgroundAudio.path : filePath,
-        title: background
-          ? backgroundAudio.name
-          : useTags && audioTags.title
-            ? audioTags.title
-            : fileName,
+        title: hideNames
+          ? useTags
+            ? maskLabel(rawTitle)
+            : maskFileName(rawTitle)
+          : rawTitle,
         artist: useTags ? (audioTags.artist ?? "") : "",
         album: useTags ? (audioTags.album ?? "") : "",
+        hideThumbnail: hideMetadata,
         mediaType: background || !isVideo ? "audio" : "video",
         playing: background
           ? backgroundAudio.playing
@@ -1278,6 +1286,9 @@
     void backgroundAudio.active;
     void backgroundAudio.playing;
     void backgroundAudio.path;
+    void library.privacyMode;
+    void library.privacyHideNames;
+    void library.privacyHideMetadata;
     void queue.length;
     void queue.canGoPrevious;
     void currentIndex;
@@ -2355,10 +2366,7 @@
     navigate,
     startDrag,
     showFilenameTooltip: (e: MouseEvent) =>
-      showFilenameTooltip(
-        e,
-        library.privacyMode ? obscurePath(filePath) : filePath,
-      ),
+      showFilenameTooltip(e, library.displayPath(filePath)),
     hideFilenameTooltip,
     closeFile,
     openFileDialog,

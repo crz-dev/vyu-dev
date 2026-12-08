@@ -2,6 +2,7 @@
   import CropOverlay from "$lib/features/editing/CropOverlay.svelte";
   import DrawOverlay from "$lib/features/markup/DrawOverlay.svelte";
   import OcrTextLayer from "./OcrTextLayer.svelte";
+  import { library } from "$lib/features/library/library.svelte";
 
   let {
     fileSrc,
@@ -47,7 +48,7 @@
         <img
           bind:this={imageEl}
           src={fileSrc}
-          alt={fileName}
+          alt={library.displayFileName(fileName)}
           decoding="async"
           onload={onImageLoad}
           onerror={onImageError}

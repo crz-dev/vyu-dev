@@ -2,6 +2,7 @@
   import { debugPrefs } from "$lib/features/debug/debugPrefs.svelte";
   import { menuStore } from "$lib/features/menus/menuVisibility.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { library } from "$lib/features/library/library.svelte";
 
   const t = locale.t;
 
@@ -152,8 +153,15 @@
           ? `${(heapLimit / 1024 / 1024).toFixed(0)} MB`
           : t("settings.debug.status.dash")}</strong
       >
-      <span>{t("settings.debug.overlay.file")}</span><strong title={filePath}
-        >{shortPath(filePath)}</strong
+      <span>{t("settings.debug.overlay.file")}</span><strong
+        title={library.privacyMode &&
+        (library.privacyHidePaths || library.privacyHideNames)
+          ? library.displayPath(filePath)
+          : filePath}
+        >{library.privacyMode &&
+        (library.privacyHidePaths || library.privacyHideNames)
+          ? library.displayPath(filePath)
+          : shortPath(filePath)}</strong
       >
       <span>{t("settings.debug.overlay.type")}</span>
       <strong
@@ -196,8 +204,9 @@
       >
       <span>{t("settings.debug.overlay.viewport")}</span>
       <strong>{viewportWidth} × {viewportHeight}</strong>
-      <span>{t("settings.debug.overlay.name")}</span><strong title={fileName}
-        >{fileName}</strong
+      <span>{t("settings.debug.overlay.name")}</span><strong
+        title={library.displayFileName(fileName)}
+        >{library.displayFileName(fileName)}</strong
       >
     </div>
   </div>

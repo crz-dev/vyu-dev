@@ -213,6 +213,48 @@
     </SettingsRow>
 
     <SettingsRow
+      label={t("settings.library.privacy.hidePaths.label")}
+      hint={t("settings.library.privacy.hidePaths.hint")}
+      subrow
+      open={library.privacyMode}
+    >
+      {#snippet control()}
+        <label class="toggle-row">
+          <input
+            type="checkbox"
+            checked={library.privacyHidePaths}
+            onchange={(e) =>
+              library.setPrivacyHidePaths(e.currentTarget.checked)}
+          />
+          <span class="toggle-track" class:on={library.privacyHidePaths}
+            ><span class="toggle-thumb"></span></span
+          >
+        </label>
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.library.privacy.hideMetadata.label")}
+      hint={t("settings.library.privacy.hideMetadata.hint")}
+      subrow
+      open={library.privacyMode}
+    >
+      {#snippet control()}
+        <label class="toggle-row">
+          <input
+            type="checkbox"
+            checked={library.privacyHideMetadata}
+            onchange={(e) =>
+              library.setPrivacyHideMetadata(e.currentTarget.checked)}
+          />
+          <span class="toggle-track" class:on={library.privacyHideMetadata}
+            ><span class="toggle-thumb"></span></span
+          >
+        </label>
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
       label={t("settings.library.privacy.revealHover.label")}
       hint={t("settings.library.privacy.revealHover.hint")}
       subrow

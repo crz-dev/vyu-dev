@@ -7,6 +7,7 @@
   import type { SortMode } from "$lib/shared/constants";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { library } from "$lib/features/library/library.svelte";
   import { windowState } from "$lib/features/menus/windowState.svelte";
 
   const t = locale.t;
@@ -205,7 +206,11 @@
       style="position: fixed; top: 0; left: 0; right: 0; z-index: 200;"
     >
       <span class="fs-filename"
-        ><Marquee text={fileName} scrollOnHover class="fs-marquee" /></span
+        ><Marquee
+          text={library.displayFileName(fileName)}
+          scrollOnHover
+          class="fs-marquee"
+        /></span
       >
       <div class="fs-window-controls">
         <button
@@ -383,7 +388,11 @@
     >
       <div class="fs-topbar">
         <span class="fs-filename"
-          ><Marquee text={fileName} scrollOnHover class="fs-marquee" /></span
+          ><Marquee
+            text={library.displayFileName(fileName)}
+            scrollOnHover
+            class="fs-marquee"
+          /></span
         >
         <div class="fs-window-controls">
           <button

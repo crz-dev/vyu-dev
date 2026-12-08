@@ -20,6 +20,7 @@ export interface MediaSessionSnapshot {
   playbackRate: number;
   canNext: boolean;
   canPrevious: boolean;
+  hideThumbnail: boolean;
 }
 
 export interface MediaSessionDeps {
@@ -45,6 +46,7 @@ function createMediaSession(deps: MediaSessionDeps) {
   let lastPayloadKey = "";
   let lastPath = "";
   let thumbnailPath: string | null = null;
+  let hideThumbnail = false;
   let thumbnailRequest = 0;
   let cleared = true;
   let unlisteners: UnlistenFn[] = [];
@@ -100,7 +102,11 @@ function createMediaSession(deps: MediaSessionDeps) {
     }
 
     cleared = false;
-    if (snapshot.path !== lastPath) {
+    hideThumbnail = snapshot.hideThumbnail;
+    if (snapshot.hideThumbnail) {
+      thumbnailPath = null;
+      lastPath = "";
+    } else if (snapshot.path !== lastPath) {
       lastPath = snapshot.path;
       thumbnailPath = null;
       void loadThumbnail(snapshot.path, snapshot.mediaType);
@@ -139,10 +145,12 @@ function createMediaSession(deps: MediaSessionDeps) {
 
   async function loadThumbnail(path: string, mediaType: "audio" | "video") {
     const request = ++thumbnailRequest;
-    if (!path || mediaType !== "audio" || isDiscPath(path)) return;
+    if (!path || mediaType !== "audio" || isDiscPath(path) || hideThumbnail) {
+      return;
+    }
     try {
       const cover = await invokeExtractCoverArt(path);
-      if (request !== thumbnailRequest) return;
+      if (request !== thumbnailRequest || hideThumbnail) return;
       thumbnailPath = cover;
       requestPush(true);
     } catch {

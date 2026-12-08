@@ -1,5 +1,6 @@
 <script lang="ts">
   import { backgroundAudio } from "$lib/features/media/backgroundAudio.svelte";
+  import { library } from "$lib/features/library/library.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
   const t = locale.t;
@@ -41,7 +42,9 @@
   </button>
   <div class="now-playing-info">
     <span class="now-playing-label">{t("shell.audio.playing")}</span>
-    <span class="now-playing-name">{backgroundAudio.name}</span>
+    <span class="now-playing-name"
+      >{library.displayFileName(backgroundAudio.name)}</span
+    >
   </div>
   <button
     class="now-playing-btn now-playing-close"

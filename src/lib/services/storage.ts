@@ -1549,17 +1549,39 @@ export function savePrivacyBlur(px: number): void {
 }
 
 export function loadPrivacyHideNames(): boolean {
-  return localStorage.getItem("vyu-privacy-hide-names") === "true";
+  const value = localStorage.getItem("vyu-privacy-hide-names");
+  if (value === null) return true;
+  return value === "true";
 }
 
 export function savePrivacyHideNames(enabled: boolean): void {
   localStorage.setItem("vyu-privacy-hide-names", String(enabled));
 }
 
+export function loadPrivacyHidePaths(): boolean {
+  const value = localStorage.getItem("vyu-privacy-hide-paths");
+  if (value === null) return true;
+  return value === "true";
+}
+
+export function savePrivacyHidePaths(enabled: boolean): void {
+  localStorage.setItem("vyu-privacy-hide-paths", String(enabled));
+}
+
+export function loadPrivacyHideMetadata(): boolean {
+  const value = localStorage.getItem("vyu-privacy-hide-metadata");
+  if (value === null) return true;
+  return value === "true";
+}
+
+export function savePrivacyHideMetadata(enabled: boolean): void {
+  localStorage.setItem("vyu-privacy-hide-metadata", String(enabled));
+}
+
 export function loadPrivacyRevealHover(): boolean {
-  const v = localStorage.getItem("vyu-privacy-reveal-hover");
-  if (v === null) return true;
-  return v === "true";
+  const value = localStorage.getItem("vyu-privacy-reveal-hover");
+  if (value === null) return false;
+  return value === "true";
 }
 
 export function savePrivacyRevealHover(enabled: boolean): void {
@@ -2140,6 +2162,8 @@ const PROFILE_LIBRARY_KEYS = new Set([
   "vyu-privacy-mode",
   "vyu-privacy-blur",
   "vyu-privacy-hide-names",
+  "vyu-privacy-hide-paths",
+  "vyu-privacy-hide-metadata",
   "vyu-privacy-reveal-hover",
   "vyu-system-last-file",
 ]);
@@ -2161,6 +2185,8 @@ const PROFILE_ACCESSIBILITY_KEYS = new Set([
   "vyu-privacy-mode",
   "vyu-privacy-blur",
   "vyu-privacy-hide-names",
+  "vyu-privacy-hide-paths",
+  "vyu-privacy-hide-metadata",
   "vyu-privacy-reveal-hover",
   "vyu-recents-disabled",
   "vyu-seek-step",
