@@ -570,66 +570,6 @@ pub fn set_wallpaper(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn set_lock_screen(path: String) -> Result<(), String> {
-    let p = PathBuf::from(&path);
-    if !p.exists() {
-        return Err("File does not exist".into());
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let local_app = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| {
-            std::env::var("USERPROFILE").unwrap_or_default() + "\\AppData\\Local"
-        });
-        let wallpapers_dir = PathBuf::from(&local_app).join("vyu").join("wallpapers");
-        fs::create_dir_all(&wallpapers_dir)
-            .map_err(|e| format!("Failed to create wallpapers dir: {e}"))?;
-        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
-        let dest = wallpapers_dir.join(format!("lockscreen.{ext}"));
-        fs::copy(&p, &dest).map_err(|e| format!("Failed to copy image: {e}"))?;
-
-        let wide_dest = windows::core::HSTRING::from(dest.to_string_lossy().to_string());
-        unsafe {
-            let mut key = Default::default();
-            let open_err = windows::Win32::System::Registry::RegOpenKeyExW(
-                windows::Win32::System::Registry::HKEY_CURRENT_USER,
-                windows::core::w!(r"Software\Microsoft\Windows\CurrentVersion\Lock Screen"),
-                Some(0),
-                windows::Win32::System::Registry::KEY_SET_VALUE,
-                &mut key,
-            );
-            if open_err.0 != 0 {
-                return Err(format!(
-                    "Failed to open registry key: error {:#x}",
-                    open_err.0
-                ));
-            }
-
-            let data_bytes =
-                std::slice::from_raw_parts(wide_dest.as_ptr() as *const u8, wide_dest.len() * 2);
-            let set_err = windows::Win32::System::Registry::RegSetValueExW(
-                key,
-                windows::core::w!("Wallpaper"),
-                Some(0),
-                windows::Win32::System::Registry::REG_SZ,
-                Some(data_bytes),
-            );
-            let _ = windows::Win32::System::Registry::RegCloseKey(key);
-            if set_err.0 != 0 {
-                return Err(format!(
-                    "Failed to set registry value: error {:#x}",
-                    set_err.0
-                ));
-            }
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        return Err("Setting lock screen is only supported on Windows.".into());
-    }
-    Ok(())
-}
-
-#[tauri::command]
 pub fn create_desktop_shortcut(path: String) -> Result<(), String> {
     let p = canonicalize_path(&path)?;
     #[cfg(target_os = "windows")]

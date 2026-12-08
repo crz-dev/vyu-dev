@@ -15,7 +15,6 @@
     invokePrintFile,
     invokeSendBluetooth,
     invokeSetWallpaper,
-    invokeSetLockScreen,
     invokeCreateDesktopShortcut,
     invokeOpenDefaultApp,
     invokeShareFile,
@@ -1013,7 +1012,14 @@
   }
 
   function shareTipDelegation(node: HTMLElement) {
+    let keyboardNavigation = false;
+    function markKeyboardNavigation() {
+      keyboardNavigation = true;
+    }
     function show(event: Event) {
+      // Opening a dialog focuses its first control; don't surface that
+      // programmatic focus as a tooltip. Keyboard traversal should still show it.
+      if (event.type === "focusin" && !keyboardNavigation) return;
       const target = shareTipTarget(event);
       if (!target || target === relatedShareTipTarget(event)) return;
       const text = target.dataset.shareTip;
@@ -1035,12 +1041,14 @@
     node.addEventListener("mouseout", hide);
     node.addEventListener("focusin", show);
     node.addEventListener("focusout", hide);
+    node.addEventListener("keydown", markKeyboardNavigation);
     return {
       destroy() {
         node.removeEventListener("mouseover", show);
         node.removeEventListener("mouseout", hide);
         node.removeEventListener("focusin", show);
         node.removeEventListener("focusout", hide);
+        node.removeEventListener("keydown", markKeyboardNavigation);
         hideFloatingTooltip(SHARE_ACTION_TOOLTIP_ID);
       },
     };
@@ -1077,12 +1085,7 @@
       // Preserving the source timestamp is best-effort.
     }
   }
-  type ShareConfirmKind =
-    | "browser"
-    | "wallpaper"
-    | "lockScreen"
-    | "desktop"
-    | "gifLimit";
+  type ShareConfirmKind = "browser" | "wallpaper" | "desktop" | "gifLimit";
 
   let shareConverting = $state(false);
   let pdfSaving = $state(false);
@@ -1248,13 +1251,11 @@
       ? t("dialogs.dialog.share.confirm.browserTitle")
       : shareConfirm === "wallpaper"
         ? t("dialogs.dialog.share.confirm.wallpaperTitle")
-        : shareConfirm === "lockScreen"
-          ? t("dialogs.dialog.share.confirm.lockScreenTitle")
-          : shareConfirm === "desktop"
-            ? t("dialogs.dialog.share.confirm.desktopTitle")
-            : shareConfirm === "gifLimit"
-              ? t("dialogs.dialog.share.confirm.gifLimitTitle")
-              : "",
+        : shareConfirm === "desktop"
+          ? t("dialogs.dialog.share.confirm.desktopTitle")
+          : shareConfirm === "gifLimit"
+            ? t("dialogs.dialog.share.confirm.gifLimitTitle")
+            : "",
   );
   const shareConfirmBody = $derived(
     shareConfirm === "browser"
@@ -1267,17 +1268,11 @@
               ? "dialogs.dialog.share.confirm.wallpaperVideoBody"
               : "dialogs.dialog.share.confirm.wallpaperBody",
           )
-        : shareConfirm === "lockScreen"
-          ? t(
-              isVideo
-                ? "dialogs.dialog.share.confirm.lockScreenVideoBody"
-                : "dialogs.dialog.share.confirm.lockScreenBody",
-            )
-          : shareConfirm === "desktop"
-            ? t("dialogs.dialog.share.confirm.desktopBody")
-            : shareConfirm === "gifLimit"
-              ? t("dialogs.dialog.share.confirm.gifLimitBody")
-              : "",
+        : shareConfirm === "desktop"
+          ? t("dialogs.dialog.share.confirm.desktopBody")
+          : shareConfirm === "gifLimit"
+            ? t("dialogs.dialog.share.confirm.gifLimitBody")
+            : "",
   );
   let contextMenuElement = $state<HTMLDivElement | null>(null);
 
@@ -1378,6 +1373,7 @@
   let coverSaving = $state(false);
   let phoneShare = $state<PhoneShareInfo | null>(null);
   let phoneStarting = $state(false);
+  let phoneQrRevealed = $state(false);
 
   async function handleSaveCover() {
     if (coverSaving) return;
@@ -1424,6 +1420,7 @@
   async function handlePhoneShare() {
     closeShare();
     phoneStarting = true;
+    phoneQrRevealed = false;
     try {
       phoneShare = await invokeStartPhoneShare(filePath);
     } catch (e) {
@@ -1442,6 +1439,7 @@
 
   function closePhoneShare() {
     phoneShare = null;
+    phoneQrRevealed = false;
     void invokeStopPhoneShare().catch(() => {});
   }
 
@@ -1746,8 +1744,6 @@
       await openInBrowserDirect();
     } else if (kind === "wallpaper") {
       await setShareWallpaper();
-    } else if (kind === "lockScreen") {
-      await setShareLockScreen();
     } else {
       await shareAction(
         () => invokeCreateDesktopShortcut(filePath),
@@ -1774,20 +1770,6 @@
     await shareAction(
       () => invokeSetWallpaper(filePath),
       t("dialogs.dialog.toast.wallpaperSet"),
-    );
-  }
-
-  async function setShareLockScreen() {
-    if (isVideo) {
-      await shareAction(async () => {
-        const frame = await invokeExtractVideoFrame(filePath, shareConfirmTime);
-        await invokeSetLockScreen(frame);
-      }, t("dialogs.dialog.share.toast.lockScreenSet"));
-      return;
-    }
-    await shareAction(
-      () => invokeSetLockScreen(filePath),
-      t("dialogs.dialog.share.toast.lockScreenSet"),
     );
   }
 
@@ -3853,7 +3835,9 @@
             {:else}
               <button
                 class="share-btn"
-                data-share-tip={t("dialogs.dialog.share.tooltip.wallpaper")}
+                data-share-tip={isVideo
+                  ? t("dialogs.dialog.share.tooltip.wallpaperVideo")
+                  : t("dialogs.dialog.share.tooltip.wallpaper")}
                 onclick={() => requestShareConfirm("wallpaper")}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -3887,59 +3871,33 @@
                 {t("dialogs.dialog.share.wallpaper")}
               </button>
             {/if}
-            {#if isAudio || isPdf}
-              {#if !isRemote}
-                <button
-                  class="share-btn"
-                  data-share-tip={t("dialogs.dialog.share.tooltip.phone")}
-                  onclick={handlePhoneShare}
-                  disabled={phoneStarting}
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                    ><rect
-                      x="6"
-                      y="2"
-                      width="12"
-                      height="20"
-                      rx="2"
-                      stroke="currentColor"
-                      stroke-width="2"
-                    /><line
-                      x1="10"
-                      y1="18"
-                      x2="14"
-                      y2="18"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                    /></svg
-                  >
-                  {t("dialogs.dialog.share.phone")}
-                </button>
-              {/if}
-            {:else}
+            {#if !isRemote}
               <button
                 class="share-btn"
-                data-share-tip={t("dialogs.dialog.share.tooltip.lockScreen")}
-                onclick={() => requestShareConfirm("lockScreen")}
+                data-share-tip={t("dialogs.dialog.share.tooltip.phone")}
+                onclick={handlePhoneShare}
+                disabled={phoneStarting}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                   ><rect
-                    x="3"
-                    y="11"
-                    width="18"
-                    height="11"
+                    x="6"
+                    y="2"
+                    width="12"
+                    height="20"
                     rx="2"
                     stroke="currentColor"
                     stroke-width="2"
-                  /><path
-                    d="M7 11V7a5 5 0 0110 0v4"
+                  /><line
+                    x1="10"
+                    y1="18"
+                    x2="14"
+                    y2="18"
                     stroke="currentColor"
                     stroke-width="2"
                     stroke-linecap="round"
                   /></svg
                 >
-                {t("dialogs.dialog.share.lockScreen")}
+                {t("dialogs.dialog.share.phone")}
               </button>
             {/if}
             <button
@@ -4688,7 +4646,20 @@
       </div>
 
       <div class="share-card phone-share-card">
-        <div class="phone-qr">{@html phoneShare.qrSvg}</div>
+        <div
+          class="phone-qr"
+          class:phone-qr-hidden={library.privacyMode && !phoneQrRevealed}
+        >
+          {@html phoneShare.qrSvg}
+          {#if library.privacyMode && !phoneQrRevealed}
+            <button
+              class="phone-qr-reveal"
+              onclick={() => (phoneQrRevealed = true)}
+            >
+              {t("dialogs.dialog.phone.reveal")}
+            </button>
+          {/if}
+        </div>
         <p class="phone-share-instructions">
           {t("dialogs.dialog.phone.instructions")}
         </p>

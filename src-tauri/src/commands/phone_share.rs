@@ -8,7 +8,7 @@ use std::thread;
 use std::time::Duration;
 use uuid::Uuid;
 
-use crate::constants::AUDIO_EXTS_RUST;
+use crate::constants::{AUDIO_EXTS_RUST, IMAGE_EXTS_RUST, VIDEO_EXTS_RUST};
 
 const MAX_CONCURRENT_CONNECTIONS: usize = 4;
 
@@ -86,7 +86,7 @@ pub fn start_phone_share(
     let file_name = path
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
-        .unwrap_or_else(|| "audio".to_string());
+        .unwrap_or_else(|| "file".to_string());
     let content_type = content_type(&path).to_string();
     let thread_token = token.clone();
     thread::spawn(move || {
@@ -354,7 +354,7 @@ fn content_type(path: &Path) -> &'static str {
         Some("mp3") => "audio/mpeg",
         Some("wav") => "audio/wav",
         Some("flac") => "audio/flac",
-        Some("m4a" | "mp4" | "alac") => "audio/mp4",
+        Some("m4a" | "alac") => "audio/mp4",
         Some("aac") => "audio/aac",
         Some("ogg" | "oga" | "opus") => "audio/ogg",
         Some("wma") => "audio/x-ms-wma",
@@ -365,19 +365,44 @@ fn content_type(path: &Path) -> &'static str {
         Some("dff") => "audio/x-dff",
         Some("mka") => "audio/x-matroska",
         Some("pdf") => "application/pdf",
+        Some("jpg" | "jpeg" | "jfif") => "image/jpeg",
+        Some("png") => "image/png",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("bmp") => "image/bmp",
+        Some("ico") => "image/x-icon",
+        Some("avif") => "image/avif",
+        Some("tiff" | "tif") => "image/tiff",
+        Some("psd") => "image/vnd.adobe.photoshop",
+        Some("jxl") => "image/jxl",
+        Some("heic") => "image/heic",
+        Some("heif") => "image/heif",
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("webm") => "video/webm",
+        Some("mkv") => "video/x-matroska",
+        Some("avi") => "video/x-msvideo",
+        Some("mov") => "video/quicktime",
+        Some("wmv") => "video/x-ms-wmv",
+        Some("mpeg" | "mpg") => "video/mpeg",
+        Some("ts" | "m2ts") => "video/mp2t",
+        Some("vob") => "video/dvd",
         _ => "application/octet-stream",
     }
 }
 
-/// Phone sharing is for listening and reading, so only audio files and PDFs
-/// may be served. The allowlist mirrors the share UI.
+/// Phone sharing only serves media Vyu can open, so the allowlist mirrors the
+/// supported image, video, audio, and document extensions.
 fn share_allowed(path: &Path) -> bool {
     let extension = path
         .extension()
         .map(|extension| extension.to_string_lossy().to_ascii_lowercase());
     match extension.as_deref() {
         Some("pdf") => true,
-        Some(extension) => AUDIO_EXTS_RUST.contains(&extension),
+        Some(extension) => {
+            AUDIO_EXTS_RUST.contains(&extension)
+                || IMAGE_EXTS_RUST.contains(&extension)
+                || VIDEO_EXTS_RUST.contains(&extension)
+        }
         None => false,
     }
 }
@@ -415,6 +440,8 @@ mod tests {
         assert_eq!(content_type(Path::new("song.mp3")), "audio/mpeg");
         assert_eq!(content_type(Path::new("song.flac")), "audio/flac");
         assert_eq!(content_type(Path::new("book.pdf")), "application/pdf");
+        assert_eq!(content_type(Path::new("image.png")), "image/png");
+        assert_eq!(content_type(Path::new("movie.mp4")), "video/mp4");
         assert_eq!(
             content_type(Path::new("track.unknown")),
             "application/octet-stream"
@@ -422,12 +449,14 @@ mod tests {
     }
 
     #[test]
-    fn only_audio_and_pdf_files_can_be_shared() {
+    fn only_supported_media_files_can_be_shared() {
         assert!(share_allowed(Path::new("song.mp3")));
         assert!(share_allowed(Path::new("SONG.FLAC")));
         assert!(share_allowed(Path::new("book.pdf")));
-        assert!(!share_allowed(Path::new("movie.mp4")));
-        assert!(!share_allowed(Path::new("image.png")));
+        assert!(share_allowed(Path::new("movie.mp4")));
+        assert!(share_allowed(Path::new("clip.MKV")));
+        assert!(share_allowed(Path::new("image.png")));
+        assert!(share_allowed(Path::new("PHOTO.JPG")));
         assert!(!share_allowed(Path::new("script.exe")));
         assert!(!share_allowed(Path::new("README")));
     }
