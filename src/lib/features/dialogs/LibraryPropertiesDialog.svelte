@@ -4,7 +4,6 @@
   import { library } from "$lib/features/library/library.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { formatByteSize, formatMetaDate } from "$lib/shared/fileMeta";
-  import { obscurePath } from "$lib/shared/privacy";
   import { bouncePropRows } from "./propRows";
   import Marquee from "$lib/components/Marquee.svelte";
   import type { LibraryViewInfo } from "$lib/shared/types";
@@ -47,7 +46,9 @@
   function subtitle(): string {
     if (!viewInfo) return "";
     if (viewInfo.kind === "folder") {
-      return viewInfo.name || pathValue(viewInfo.path);
+      return viewInfo.name
+        ? nameValue(viewInfo.name)
+        : pathValue(viewInfo.path);
     }
     if (viewInfo.kind === "recents") return t("library.tabs.recents");
     if (viewInfo.kind === "favorites") return t("library.tabs.favorites");
@@ -73,13 +74,20 @@
   function dateValue(ms: number | null): string {
     if (!viewInfo) return "";
     if (viewInfo.loading) return t("dialogs.dialog.properties.loading");
-    if (library.privacyMode) return "••••••••••••••••••";
+    if (library.privacyMode && library.privacyHideMetadata) {
+      return "••••••••••••••••••";
+    }
     return ms ? formatMetaDate(ms) : t("dialogs.dialog.properties.unknown");
   }
 
   function pathValue(path: string | null): string {
     if (!path) return t("dialogs.dialog.properties.unknown");
-    return library.privacyMode ? obscurePath(path) : path;
+    return library.displayPath(path);
+  }
+
+  function nameValue(name: string | null): string {
+    if (!name) return t("dialogs.dialog.properties.unknown");
+    return library.displayFolderName(name);
   }
 
   function copyRow(value: string) {

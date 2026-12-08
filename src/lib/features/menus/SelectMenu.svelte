@@ -265,7 +265,7 @@
       {#if library.collectMode && selectedCount === 1}
         <span
           >{t("menus.select.selectedFile", {
-            name: getFileName(getPaths()[0]),
+            name: library.displayFileName(getFileName(getPaths()[0])),
           })}</span
         >
       {:else}

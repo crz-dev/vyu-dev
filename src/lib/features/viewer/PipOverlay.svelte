@@ -4,6 +4,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { appearance } from "$lib/features/theme/appearance.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { library } from "$lib/features/library/library.svelte";
   import { pip } from "./pip.svelte";
 
   const t = locale.t;
@@ -257,13 +258,13 @@
   <div
     class="pip-top pip-fade"
     role="toolbar"
-    aria-label={fileName}
+    aria-label={library.displayFileName(fileName)}
     tabindex="-1"
     onmousedown={isPdf ? startWindowDrag : undefined}
   >
     {#if !isAudio}
       <span class="pip-file-chip">
-        <span class="pip-file-name">{fileName}</span>
+        <span class="pip-file-name">{library.displayFileName(fileName)}</span>
         {#if positionLabel}
           <span class="pip-file-position">{positionLabel}</span>
         {/if}
@@ -413,7 +414,11 @@
       <div class="pip-audio-body">
         <div class="pip-audio-heading">
           <div class="pip-audio-title">
-            <Marquee text={fileName} scrollOnHover class="pip-audio-marquee" />
+            <Marquee
+              text={library.displayFileName(fileName)}
+              scrollOnHover
+              class="pip-audio-marquee"
+            />
           </div>
           {#if positionLabel}
             <span class="pip-file-position">{positionLabel}</span>

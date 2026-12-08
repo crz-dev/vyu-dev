@@ -10,6 +10,7 @@
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { nearestSpeedStepIndex } from "$lib/features/media/playback.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { library } from "$lib/features/library/library.svelte";
 
   const t = locale.t;
 
@@ -207,7 +208,7 @@
     onScrubMove={discScrubHandlers.onScrubMove}
     onScrubEnd={discScrubHandlers.onScrubEnd}
     {isScrubbing}
-    {fileName}
+    fileName={library.displayFileName(fileName)}
     color={cdColor}
     {onCenterClick}
   />
@@ -225,7 +226,11 @@
     <div class="audio-content-right">
       <div class="audio-filename-row">
         <span class="audio-filename"
-          ><Marquee text={fileName} scrollOnHover class="audio-marquee" /></span
+          ><Marquee
+            text={library.displayFileName(fileName)}
+            scrollOnHover
+            class="audio-marquee"
+          /></span
         >
         <button
           class="time-display tooltip-ctrl tooltip-right"

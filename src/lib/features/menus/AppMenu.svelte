@@ -3,6 +3,7 @@
   import { invokeRenameFile } from "$lib/features/media/api";
   import { showToast } from "$lib/components/toast.svelte";
   import { getFileName } from "$lib/services/files";
+  import { library } from "$lib/features/library/library.svelte";
   import AppDropdownMenu from "./AppDropdownMenu.svelte";
   import Marquee from "$lib/components/Marquee.svelte";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
@@ -452,10 +453,13 @@
           class="filename filename-btn"
           onmouseenter={showFilenameTooltip}
           onmouseleave={hideFilenameTooltip}
-          onclick={(e) => filePath && fileSrc && startEditing(e.currentTarget)}
+          onclick={(e) => {
+            if (library.privacyMode && library.privacyHideNames) return;
+            if (filePath && fileSrc) startEditing(e.currentTarget);
+          }}
           aria-label={t("menus.app.renameFile")}
           ><Marquee
-            text={fileName}
+            text={library.displayFileName(fileName)}
             scrollOnHover
             class="filename-marquee"
           /></button

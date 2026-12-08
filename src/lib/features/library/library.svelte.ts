@@ -54,6 +54,10 @@ import {
   savePrivacyBlur,
   loadPrivacyHideNames,
   savePrivacyHideNames,
+  loadPrivacyHidePaths,
+  savePrivacyHidePaths,
+  loadPrivacyHideMetadata,
+  savePrivacyHideMetadata,
   loadPrivacyRevealHover,
   savePrivacyRevealHover,
   loadLibraryThumbnailSize,
@@ -78,6 +82,12 @@ import {
 import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
 import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
 import { locale } from "$lib/features/i18n/locale.svelte";
+import {
+  maskFileName,
+  maskLabel,
+  maskPathLeaf,
+  redactPath,
+} from "$lib/shared/privacy";
 import {
   AUDIO_EXTS,
   COMIC_EXTS,
@@ -233,7 +243,11 @@ function createLibrary() {
   let privacyMode = $state(loadPrivacyMode());
   let privacyBlur = $state(clampPrivacyBlur(loadPrivacyBlur()));
   let privacyHideNames = $state(loadPrivacyHideNames());
+  let privacyHidePaths = $state(loadPrivacyHidePaths());
+  let privacyHideMetadata = $state(loadPrivacyHideMetadata());
   let privacyRevealHover = $state(loadPrivacyRevealHover());
+  let privacyRevealedPath = $state<string | null>(null);
+  let privacyRevealTimer: ReturnType<typeof setTimeout> | null = null;
 
   let fileFilters = $state<LibraryFileFilters>(loadLibraryFileFilters());
   let thumbnailSize = $state(loadLibraryThumbnailSize());
@@ -265,7 +279,55 @@ function createLibrary() {
     if (typeof document === "undefined") return;
     const root = document.documentElement;
     root.style.setProperty("--privacy-blur", `${privacyBlur}px`);
-    root.dataset.privacyReveal = privacyRevealHover ? "true" : "false";
+    root.dataset.privacyReveal = privacyRevealHover ? "hover" : "click";
+  }
+
+  function clearPrivacyReveal() {
+    if (privacyRevealTimer) {
+      clearTimeout(privacyRevealTimer);
+      privacyRevealTimer = null;
+    }
+    privacyRevealedPath = null;
+  }
+
+  function revealPrivacyPath(path: string) {
+    if (!path || !privacyMode) return;
+    if (privacyRevealTimer) clearTimeout(privacyRevealTimer);
+    privacyRevealedPath = path;
+    if (privacyRevealHover) return;
+    privacyRevealTimer = setTimeout(() => {
+      privacyRevealTimer = null;
+      privacyRevealedPath = null;
+    }, 4000);
+  }
+
+  function isPrivacyRevealed(path: string): boolean {
+    return privacyRevealedPath === path;
+  }
+
+  function handlePrivacyClick(path: string): boolean {
+    if (!privacyMode || privacyRevealHover || isPrivacyRevealed(path)) {
+      return false;
+    }
+    revealPrivacyPath(path);
+    return true;
+  }
+
+  function displayFileName(value: string): string {
+    if (!privacyMode || !privacyHideNames) return value;
+    return maskFileName(value);
+  }
+
+  function displayFolderName(value: string): string {
+    if (!privacyMode || !privacyHidePaths) return value;
+    return maskLabel(value);
+  }
+
+  function displayPath(value: string): string {
+    if (!privacyMode) return value;
+    if (privacyHidePaths) return redactPath(value, privacyHideNames);
+    if (privacyHideNames) return maskPathLeaf(value);
+    return value;
   }
 
   function thumbnailsPaused() {
@@ -462,6 +524,7 @@ function createLibrary() {
 
   function setPrivacyMode(enabled: boolean) {
     privacyMode = enabled;
+    if (!enabled) clearPrivacyReveal();
     savePrivacyMode(enabled);
   }
 
@@ -474,11 +537,24 @@ function createLibrary() {
 
   function setPrivacyHideNames(enabled: boolean) {
     privacyHideNames = enabled;
+    clearPrivacyReveal();
     savePrivacyHideNames(enabled);
+  }
+
+  function setPrivacyHidePaths(enabled: boolean) {
+    privacyHidePaths = enabled;
+    clearPrivacyReveal();
+    savePrivacyHidePaths(enabled);
+  }
+
+  function setPrivacyHideMetadata(enabled: boolean) {
+    privacyHideMetadata = enabled;
+    savePrivacyHideMetadata(enabled);
   }
 
   function setPrivacyRevealHover(enabled: boolean) {
     privacyRevealHover = enabled;
+    clearPrivacyReveal();
     savePrivacyRevealHover(enabled);
     applyPrivacyStyles();
   }
@@ -1013,10 +1089,28 @@ function createLibrary() {
       return privacyHideNames;
     },
     setPrivacyHideNames,
+    get privacyHidePaths() {
+      return privacyHidePaths;
+    },
+    setPrivacyHidePaths,
+    get privacyHideMetadata() {
+      return privacyHideMetadata;
+    },
+    setPrivacyHideMetadata,
     get privacyRevealHover() {
       return privacyRevealHover;
     },
     setPrivacyRevealHover,
+    get privacyRevealedPath() {
+      return privacyRevealedPath;
+    },
+    clearPrivacyReveal,
+    revealPrivacyPath,
+    isPrivacyRevealed,
+    handlePrivacyClick,
+    displayFileName,
+    displayFolderName,
+    displayPath,
     get viewInfo() {
       return viewInfo;
     },

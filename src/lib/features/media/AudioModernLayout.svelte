@@ -10,6 +10,7 @@
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { nearestSpeedStepIndex } from "$lib/features/media/playback.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { library } from "$lib/features/library/library.svelte";
 
   const t = locale.t;
 
@@ -190,7 +191,7 @@
     color={cdColor}
     {playing}
     onPickAudio={pickAudioFile}
-    {fileName}
+    fileName={library.displayFileName(fileName)}
     duration={durationDisplay}
   />
 </div>
@@ -209,7 +210,7 @@
   </button>
   <span class="audio-info-filename"
     ><Marquee
-      text={fileName}
+      text={library.displayFileName(fileName)}
       class="audio-marquee"
       scrollOnHover
       measureWidth={cassetteInfoRowEl

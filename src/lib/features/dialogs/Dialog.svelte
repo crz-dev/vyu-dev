@@ -57,7 +57,6 @@
   } from "$lib/services/thumbnailCache.svelte";
   import { bouncePropRows } from "./propRows";
   import { invokeOpenDefaultAppsSettings } from "$lib/features/system/api";
-  import { obscurePath } from "$lib/shared/privacy";
   import { listen } from "@tauri-apps/api/event";
   import { open } from "@tauri-apps/plugin-dialog";
   import { showToast } from "$lib/components/toast.svelte";
@@ -326,6 +325,33 @@
     mask?: "bullets" | "path";
     tech?: boolean;
   };
+
+  const PRIVATE_METADATA_KEYS = new Set([
+    "tagTitle",
+    "tagArtist",
+    "tagAlbum",
+    "tagYear",
+    "tagGenre",
+    "tagTrack",
+    "author",
+    "subject",
+    "keywords",
+    "creator",
+    "producer",
+    "creationDate",
+    "modificationDate",
+    "series",
+    "number",
+    "writer",
+    "camera",
+    "lens",
+    "iso",
+    "aperture",
+    "shutter",
+    "focalLength",
+    "dateTaken",
+    "gps",
+  ]);
 
   const MEDIA_ICONS: Record<string, string> = {
     dimensions: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />',
@@ -898,6 +924,11 @@
         "codec",
         { tech: true },
       );
+    }
+    if (library.privacyMode && library.privacyHideMetadata) {
+      for (const row of rows) {
+        if (PRIVATE_METADATA_KEYS.has(row.key)) row.mask = "bullets";
+      }
     }
     return rows;
   });
@@ -3112,7 +3143,11 @@
           </svg>
           <div>
             <p class="delete-title">{t("dialogs.dialog.delete.title")}</p>
-            <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
+            <Marquee
+              class="delete-subtitle"
+              text={library.displayFileName(fileName)}
+              scrollOnHover
+            />
           </div>
         </div>
         <button
@@ -3418,13 +3453,15 @@
       {#if row.mask === "path"}
         <Marquee
           class="props-v"
-          text={library.privacyMode ? obscurePath(row.value) : row.value}
+          text={library.displayPath(row.value)}
           scrollOnHover
           truncateMiddle
         />
       {:else}
         <span class="props-v" class:props-v-tech={row.tech}
-          >{row.mask === "bullets" && library.privacyMode
+          >{row.mask === "bullets" &&
+          library.privacyMode &&
+          library.privacyHideMetadata
             ? "••••••••••••••••••"
             : row.value}</span
         >
@@ -3509,7 +3546,11 @@
         </svg>
         <div>
           <p class="delete-title">{t("dialogs.dialog.properties.title")}</p>
-          <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
+          <Marquee
+            class="delete-subtitle"
+            text={library.displayFileName(fileName)}
+            scrollOnHover
+          />
         </div>
         <button
           class="dialog-close-x"
@@ -3652,7 +3693,11 @@
         </svg>
         <div>
           <p class="delete-title">{t("dialogs.dialog.share.title")}</p>
-          <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
+          <Marquee
+            class="delete-subtitle"
+            text={library.displayFileName(fileName)}
+            scrollOnHover
+          />
         </div>
         <button
           class="dialog-close-x"
@@ -4474,7 +4519,11 @@
             </svg>
             <div>
               <p class="delete-title">{shareConfirmTitle}</p>
-              <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
+              <Marquee
+                class="delete-subtitle"
+                text={library.displayFileName(fileName)}
+                scrollOnHover
+              />
             </div>
           </div>
           <button
@@ -4545,7 +4594,11 @@
           </svg>
           <div>
             <p class="delete-title">{t("dialogs.dialog.noMail.title")}</p>
-            <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
+            <Marquee
+              class="delete-subtitle"
+              text={library.displayFileName(fileName)}
+              scrollOnHover
+            />
           </div>
         </div>
         <button
@@ -4627,7 +4680,11 @@
         >
         <div>
           <p class="delete-title">{t("dialogs.dialog.phone.title")}</p>
-          <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
+          <Marquee
+            class="delete-subtitle"
+            text={library.displayFileName(fileName)}
+            scrollOnHover
+          />
         </div>
         <button
           class="dialog-close-x"
