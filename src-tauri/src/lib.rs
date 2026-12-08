@@ -151,7 +151,6 @@ pub fn run() {
             cast_file,
             send_bluetooth,
             set_wallpaper,
-            set_lock_screen,
             create_desktop_shortcut,
             open_in_photos,
             open_in_paint,

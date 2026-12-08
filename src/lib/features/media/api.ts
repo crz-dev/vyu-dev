@@ -1155,10 +1155,6 @@ export async function invokeSetWallpaper(path: string): Promise<void> {
   return invoke("set_wallpaper", { path });
 }
 
-export async function invokeSetLockScreen(path: string): Promise<void> {
-  return invoke("set_lock_screen", { path });
-}
-
 export async function invokeCreateDesktopShortcut(path: string): Promise<void> {
   return invoke("create_desktop_shortcut", { path });
 }

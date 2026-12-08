@@ -34,13 +34,13 @@ Remote streams play in-stream; recents, resume, markers, cut, clips, and track i
 
 ## What it does
 
-- **Images:** zoom, pan, rotate, crop, color adjustments, markup, conversion, and wallpaper or lock-screen output.
+- **Images:** zoom, pan, rotate, crop, color adjustments, markup, conversion, and wallpaper output.
 - **Video:** timeline markers, lossless cut and clips, speed and frame controls, tracks, subtitles, resume, sleep timer, crop, and export.
 - **Audio:** vinyl and cassette layouts, waveform scrubbing, 10-band EQ, effects, 8D modes, filter presets, and visualizers.
 - **Library and playback:** grid, river, list, and filmstrip views; recents, collections, favorites, search, queue, background audio, picture-in-picture, keyboard controls, and session persistence.
 - **Links and network:** use **other sources** in the empty viewer or paste a link to open web video/HLS, SMB/FTP shares, camera streams, or file paths; the dialog switches to the matching source type when a scheme is typed or pasted, and folder links open a browser.
 - **Discs:** choose **other sources** in the empty viewer, then **Disc or drive**, to play audio CD tracks without ripping them, and DVD-Video or Blu-ray titles; commercial CSS/AACS encryption is not bypassed, DVD titles are prepared once into the display cache, and menus/disc subtitles are not extracted.
-- **Sharing:** clipboard, Explorer, open-in apps, print, Bluetooth, phone QR, wallpaper, lock screen, and desktop shortcuts.
+- **Sharing:** clipboard, Explorer, open-in apps, print, Bluetooth, phone QR, wallpaper, and desktop shortcuts.
 - **Appearance:** themes, accessibility, privacy mode, and profiles.
 - **Documents and extras:** PDF rendering and markup, CBZ/CBR comic reading, integrity repair with FFmpeg, and QR phone transfer.
 
