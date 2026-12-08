@@ -383,6 +383,7 @@ export async function invokeGetClipboardText(): Promise<string | null> {
 
 export interface ConversionOptions {
   preserveMetadata?: boolean;
+  scrubMetadata?: boolean;
   overwrite?: boolean;
   gpuEncoding?: boolean;
   coverArtMode?: string;
@@ -414,6 +415,7 @@ export async function invokeConvertMedia(
     customOutput: customOutput ?? null,
     audioBitrate: 192,
     preserveMetadata: options.preserveMetadata ?? true,
+    scrubMetadata: options.scrubMetadata ?? false,
     overwrite: options.overwrite ?? false,
     gpuEncoding: options.gpuEncoding ?? false,
     hardwareEncoder: "auto",
@@ -435,6 +437,7 @@ export async function invokeConvertAudioToWaveformVideo(
     overwrite: options.overwrite ?? false,
     coverArtMode: options.coverArtMode ?? "auto",
     preset: options.preset ?? "Balanced",
+    scrubMetadata: options.scrubMetadata ?? false,
   });
 }
 

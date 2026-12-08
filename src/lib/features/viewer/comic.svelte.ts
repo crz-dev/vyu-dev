@@ -6,6 +6,7 @@ import {
 } from "$lib/features/media/api";
 import { locale } from "$lib/features/i18n/locale.svelte";
 import type {
+  ComicMetadata,
   ComicOcrPage,
   ComicOcrWord,
   ComicPageInfo,
@@ -38,6 +39,7 @@ export interface ComicFindMatch extends ComicFindRect {
 export interface ComicState {
   pages: ComicPage[];
   pageCount: number;
+  metadata: ComicMetadata;
   currentPage: number;
   loading: boolean;
   error: string;
@@ -63,10 +65,22 @@ export type ComicStore = ReturnType<typeof createComic>;
 const THUMB_SIZE = 320;
 const MAX_CONCURRENT_EXTRACTIONS = 2;
 
+function emptyComicMetadata(): ComicMetadata {
+  return {
+    title: null,
+    series: null,
+    number: null,
+    year: null,
+    genre: null,
+    writer: null,
+  };
+}
+
 export function createComic() {
   const state = $state<ComicState>({
     pages: [],
     pageCount: 0,
+    metadata: emptyComicMetadata(),
     currentPage: 1,
     loading: false,
     error: "",
@@ -116,6 +130,7 @@ export function createComic() {
   function resetPages(): void {
     state.pages = [];
     state.pageCount = 0;
+    state.metadata = emptyComicMetadata();
     state.currentPage = 1;
     state.thumbs = {};
     state.showPagePanel = false;
@@ -502,6 +517,7 @@ export function createComic() {
         height: 0,
       }));
       state.pageCount = info.pageCount;
+      state.metadata = info.metadata;
       state.currentPage = 1;
       if (info.pageCount === 0) {
         state.loading = false;

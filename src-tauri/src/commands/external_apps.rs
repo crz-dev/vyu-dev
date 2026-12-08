@@ -2108,6 +2108,23 @@ fn get_media_properties_sync(path: String) -> Result<crate::types::MediaProperti
             .and_then(|s| s.get("r_frame_rate"))
             .and_then(|n| n.as_str())
             .map(|s| s.to_string()),
+        bit_rate: value
+            .get("format")
+            .and_then(|f| f.get("bit_rate"))
+            .and_then(|n| n.as_str())
+            .map(|s| s.to_string()),
+        sample_rate: audio_stream
+            .and_then(|s| s.get("sample_rate"))
+            .and_then(|n| n.as_str())
+            .map(|s| s.to_string()),
+        channels: audio_stream
+            .and_then(|s| s.get("channels"))
+            .and_then(|n| n.as_u64())
+            .map(|n| n.to_string()),
+        channel_layout: audio_stream
+            .and_then(|s| s.get("channel_layout"))
+            .and_then(|n| n.as_str())
+            .map(|s| s.to_string()),
         exif,
     })
 }
