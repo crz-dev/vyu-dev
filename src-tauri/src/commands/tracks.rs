@@ -115,7 +115,14 @@ fn catalog_from_probe(value: &Value) -> MediaTrackCatalog {
         }
     }
 
-    MediaTrackCatalog { audio, subtitles }
+    MediaTrackCatalog {
+        audio,
+        subtitles,
+        frame_rate: streams
+            .iter()
+            .find(|stream| stream.get("codec_type").and_then(Value::as_str) == Some("video"))
+            .and_then(|stream| value_string(stream.get("r_frame_rate"))),
+    }
 }
 
 #[tauri::command]

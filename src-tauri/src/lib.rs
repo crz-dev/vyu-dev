@@ -84,6 +84,7 @@ pub fn run() {
             get_media_properties,
             get_media_tracks,
             get_media_chapters,
+            get_audio_tags,
             get_audio_loudness,
             get_waveform_peaks,
             prepare_audio_track,

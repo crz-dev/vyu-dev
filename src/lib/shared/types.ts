@@ -61,6 +61,27 @@ export interface MediaProperties {
   color_transfer?: string;
   bit_depth?: string;
   frame_rate?: string;
+  exif?: ExifInfo | null;
+}
+
+export interface ExifInfo {
+  camera?: string | null;
+  lens?: string | null;
+  iso?: string | null;
+  aperture?: string | null;
+  shutter?: string | null;
+  focalLength?: string | null;
+  dateTaken?: string | null;
+  gps?: string | null;
+}
+
+export interface AudioTags {
+  title?: string | null;
+  artist?: string | null;
+  album?: string | null;
+  year?: string | null;
+  genre?: string | null;
+  track?: string | null;
 }
 
 export interface MediaTrack {
@@ -79,6 +100,7 @@ export interface MediaTrack {
 export interface MediaTrackCatalog {
   audio: MediaTrack[];
   subtitles: MediaTrack[];
+  frameRate: string | null;
 }
 
 export interface AudioLoudnessInfo {

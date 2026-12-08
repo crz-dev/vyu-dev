@@ -11,6 +11,8 @@ export interface MediaSessionSnapshot {
   hasMedia: boolean;
   path: string;
   title: string;
+  artist: string;
+  album: string;
   mediaType: "audio" | "video";
   playing: boolean;
   position: number;
@@ -108,8 +110,8 @@ function createMediaSession(deps: MediaSessionDeps) {
       sessionId,
       generation: nextGeneration(),
       title: snapshot.title,
-      artist: "",
-      album: "",
+      artist: snapshot.artist,
+      album: snapshot.album,
       mediaType: snapshot.mediaType,
       playing: snapshot.playing,
       position: snapshot.position,

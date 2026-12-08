@@ -59,9 +59,12 @@ interface BatchEntry {
   last_viewed: number | null;
 }
 
-export interface SubtitlePosition {
+export interface SubtitleState {
   x: number;
   y: number;
+  delayMs?: number;
+  subtitleId?: string;
+  audioTrackIndex?: number;
 }
 
 const metaCache = new Map<string, FileMetadata>();
@@ -316,48 +319,63 @@ export async function deletePdfBookmarks(filePath: string): Promise<void> {
   await clearField(filePath, "pdf_bookmarks");
 }
 
-// Subtitle position (percentage offset from the default block position)
+// Subtitle position, delay, and selected tracks (stored as one JSON value)
 
-export async function loadSubtitlePosition(
+function clampSubtitleOffset(value: number): number {
+  return Math.min(50, Math.max(-50, value));
+}
+
+function clampSubtitleDelay(value: number): number {
+  return Math.min(10_000, Math.max(-10_000, Math.round(value)));
+}
+
+export async function loadSubtitleState(
   filePath: string,
-): Promise<SubtitlePosition | null> {
+): Promise<SubtitleState | null> {
   if (!filePath) return null;
   try {
     const meta = await getMeta(filePath);
     if (!meta?.subtitle_data) return null;
-    const parsed = JSON.parse(meta.subtitle_data) as Partial<SubtitlePosition>;
-    if (
-      typeof parsed.x !== "number" ||
-      !Number.isFinite(parsed.x) ||
-      typeof parsed.y !== "number" ||
-      !Number.isFinite(parsed.y)
-    ) {
-      return null;
-    }
+    const parsed = JSON.parse(meta.subtitle_data) as Partial<SubtitleState>;
     return {
-      x: Math.min(50, Math.max(-50, parsed.x)),
-      y: Math.min(50, Math.max(-50, parsed.y)),
+      x:
+        typeof parsed.x === "number" && Number.isFinite(parsed.x)
+          ? clampSubtitleOffset(parsed.x)
+          : 0,
+      y:
+        typeof parsed.y === "number" && Number.isFinite(parsed.y)
+          ? clampSubtitleOffset(parsed.y)
+          : 0,
+      delayMs:
+        typeof parsed.delayMs === "number" && Number.isFinite(parsed.delayMs)
+          ? clampSubtitleDelay(parsed.delayMs)
+          : undefined,
+      subtitleId:
+        typeof parsed.subtitleId === "string" ? parsed.subtitleId : undefined,
+      audioTrackIndex:
+        typeof parsed.audioTrackIndex === "number" &&
+        Number.isInteger(parsed.audioTrackIndex)
+          ? parsed.audioTrackIndex
+          : undefined,
     };
   } catch {
     return null;
   }
 }
 
-export async function saveSubtitlePosition(
+export async function saveSubtitleState(
   filePath: string,
-  x: number,
-  y: number,
+  state: SubtitleState,
 ): Promise<void> {
   if (!filePath) return;
-  const position: SubtitlePosition = {
-    x: Math.min(50, Math.max(-50, x)),
-    y: Math.min(50, Math.max(-50, y)),
+  const stored: SubtitleState = {
+    x: clampSubtitleOffset(state.x),
+    y: clampSubtitleOffset(state.y),
+    delayMs: clampSubtitleDelay(state.delayMs ?? 0),
+    subtitleId: state.subtitleId,
+    audioTrackIndex: state.audioTrackIndex,
   };
-  await saveMeta(filePath, { subtitle_data: JSON.stringify(position) });
-}
-
-export async function clearSubtitlePosition(filePath: string): Promise<void> {
-  await clearField(filePath, "subtitle_data");
+  await saveMeta(filePath, { subtitle_data: JSON.stringify(stored) });
 }
 
 // Path migration after rename/move

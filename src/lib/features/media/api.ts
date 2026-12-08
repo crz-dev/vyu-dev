@@ -226,6 +226,12 @@ export async function invokeGetMediaTracks(
   return invoke("get_media_tracks", { path });
 }
 
+export async function invokeGetAudioTags(
+  path: string,
+): Promise<import("$lib/shared/types").AudioTags> {
+  return invoke("get_audio_tags", { path });
+}
+
 export async function invokeGetMediaChapters(
   path: string,
 ): Promise<import("$lib/shared/types").MediaChapter[]> {

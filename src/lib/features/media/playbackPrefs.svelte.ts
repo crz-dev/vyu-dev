@@ -6,6 +6,8 @@ import {
   loadDefaultVolume,
   loadHdrLimit,
   loadKeepAudio,
+  loadPreferredAudioLanguage,
+  loadPreferredSubtitleLanguage,
   loadRelativeSeek,
   loadRelativeSeekStep,
   loadReplayGainMode,
@@ -19,6 +21,8 @@ import {
   saveDefaultVolume,
   saveHdrLimit,
   saveKeepAudio,
+  savePreferredAudioLanguage,
+  savePreferredSubtitleLanguage,
   saveRelativeSeek,
   saveRelativeSeekStep,
   saveReplayGainMode,
@@ -61,6 +65,8 @@ function createPlaybackPrefs() {
   let replayGainMode = $state<ReplayGainMode>(loadReplayGainMode());
   let audioDelayMs = $state(loadAudioDelayMs());
   let hdrLimit = $state<HdrLimit>(loadHdrLimit());
+  let preferredAudioLanguage = $state(loadPreferredAudioLanguage());
+  let preferredSubtitleLanguage = $state(loadPreferredSubtitleLanguage());
 
   function setResumeMode(mode: ResumeMode) {
     resumeMode = mode;
@@ -135,6 +141,16 @@ function createPlaybackPrefs() {
     saveHdrLimit(limit);
   }
 
+  function setPreferredAudioLanguage(code: string) {
+    preferredAudioLanguage = code;
+    savePreferredAudioLanguage(code);
+  }
+
+  function setPreferredSubtitleLanguage(code: string) {
+    preferredSubtitleLanguage = code;
+    savePreferredSubtitleLanguage(code);
+  }
+
   return {
     get resumeMode() {
       return resumeMode;
@@ -175,6 +191,12 @@ function createPlaybackPrefs() {
     get hdrLimit() {
       return hdrLimit;
     },
+    get preferredAudioLanguage() {
+      return preferredAudioLanguage;
+    },
+    get preferredSubtitleLanguage() {
+      return preferredSubtitleLanguage;
+    },
     setResumeMode,
     setResumeThreshold,
     setAutoplay,
@@ -188,6 +210,8 @@ function createPlaybackPrefs() {
     setReplayGainMode,
     setAudioDelayMs,
     setHdrLimit,
+    setPreferredAudioLanguage,
+    setPreferredSubtitleLanguage,
     seekDistance,
   };
 }
