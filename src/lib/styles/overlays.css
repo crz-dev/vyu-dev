@@ -2662,40 +2662,80 @@ main.fullscreen .pdf-page-panel {
   );
   backdrop-filter: blur(var(--menu-blur)) saturate(130%);
 }
-.props-list-photo {
-  min-height: min(300px, 46vh);
-  max-height: 46vh;
-  overflow-y: auto;
+.props-pages {
+  display: grid;
+  width: 100%;
 }
-.props-list-photo > .props-row:not(.props-exif-row) {
-  display: none;
+.props-page {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  transition:
+    opacity 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.props-photo-toggle {
+.props-page.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.props-page-general.is-hidden {
+  transform: translateX(-10px);
+}
+.props-page-media.is-hidden {
+  transform: translateX(10px);
+}
+.props-pages.no-motion .props-page {
+  transition: none;
+}
+.props-pager {
   margin-left: auto;
   margin-right: 2px;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border-radius: 7px;
-  border: 0.5px solid transparent;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 0.5px solid var(--bg-elevated);
   background: rgba(255, 255, 255, 0.04);
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 14px;
-  font-family: var(--font-family);
+}
+.props-pager-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
   cursor: pointer;
   transition:
     background 0.15s,
-    color 0.15s;
+    color 0.15s,
+    transform 0.15s ease;
 }
-.props-photo-toggle:hover {
+.props-pager-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.08);
-  color: var(--text-secondary);
+  color: var(--text-primary);
 }
-.props-photo-toggle.active {
-  background: var(--yellow-bg-faint);
-  color: var(--yellow-soft);
+.props-pager-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.props-pager-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.props-pager-count {
+  min-width: 24px;
+  text-align: center;
+  font-size: 10.5px;
+  line-height: 14px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .props-row {
   display: flex;

@@ -9,8 +9,6 @@
   import { eqEngine } from "$lib/features/equalizer/equalizer-engine";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { nearestSpeedStepIndex } from "$lib/features/media/playback.svelte";
-  import { formatAudioTagLine } from "$lib/features/media/audioTags.svelte";
-  import type { AudioTags } from "$lib/shared/types";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
   const t = locale.t;
@@ -26,7 +24,6 @@
     isRemote,
     cdColor,
     coverArtSrc,
-    tags,
     playing,
     muted,
     volume,
@@ -82,7 +79,6 @@
     isRemote: boolean;
     cdColor: string;
     coverArtSrc: string;
-    tags: AudioTags | null;
     playing: boolean;
     muted: boolean;
     volume: number;
@@ -166,8 +162,6 @@
     audioMarkerProps: Record<string, unknown>;
   } = $props();
 
-  const tagLine = $derived(formatAudioTagLine(tags, fileName));
-
   function handleVolumeRightClick(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
@@ -233,9 +227,6 @@
     {durationDisplay}
   </button>
 </div>
-{#if tagLine}
-  <div class="audio-tag-line" title={tagLine}>{tagLine}</div>
-{/if}
 <div class="audio-modern-controls-card">
   <div class="audio-waveform-card">
     <WaveformBar

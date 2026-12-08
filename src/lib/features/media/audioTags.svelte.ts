@@ -52,24 +52,3 @@ function createAudioTags() {
 }
 
 export const audioTags = createAudioTags();
-
-/** Compact secondary line for the audio views; skips a title that matches the filename. */
-export function formatAudioTagLine(
-  tags: AudioTags | null,
-  fileName: string,
-): string {
-  if (!tags) return "";
-  const stem = fileName.replace(/\.[^.]+$/, "").toLowerCase();
-  const title =
-    tags.title && tags.title.toLowerCase() !== stem ? tags.title : null;
-  return [
-    title,
-    tags.artist,
-    tags.album,
-    tags.year ? `(${tags.year})` : null,
-    tags.genre,
-    tags.track ? `#${tags.track}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}

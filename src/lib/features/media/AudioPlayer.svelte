@@ -9,7 +9,6 @@
   import { saveAudioLayoutMode, saveCdColor } from "$lib/services/storage";
   import { saveCdColor as dbSaveCdColor } from "$lib/services/database";
   import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
-  import { audioTags } from "$lib/features/media/audioTags.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
 
   const t = locale.t;
@@ -279,7 +278,6 @@
             {isRemote}
             {cdColor}
             {coverArtSrc}
-            tags={audioTags.current}
             {playing}
             {muted}
             {volume}
@@ -338,7 +336,6 @@
             {isRemote}
             {cdColor}
             {coverArtSrc}
-            tags={audioTags.current}
             {playing}
             {muted}
             {volume}
