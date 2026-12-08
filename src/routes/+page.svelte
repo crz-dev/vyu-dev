@@ -43,6 +43,7 @@
   import { timerStore } from "$lib/features/media/timer.svelte";
   import { createPlaybackBridge } from "$lib/features/media/playbackBridge";
   import { createMediaSession } from "$lib/features/media/mediaSession.svelte";
+  import { audioTags } from "$lib/features/media/audioTags.svelte";
   import { trayPrefs } from "$lib/features/system/tray.svelte";
   import { createPlaybackPoller } from "$lib/features/media/playbackPoller.svelte";
   import {
@@ -1201,10 +1202,17 @@
       const background = backgroundAudio.active;
       const mediaEl = background ? null : getMediaEl();
       const hasMedia = background || isVideo || isAudio;
+      const useTags = !background && isAudio;
       return {
         hasMedia,
         path: background ? backgroundAudio.path : filePath,
-        title: background ? backgroundAudio.name : fileName,
+        title: background
+          ? backgroundAudio.name
+          : useTags && audioTags.title
+            ? audioTags.title
+            : fileName,
+        artist: useTags ? (audioTags.artist ?? "") : "",
+        album: useTags ? (audioTags.album ?? "") : "",
         mediaType: background || !isVideo ? "audio" : "video",
         playing: background
           ? backgroundAudio.playing
@@ -1263,6 +1271,9 @@
     void isVideo;
     void isAudio;
     void isRemote;
+    void audioTags.title;
+    void audioTags.artist;
+    void audioTags.album;
     void playing;
     void backgroundAudio.active;
     void backgroundAudio.playing;
@@ -1433,7 +1444,10 @@
     }
   });
   const { openFileDialog, pickAudioFile, openConvertedFile } =
-    createFileOpenActions({ loadFile });
+    createFileOpenActions({
+      loadFile,
+      enqueue: (paths) => queue.enqueue(paths),
+    });
 
   async function handleDiscPlay(disc: OpticalDisc, entry: OpticalEntry) {
     const index = disc.entries.findIndex(
@@ -1448,7 +1462,10 @@
     }
     await openDiscEntries(disc.entries, Math.max(0, index));
   }
-  const frameStep = createFrameStep({ getVideoEl: () => videoEl });
+  const frameStep = createFrameStep({
+    getVideoEl: () => videoEl,
+    getFrameRate: () => trackSelection.frameRate,
+  });
 
   function isTimedMedia(): boolean {
     return (isVideo || isAudio) && !isGifVideo;
@@ -1726,11 +1743,22 @@
           slideshow.stop();
           return;
         }
-        if (queue.length > 0) {
-          void queue.startPlayback();
-          return;
+        if (queue.length === 0) {
+          if (fileList.length === 0) {
+            menuStore.queueMenuVisible = true;
+            return;
+          }
+          const start = Math.max(
+            0,
+            Math.min(currentIndex, fileList.length - 1),
+          );
+          const ordered =
+            start > 0
+              ? [...fileList.slice(start), ...fileList.slice(0, start)]
+              : fileList;
+          queue.enqueue(ordered);
         }
-        menuStore.queueMenuVisible = true;
+        void queue.startPlayback();
       },
       "toggle-sleep-timer": toggleSleepTimerMenu,
     },

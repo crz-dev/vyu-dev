@@ -308,7 +308,40 @@
   let pinned = $state(false);
   let deleteMarkersConfirm = $state(false);
   let deleteMarkersTimer: ReturnType<typeof setTimeout> | null = $state(null);
+  let showPhotoDetails = $state(false);
   const shareDeleteOriginal = $derived(conversionPrefs.deleteOriginal);
+
+  const photoRows = $derived.by(() => {
+    const exif = mediaProps?.exif;
+    if (!exif) return [] as { label: string; value: string }[];
+    const rows: { label: string; value: string }[] = [];
+    const add = (label: string, value: string | null | undefined) => {
+      if (value) rows.push({ label, value });
+    };
+    add(t("dialogs.dialog.properties.camera"), exif.camera);
+    add(t("dialogs.dialog.properties.lens"), exif.lens);
+    add(t("dialogs.dialog.properties.iso"), exif.iso);
+    add(t("dialogs.dialog.properties.aperture"), exif.aperture);
+    add(t("dialogs.dialog.properties.shutter"), exif.shutter);
+    add(t("dialogs.dialog.properties.focalLength"), exif.focalLength);
+    if (exif.dateTaken) {
+      add(
+        t("dialogs.dialog.properties.dateTaken"),
+        library.privacyMode ? "••••••••••••••••••" : exif.dateTaken,
+      );
+    }
+    if (exif.gps) {
+      add(
+        t("dialogs.dialog.properties.gps"),
+        library.privacyMode ? "••••••••••••••••••" : exif.gps,
+      );
+    }
+    return rows;
+  });
+
+  $effect(() => {
+    if (!propertiesOpen) showPhotoDetails = false;
+  });
 
   function unknownValue(): string {
     return t("dialogs.dialog.properties.unknown");
@@ -2823,6 +2856,30 @@
           <p class="delete-title">{t("dialogs.dialog.properties.title")}</p>
           <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
         </div>
+        {#if photoRows.length > 0}
+          <button
+            class="props-photo-toggle"
+            class:active={showPhotoDetails}
+            aria-pressed={showPhotoDetails}
+            aria-label={t("dialogs.dialog.properties.exif")}
+            onclick={() => (showPhotoDetails = !showPhotoDetails)}
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              ><path
+                d="M4 7h3l2-2h6l2 2h3a1 1 0 011 1v11a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z"
+              /><circle cx="12" cy="13" r="3.5" /></svg
+            >
+            <span>{t("dialogs.dialog.properties.exif")}</span>
+          </button>
+        {/if}
         <button
           class="dialog-close-x"
           onclick={closeProperties}
@@ -2838,7 +2895,11 @@
           >
         </button>
       </div>
-      <div class="props-list" use:bouncePropRows>
+      <div
+        class="props-list"
+        class:props-list-photo={showPhotoDetails && photoRows.length > 0}
+        use:bouncePropRows
+      >
         <div
           class="props-row"
           onclick={() => copyPropValue(fileTypeValue())}
@@ -3528,6 +3589,40 @@
             truncateMiddle
           />
         </div>
+        {#if showPhotoDetails && photoRows.length > 0}
+          {#each photoRows as row (row.label)}
+            <div
+              class="props-row props-exif-row"
+              onclick={() => copyPropValue(row.value)}
+              onkeydown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  copyPropValue(row.value);
+                }
+              }}
+              role="button"
+              tabindex="0"
+            >
+              <span class="props-k">
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  ><circle cx="12" cy="12" r="3" /><path
+                    d="M12 2v3M12 19v3M2 12h3M19 12h3"
+                  /></svg
+                >
+                {row.label}
+              </span>
+              <span class="props-v">{row.value}</span>
+            </div>
+          {/each}
+        {/if}
       </div>
       <div class="props-actions-card">
         <div class="props-actions props-actions-fill">

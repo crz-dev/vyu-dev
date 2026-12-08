@@ -387,7 +387,7 @@ pub async fn prepare_video_display(
                     "-pix_fmt",
                     "yuv420p",
                     "-vf",
-                    "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                    "yadif=deint=interlaced,scale=trunc(iw/2)*2:trunc(ih/2)*2",
                     "-c:a",
                     "aac",
                     "-b:a",

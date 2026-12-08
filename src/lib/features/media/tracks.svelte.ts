@@ -8,12 +8,13 @@ import {
   invokeReleaseBitmapSubtitle,
 } from "$lib/features/media/api";
 import { findSubtitleSidecars, getFileName } from "$lib/services/files";
-import {
-  clearSubtitlePosition,
-  loadSubtitlePosition,
-  saveSubtitlePosition,
-} from "$lib/services/database";
+import { loadSubtitleState, saveSubtitleState } from "$lib/services/database";
 import { subtitlePrefs } from "$lib/features/media/subtitlePrefs.svelte";
+import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
+import {
+  languageMatchesPreference,
+  languageTokenMatches,
+} from "$lib/shared/languages";
 import { showToast } from "$lib/components/toast.svelte";
 import type {
   MediaTrack,
@@ -47,6 +48,7 @@ interface TrackCatalogCacheEntry {
   audio: MediaTrack[];
   subtitles: MediaTrack[];
   sidecars: SubtitleSidecar[];
+  frameRate: string | null;
 }
 
 function cacheTrackCatalog(path: string, entry: TrackCatalogCacheEntry): void {
@@ -74,6 +76,7 @@ export function createTrackSelection(
   let audioTracks = $state<MediaTrack[]>([]);
   let subtitleTracks = $state<MediaTrack[]>([]);
   let sidecars = $state<SubtitleSidecar[]>([]);
+  let frameRate = $state<string | null>(null);
   let rescanningSidecars = $state(false);
   let selectedAudioTrackIndex = $state<number | null>(null);
   let originalAudioTrackIndex: number | null = null;
@@ -96,6 +99,8 @@ export function createTrackSelection(
   let activeAudioVariantPath: string | null = null;
   let pendingAudioVariantPath: string | null = null;
   let pendingAudioTrackIndex: number | null = null;
+  let pendingAudioTrackRestore: number | null = null;
+  let suppressPersist = false;
   let awaitingAudioSourceChange = false;
   let retiredAudioVariantPaths: string[] = [];
   let resolveAudioSourceChange: (() => void) | null = null;
@@ -155,6 +160,7 @@ export function createTrackSelection(
     audioTracks = [];
     subtitleTracks = [];
     sidecars = [];
+    frameRate = null;
     rescanningSidecars = false;
     selectedAudioTrackIndex = null;
     originalAudioTrackIndex = null;
@@ -173,7 +179,26 @@ export function createTrackSelection(
     activeAudioVariantPath = null;
     pendingAudioVariantPath = null;
     pendingAudioTrackIndex = null;
+    pendingAudioTrackRestore = null;
     awaitingAudioSourceChange = false;
+    suppressPersist = false;
+  }
+
+  function persistSubtitleState() {
+    if (suppressPersist) return;
+    const path = filePath;
+    if (!path) return;
+    if (positionSaveTimer) clearTimeout(positionSaveTimer);
+    positionSaveTimer = setTimeout(() => {
+      positionSaveTimer = null;
+      void saveSubtitleState(path, {
+        x: subtitleOffsetX,
+        y: subtitleOffsetY,
+        delayMs: subtitleDelayMs,
+        subtitleId: selectedSubtitleId,
+        audioTrackIndex: selectedAudioTrackIndex ?? undefined,
+      });
+    }, 250);
   }
 
   async function loadFile(path: string) {
@@ -189,6 +214,7 @@ export function createTrackSelection(
       let audio: MediaTrack[];
       let subtitles: MediaTrack[];
       let matches: SubtitleSidecar[];
+      let fps: string | null;
 
       if (cached) {
         // Refresh LRU order.
@@ -197,6 +223,7 @@ export function createTrackSelection(
         audio = cached.audio;
         subtitles = cached.subtitles;
         matches = cached.sidecars;
+        fps = cached.frameRate;
       } else {
         const [catalog, found] = await Promise.all([
           invokeGetMediaTracks(path),
@@ -206,43 +233,129 @@ export function createTrackSelection(
         audio = catalog.audio;
         subtitles = catalog.subtitles;
         matches = found;
-        cacheTrackCatalog(path, { audio, subtitles, sidecars: matches });
+        fps = catalog.frameRate;
+        cacheTrackCatalog(path, {
+          audio,
+          subtitles,
+          sidecars: matches,
+          frameRate: fps,
+        });
       }
 
       audioTracks = audio;
       subtitleTracks = subtitles;
       sidecars = matches;
-      selectedAudioTrackIndex =
+      frameRate = fps;
+      const defaultAudioIndex =
         audioTracks.find((track) => track.isDefault)?.index ??
         audioTracks[0]?.index ??
         null;
-      originalAudioTrackIndex = selectedAudioTrackIndex;
+      const languageAudioIndex =
+        audioTracks.find((track) =>
+          languageMatchesPreference(
+            track.language,
+            playbackPrefs.preferredAudioLanguage,
+          ),
+        )?.index ?? null;
+      selectedAudioTrackIndex = defaultAudioIndex;
+      originalAudioTrackIndex = defaultAudioIndex;
       loadingTracks = false;
 
       if (generation !== loadGeneration) return;
-      const position = await loadSubtitlePosition(path);
+      const saved = await loadSubtitleState(path);
       if (generation !== loadGeneration) return;
-      subtitleOffsetX = position?.x ?? 0;
-      subtitleOffsetY = position?.y ?? 0;
+      subtitleOffsetX = saved?.x ?? 0;
+      subtitleOffsetY = saved?.y ?? 0;
+      subtitleDelayMs = saved?.delayMs ?? 0;
+      suppressPersist = true;
 
-      const preferredSubtitle =
-        subtitleTracks.find(
-          (track) => track.isDefault && track.supported && !track.bitmap,
-        ) ?? subtitleTracks.find((track) => track.isDefault && track.supported);
-      const mediaName = getFileName(path);
-      const mediaStem = mediaName
-        .slice(0, mediaName.lastIndexOf("."))
-        .toLowerCase();
-      const exactSidecar = sidecars.find((sidecar) => {
-        const name = getFileName(sidecar.path);
-        return name.slice(0, name.lastIndexOf(".")).toLowerCase() === mediaStem;
-      });
-      const preferredSidecar =
-        exactSidecar ?? (sidecars.length === 1 ? sidecars[0] : null);
-      if (preferredSubtitle) {
-        await selectSubtitle(`embedded:${preferredSubtitle.index}`, false);
-      } else if (preferredSidecar) {
-        await selectSubtitle(`sidecar:${preferredSidecar.path}`, false);
+      const savedSubtitle = saved?.subtitleId;
+      let restoredSubtitle = false;
+      if (savedSubtitle === "off") {
+        restoredSubtitle = true;
+      } else if (savedSubtitle) {
+        restoredSubtitle = await selectSubtitle(savedSubtitle, false);
+      }
+
+      if (!restoredSubtitle) {
+        const preferredLanguage = playbackPrefs.preferredSubtitleLanguage;
+        const preferredSubtitle =
+          subtitleTracks.find(
+            (track) =>
+              track.supported &&
+              !track.bitmap &&
+              languageMatchesPreference(track.language, preferredLanguage),
+          ) ??
+          subtitleTracks.find(
+            (track) =>
+              track.supported &&
+              languageMatchesPreference(track.language, preferredLanguage),
+          ) ??
+          subtitleTracks.find(
+            (track) => track.isDefault && track.supported && !track.bitmap,
+          ) ??
+          subtitleTracks.find((track) => track.isDefault && track.supported);
+        const mediaName = getFileName(path);
+        const mediaStem = mediaName
+          .slice(0, mediaName.lastIndexOf("."))
+          .toLowerCase();
+        const exactSidecar = sidecars.find((sidecar) => {
+          const name = getFileName(sidecar.path);
+          return (
+            name.slice(0, name.lastIndexOf(".")).toLowerCase() === mediaStem
+          );
+        });
+        const languageSidecar = preferredLanguage
+          ? sidecars.find((sidecar) => {
+              const name = getFileName(sidecar.path);
+              const stem = name.slice(0, name.lastIndexOf(".")).toLowerCase();
+              if (!stem.startsWith(mediaStem)) return false;
+              const token = stem
+                .slice(mediaStem.length)
+                .replace(/^[._\-\s]+/, "");
+              return languageTokenMatches(token, preferredLanguage);
+            })
+          : undefined;
+        const preferredSidecar =
+          languageSidecar ??
+          exactSidecar ??
+          (sidecars.length === 1 ? sidecars[0] : null);
+        if (preferredSubtitle) {
+          await selectSubtitle(`embedded:${preferredSubtitle.index}`, false);
+        } else if (preferredSidecar) {
+          await selectSubtitle(`sidecar:${preferredSidecar.path}`, false);
+        }
+      }
+
+      subtitleDelayMs = saved?.delayMs ?? 0;
+      const savedAudioIndex = saved?.audioTrackIndex;
+      let restoreIndex: number | null = null;
+      if (
+        savedAudioIndex !== undefined &&
+        audioTracks.some((track) => track.index === savedAudioIndex)
+      ) {
+        restoreIndex =
+          savedAudioIndex === defaultAudioIndex ? null : savedAudioIndex;
+      } else if (
+        languageAudioIndex !== null &&
+        languageAudioIndex !== defaultAudioIndex
+      ) {
+        restoreIndex = languageAudioIndex;
+      }
+      pendingAudioTrackRestore = restoreIndex;
+      suppressPersist = false;
+      if (restoreIndex !== null) {
+        // Let the normal loadedmetadata handler run first when the element has
+        // already loaded; otherwise it will pick up the pending restore.
+        setTimeout(() => {
+          if (pendingAudioTrackRestore === null || awaitingAudioSourceChange) {
+            return;
+          }
+          const video = getVideoEl();
+          if (video && video.readyState >= 1) {
+            restorePlaybackAfterSourceLoad(video);
+          }
+        }, 0);
       }
     } catch {
       if (generation === loadGeneration) {
@@ -265,7 +378,7 @@ export function createTrackSelection(
     };
   }
 
-  async function selectAudioTrack(index: number) {
+  async function selectAudioTrack(index: number, notifyOnError = true) {
     if (
       index === selectedAudioTrackIndex ||
       loadingAudioTrack ||
@@ -303,7 +416,7 @@ export function createTrackSelection(
         resolveAudioSourceChange = resolve;
       });
     } catch (error) {
-      if (generation === loadGeneration) {
+      if (generation === loadGeneration && notifyOnError) {
         showToast({
           message: locale.t("media.tracks.switchError", {
             error: String(error),
@@ -377,9 +490,20 @@ export function createTrackSelection(
         releaseAudioVariant(previousPath);
       }
       finishAudioSourceChange();
+      persistSubtitleState();
     }
 
     releaseRetiredAudioVariants();
+
+    const restoreIndex = pendingAudioTrackRestore;
+    pendingAudioTrackRestore = null;
+    if (
+      restoreIndex !== null &&
+      restoreIndex !== selectedAudioTrackIndex &&
+      audioTracks.some((track) => track.index === restoreIndex)
+    ) {
+      void selectAudioTrack(restoreIndex, false);
+    }
   }
 
   function onVideoSourceError(): boolean {
@@ -421,18 +545,21 @@ export function createTrackSelection(
     );
   }
 
-  async function selectSubtitle(id: string, notifyOnError = true) {
+  async function selectSubtitle(
+    id: string,
+    notifyOnError = true,
+  ): Promise<boolean> {
     if (id === "off") {
       subtitleGeneration++;
       releaseBitmapImages();
       selectedSubtitleId = "off";
       subtitleDocument = null;
-      subtitleDelayMs = 0;
       subtitleError = "";
       loadingSubtitle = false;
-      return;
+      persistSubtitleState();
+      return true;
     }
-    if (loadingSubtitle) return;
+    if (loadingSubtitle) return false;
 
     const generation = loadGeneration;
     const request = ++subtitleGeneration;
@@ -443,15 +570,15 @@ export function createTrackSelection(
       if (id.startsWith("embedded:")) {
         const index = Number(id.slice("embedded:".length));
         const track = subtitleTracks.find((item) => item.index === index);
-        if (!track || !track.supported || !filePath) return;
+        if (!track || !track.supported || !filePath) return false;
         document = await invokePrepareSubtitleTrack(filePath, index);
       } else if (id.startsWith("sidecar:")) {
         const path = id.slice("sidecar:".length);
         const sidecar = sidecars.find((item) => item.path === path);
-        if (!sidecar) return;
+        if (!sidecar) return false;
         document = await invokePrepareExternalSubtitle(path);
       } else {
-        return;
+        return false;
       }
 
       if (generation !== loadGeneration || request !== subtitleGeneration) {
@@ -459,7 +586,7 @@ export function createTrackSelection(
         releaseBitmapPaths(
           document.images.filter((path) => !current.has(path)),
         );
-        return;
+        return false;
       }
       const nextImages = document.kind === "bitmap" ? [...document.images] : [];
       const keep = new Set(nextImages);
@@ -468,7 +595,8 @@ export function createTrackSelection(
       releaseBitmapPaths(stale);
       selectedSubtitleId = id;
       subtitleDocument = document;
-      subtitleDelayMs = 0;
+      persistSubtitleState();
+      return true;
     } catch (error) {
       if (generation === loadGeneration && request === subtitleGeneration) {
         subtitleError = String(error);
@@ -481,6 +609,7 @@ export function createTrackSelection(
           });
         }
       }
+      return false;
     } finally {
       if (generation === loadGeneration && request === subtitleGeneration) {
         loadingSubtitle = false;
@@ -511,6 +640,7 @@ export function createTrackSelection(
       -10_000,
       Math.min(10_000, subtitleDelayMs + deltaMs),
     );
+    persistSubtitleState();
   }
 
   function clampOffset(value: number): number {
@@ -518,28 +648,15 @@ export function createTrackSelection(
   }
 
   function setSubtitleOffset(x: number, y: number) {
-    const nextX = clampOffset(x);
-    const nextY = clampOffset(y);
-    subtitleOffsetX = nextX;
-    subtitleOffsetY = nextY;
-    if (positionSaveTimer) clearTimeout(positionSaveTimer);
-    positionSaveTimer = null;
-    const path = filePath;
-    if (!path) return;
-    positionSaveTimer = setTimeout(() => {
-      positionSaveTimer = null;
-      void saveSubtitlePosition(path, nextX, nextY);
-    }, 250);
+    subtitleOffsetX = clampOffset(x);
+    subtitleOffsetY = clampOffset(y);
+    persistSubtitleState();
   }
 
   function resetSubtitlePosition() {
-    if (positionSaveTimer) {
-      clearTimeout(positionSaveTimer);
-      positionSaveTimer = null;
-    }
     subtitleOffsetX = 0;
     subtitleOffsetY = 0;
-    if (filePath) void clearSubtitlePosition(filePath);
+    persistSubtitleState();
   }
 
   async function rescanSidecars() {
@@ -614,6 +731,9 @@ export function createTrackSelection(
     },
     get sidecars() {
       return sidecars;
+    },
+    get frameRate() {
+      return frameRate;
     },
     get rescanningSidecars() {
       return rescanningSidecars;

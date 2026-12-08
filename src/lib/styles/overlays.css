@@ -2662,6 +2662,41 @@ main.fullscreen .pdf-page-panel {
   );
   backdrop-filter: blur(var(--menu-blur)) saturate(130%);
 }
+.props-list-photo {
+  min-height: min(300px, 46vh);
+  max-height: 46vh;
+  overflow-y: auto;
+}
+.props-list-photo > .props-row:not(.props-exif-row) {
+  display: none;
+}
+.props-photo-toggle {
+  margin-left: auto;
+  margin-right: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 0.5px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 14px;
+  font-family: var(--font-family);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.props-photo-toggle:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+}
+.props-photo-toggle.active {
+  background: var(--yellow-bg-faint);
+  color: var(--yellow-soft);
+}
 .props-row {
   display: flex;
   align-items: flex-start;

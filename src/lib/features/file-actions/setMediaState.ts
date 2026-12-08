@@ -1,5 +1,6 @@
 import { markerStore } from "$lib/features/markers/markers.svelte";
 import { loadCdColorForFile } from "$lib/features/media/cdColor";
+import { audioTags } from "$lib/features/media/audioTags.svelte";
 import type { MediaProperties } from "$lib/shared/types";
 import type { MediaState } from "$lib/features/media/media.svelte";
 
@@ -52,6 +53,9 @@ export function createSetMediaState(s: SetMediaStateSetters) {
         setCdColorIndex: s.setCdColorIndex,
         setCoverArtSrc: s.setCoverArtSrc,
       });
+      void audioTags.load(data.filePath);
+    } else if (data.isAudio === false || data.filePath === "") {
+      audioTags.clear();
     }
     if (data.isPdf !== undefined) s.setIsPdf(data.isPdf);
     if (data.isComic !== undefined) s.setIsComic(data.isComic);

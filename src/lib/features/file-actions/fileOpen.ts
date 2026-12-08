@@ -4,20 +4,27 @@ import { invokePickMediaFile } from "./api";
 
 export interface FileOpenDeps {
   loadFile: (path: string) => Promise<void>;
+  enqueue: (paths: string[]) => void;
 }
 
 export function createFileOpenActions(deps: FileOpenDeps) {
+  async function openPaths(paths: string[]) {
+    if (paths.length === 0) return;
+    await deps.loadFile(paths[0]);
+    if (paths.length > 1) deps.enqueue(paths.slice(1));
+  }
+
   async function openFileDialog() {
-    const selected = await invokePickMediaFile([...ALL_EXTS, ...PLAYLIST_EXTS]);
-    if (selected) await deps.loadFile(selected);
+    await openPaths(await invokePickMediaFile([...ALL_EXTS, ...PLAYLIST_EXTS]));
   }
 
   async function pickAudioFile() {
-    const selected = await invokePickMediaFile(
-      AUDIO_EXTS,
-      locale.t("shell.files.filterAudio"),
+    await openPaths(
+      await invokePickMediaFile(
+        AUDIO_EXTS,
+        locale.t("shell.files.filterAudio"),
+      ),
     );
-    if (selected) await deps.loadFile(selected);
   }
 
   async function openConvertedFile(path: string) {

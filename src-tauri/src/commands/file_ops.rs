@@ -86,7 +86,7 @@ pub async fn pick_media_file(
     app: tauri::AppHandle,
     extensions: Vec<String>,
     label: Option<String>,
-) -> Option<String> {
+) -> Vec<String> {
     let _ = tauri::async_runtime::spawn_blocking(ensure_file_dialog_prewarmed).await;
     let (tx, rx) = oneshot::channel();
     let label = label.unwrap_or_else(|| "Media".to_string());
@@ -94,13 +94,16 @@ pub async fn pick_media_file(
     app.dialog()
         .file()
         .add_filter(label, &extensions)
-        .pick_file(move |path| {
-            let selected = path
-                .and_then(|p| p.into_path().ok())
-                .map(|p| p.to_string_lossy().to_string());
+        .pick_files(move |paths| {
+            let selected = paths
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|p| p.into_path().ok())
+                .map(|p| p.to_string_lossy().to_string())
+                .collect::<Vec<_>>();
             let _ = tx.send(selected);
         });
-    rx.await.ok().flatten()
+    rx.await.unwrap_or_default()
 }
 
 #[tauri::command]

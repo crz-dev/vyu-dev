@@ -1213,7 +1213,9 @@
             offsetY={tracks.subtitleOffsetY}
             rescanning={tracks.rescanningSidecars}
             anchor={subtitleTrackButton}
-            onSelect={tracks.selectSubtitle}
+            onSelect={async (id) => {
+              await tracks.selectSubtitle(id);
+            }}
             {onLoadSubtitle}
             {onSearchOnline}
             onAdjustDelay={tracks.adjustSubtitleDelay}
@@ -1935,7 +1937,9 @@
           offsetY={tracks.subtitleOffsetY}
           rescanning={tracks.rescanningSidecars}
           anchor={subtitleTrackButton}
-          onSelect={tracks.selectSubtitle}
+          onSelect={async (id) => {
+            await tracks.selectSubtitle(id);
+          }}
           {onLoadSubtitle}
           {onSearchOnline}
           onAdjustDelay={tracks.adjustSubtitleDelay}

@@ -18,6 +18,31 @@ pub struct MediaProperties {
     pub color_transfer: Option<String>,
     pub bit_depth: Option<String>,
     pub frame_rate: Option<String>,
+    pub exif: Option<ExifInfo>,
+}
+
+#[derive(serde::Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExifInfo {
+    pub camera: Option<String>,
+    pub lens: Option<String>,
+    pub iso: Option<String>,
+    pub aperture: Option<String>,
+    pub shutter: Option<String>,
+    pub focal_length: Option<String>,
+    pub date_taken: Option<String>,
+    pub gps: Option<String>,
+}
+
+#[derive(serde::Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioTagInfo {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub year: Option<String>,
+    pub genre: Option<String>,
+    pub track: Option<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -40,6 +65,7 @@ pub struct MediaTrack {
 pub struct MediaTrackCatalog {
     pub audio: Vec<MediaTrack>,
     pub subtitles: Vec<MediaTrack>,
+    pub frame_rate: Option<String>,
 }
 
 #[derive(serde::Serialize)]

@@ -41,6 +41,7 @@ windows::core::link!(
 
 use crate::constants::CREATE_NO_WINDOW;
 use crate::util::{canonicalize_path, ffprobe_command};
+use crate::constants::IMAGE_EXTS_RUST;
 
 #[cfg(target_os = "windows")]
 thread_local! {
@@ -1879,6 +1880,147 @@ pub async fn get_media_properties(path: String) -> Result<crate::types::MediaPro
         .map_err(|e| format!("Thread join error: {e}"))?
 }
 
+fn exif_text(exif: &exif::Exif, tag: exif::Tag) -> Option<String> {
+    exif.get_field(tag, exif::In::PRIMARY)
+        .map(|field| field.display_value().with_unit(exif).to_string())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn read_exif_info(path: &Path) -> Option<crate::types::ExifInfo> {
+    let file = fs::File::open(path).ok()?;
+    let mut reader = std::io::BufReader::new(file);
+    let exif = exif::Reader::new()
+        .read_from_container(&mut reader)
+        .ok()?;
+
+    let camera = match (
+        exif_text(&exif, exif::Tag::Make),
+        exif_text(&exif, exif::Tag::Model),
+    ) {
+        (Some(make), Some(model)) => {
+            if model.to_lowercase().contains(&make.to_lowercase()) {
+                Some(model)
+            } else {
+                Some(format!("{make} {model}"))
+            }
+        }
+        (Some(make), None) => Some(make),
+        (None, model) => model,
+    };
+    let gps = match (
+        exif_text(&exif, exif::Tag::GPSLatitude),
+        exif_text(&exif, exif::Tag::GPSLongitude),
+    ) {
+        (Some(lat), Some(lon)) => {
+            let lat_ref = exif_text(&exif, exif::Tag::GPSLatitudeRef)
+                .map(|value| format!(" {value}"))
+                .unwrap_or_default();
+            let lon_ref = exif_text(&exif, exif::Tag::GPSLongitudeRef)
+                .map(|value| format!(" {value}"))
+                .unwrap_or_default();
+            Some(format!("{lat}{lat_ref}, {lon}{lon_ref}"))
+        }
+        _ => None,
+    };
+
+    let info = crate::types::ExifInfo {
+        camera,
+        lens: exif_text(&exif, exif::Tag::LensModel),
+        iso: exif_text(&exif, exif::Tag::PhotographicSensitivity),
+        aperture: exif_text(&exif, exif::Tag::FNumber),
+        shutter: exif_text(&exif, exif::Tag::ExposureTime),
+        focal_length: exif_text(&exif, exif::Tag::FocalLength),
+        date_taken: exif_text(&exif, exif::Tag::DateTimeOriginal)
+            .or_else(|| exif_text(&exif, exif::Tag::DateTime)),
+        gps,
+    };
+
+    if info.camera.is_none()
+        && info.lens.is_none()
+        && info.iso.is_none()
+        && info.aperture.is_none()
+        && info.shutter.is_none()
+        && info.focal_length.is_none()
+        && info.date_taken.is_none()
+        && info.gps.is_none()
+    {
+        None
+    } else {
+        Some(info)
+    }
+}
+
+fn tag_value(tags: Option<&serde_json::Value>, key: &str) -> Option<String> {
+    tags.and_then(|tags| tags.as_object())
+        .and_then(|tags| {
+            tags.iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(key))
+                .and_then(|(_, value)| value.as_str())
+        })
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+#[tauri::command]
+pub async fn get_audio_tags(path: String) -> Result<crate::types::AudioTagInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !Path::new(&path).is_file() {
+            return Err("File does not exist".into());
+        }
+
+        let output = ffprobe_command()
+            .args([
+                "-v",
+                "error",
+                "-print_format",
+                "json",
+                "-show_format",
+                "-show_streams",
+                &path,
+            ])
+            .output()
+            .map_err(|e| format!("ffprobe not available: {e}"))?;
+
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
+        }
+
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout)
+            .map_err(|e| format!("Invalid ffprobe output: {e}"))?;
+        let format_tags = value.get("format").and_then(|format| format.get("tags"));
+        let stream_tags = value
+            .get("streams")
+            .and_then(|streams| streams.as_array())
+            .and_then(|streams| {
+                streams.iter().find(|stream| {
+                    stream.get("codec_type").and_then(|kind| kind.as_str()) == Some("audio")
+                })
+            })
+            .and_then(|stream| stream.get("tags"));
+        let pick = |key: &str| {
+            tag_value(format_tags, key).or_else(|| tag_value(stream_tags, key))
+        };
+
+        Ok(crate::types::AudioTagInfo {
+            title: pick("title"),
+            artist: pick("artist").or_else(|| pick("album_artist")),
+            album: pick("album"),
+            year: pick("date")
+                .or_else(|| pick("year"))
+                .map(|value| value.chars().take(4).collect::<String>())
+                .filter(|value| !value.is_empty()),
+            genre: pick("genre"),
+            track: pick("track")
+                .map(|value| value.split('/').next().unwrap_or("").trim().to_string())
+                .filter(|value| !value.is_empty()),
+        })
+    })
+    .await
+    .map_err(|e| format!("Thread join error: {e}"))?
+}
+
 fn get_media_properties_sync(path: String) -> Result<crate::types::MediaProperties, String> {
     let p = PathBuf::from(&path);
     if !p.exists() {
@@ -1916,6 +2058,17 @@ fn get_media_properties_sync(path: String) -> Result<crate::types::MediaProperti
     let audio_stream = streams
         .iter()
         .find(|s| s.get("codec_type").and_then(|t| t.as_str()) == Some("audio"));
+
+    let ext = p
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let exif = if IMAGE_EXTS_RUST.contains(&ext.as_str()) {
+        read_exif_info(&p)
+    } else {
+        None
+    };
 
     Ok(crate::types::MediaProperties {
         container: value
@@ -1955,6 +2108,7 @@ fn get_media_properties_sync(path: String) -> Result<crate::types::MediaProperti
             .and_then(|s| s.get("r_frame_rate"))
             .and_then(|n| n.as_str())
             .map(|s| s.to_string()),
+        exif,
     })
 }
 

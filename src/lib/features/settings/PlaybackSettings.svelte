@@ -2,7 +2,9 @@
   import RangeSlider from "$lib/components/RangeSlider.svelte";
   import SettingsGroup from "$lib/components/SettingsGroup.svelte";
   import SettingsRow from "$lib/components/SettingsRow.svelte";
+  import SettingsSelect from "$lib/components/SettingsSelect.svelte";
   import { playbackPrefs } from "$lib/features/media/playbackPrefs.svelte";
+  import { COMMON_LANGUAGES } from "$lib/shared/languages";
   import { audioOutput } from "$lib/features/media/audioOutput.svelte";
   import OutputDeviceSelect from "$lib/features/media/OutputDeviceSelect.svelte";
   import { sleepTimer } from "$lib/features/media/sleepTimer.svelte";
@@ -121,6 +123,14 @@
         t("settings.playback.outputDevice.unnamed", {
           count: index + 1,
         }),
+    })),
+  ]);
+
+  const languageOptions = $derived([
+    { value: "", label: t("settings.playback.language.auto") },
+    ...COMMON_LANGUAGES.map((language) => ({
+      value: language.code,
+      label: language.label,
     })),
   ]);
 
@@ -541,6 +551,34 @@
             >{formatVolume(volumePreview)}</span
           >
         </div>
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.playback.audioLanguage.label")}
+      hint={t("settings.playback.audioLanguage.hint")}
+    >
+      {#snippet control()}
+        <SettingsSelect
+          options={languageOptions}
+          value={playbackPrefs.preferredAudioLanguage}
+          ariaLabel={t("settings.playback.audioLanguage.aria")}
+          onchange={playbackPrefs.setPreferredAudioLanguage}
+        />
+      {/snippet}
+    </SettingsRow>
+
+    <SettingsRow
+      label={t("settings.playback.subtitleLanguage.label")}
+      hint={t("settings.playback.subtitleLanguage.hint")}
+    >
+      {#snippet control()}
+        <SettingsSelect
+          options={languageOptions}
+          value={playbackPrefs.preferredSubtitleLanguage}
+          ariaLabel={t("settings.playback.subtitleLanguage.aria")}
+          onchange={playbackPrefs.setPreferredSubtitleLanguage}
+        />
       {/snippet}
     </SettingsRow>
 

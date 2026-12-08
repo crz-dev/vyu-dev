@@ -879,6 +879,24 @@ export function saveHdrLimit(limit: HdrLimit): void {
   localStorage.setItem("vyu-hdr-limit", limit);
 }
 
+export function loadPreferredAudioLanguage(): string {
+  return localStorage.getItem("vyu-preferred-audio-language") ?? "";
+}
+
+export function savePreferredAudioLanguage(code: string): void {
+  if (code) localStorage.setItem("vyu-preferred-audio-language", code);
+  else localStorage.removeItem("vyu-preferred-audio-language");
+}
+
+export function loadPreferredSubtitleLanguage(): string {
+  return localStorage.getItem("vyu-preferred-subtitle-language") ?? "";
+}
+
+export function savePreferredSubtitleLanguage(code: string): void {
+  if (code) localStorage.setItem("vyu-preferred-subtitle-language", code);
+  else localStorage.removeItem("vyu-preferred-subtitle-language");
+}
+
 export function loadAudioDelayMs(): number {
   const raw = localStorage.getItem("vyu-audio-delay-ms");
   if (raw === null) return 0;

@@ -65,13 +65,26 @@ export function createOnMediaEnded(deps: {
 
 export function createFrameStep(deps: {
   getVideoEl: () => HTMLVideoElement | null;
+  getFrameRate: () => string | null;
 }) {
+  function frameDuration(): number {
+    const raw = deps.getFrameRate();
+    if (!raw) return 1 / 30;
+    const [numerator, denominator] = raw.split("/").map(Number);
+    const fps =
+      Number.isFinite(denominator) && denominator > 0
+        ? numerator / denominator
+        : numerator;
+    return Number.isFinite(fps) && fps > 0 ? 1 / fps : 1 / 30;
+  }
+
   return function frameStep(direction: -1 | 1) {
     const videoEl = deps.getVideoEl();
     if (!videoEl) return;
+    const step = frameDuration();
     videoEl.currentTime = Math.max(
       0,
-      Math.min(videoEl.currentTime + direction * (1 / 30), videoEl.duration),
+      Math.min(videoEl.currentTime + direction * step, videoEl.duration),
     );
   };
 }
