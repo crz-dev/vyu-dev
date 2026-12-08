@@ -86,7 +86,6 @@
   let clipMenuElement = $state<HTMLElement | null>(null);
   let clipPanelHeight = $state(0);
   let cutDismissed = $state(false);
-  let fileCountEl: HTMLButtonElement | null = $state(null);
   let filePositionTooltipVisible = $state(true);
   let sortMenuX = $state(0);
   let sortMenuY = $state(0);
@@ -667,15 +666,12 @@
     };
   });
 
-  function handleFileCountContext(e: MouseEvent) {
-    e.preventDefault();
+  function handleViewerSortClick(e: MouseEvent) {
     e.stopPropagation();
     if (fileListLength <= 0) return;
-    if (fileCountEl) {
-      const rect = fileCountEl.getBoundingClientRect();
-      sortMenuX = rect.left + rect.width / 2;
-      sortMenuY = rect.top;
-    }
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    sortMenuX = rect.left + rect.width / 2;
+    sortMenuY = rect.top;
     toggleSortMenu();
   }
 
@@ -753,7 +749,6 @@
       </div>
       {#if fileSrc}
         <button
-          bind:this={fileCountEl}
           class="file-count tooltip-above"
           transition:fly={{ y: 10, duration: 180 }}
           class:active={thumbnailBarVisible}
@@ -762,10 +757,26 @@
           data-tooltip={t("media.bar.filePosition")}
           onclick={toggleFilePositionBar}
           onmouseenter={handleFilePositionMouseEnter}
-          oncontextmenu={handleFileCountContext}
         >
           {fileListLength > 0 ? `${currentIndex + 1}/${fileListLength}` : "—"}
         </button>
+        {#if thumbnailBarVisible}
+          <button
+            class="fs-btn file-count-sort tooltip-above"
+            transition:fly={{ x: -10, duration: 160 }}
+            data-tooltip={t("media.bar.sortBy")}
+            onmousedown={handleViewerSortClick}
+            aria-label={t("media.bar.sortByAria")}
+            aria-haspopup="menu"
+            aria-expanded={sortMenuVisible}
+          >
+            {#key sortMode}
+              <span class="icon-swap" in:scale={{ duration: 150, start: 0.6 }}>
+                {@html SORT_ICONS[sortMode] || SORT_ICONS.name}
+              </span>
+            {/key}
+          </button>
+        {/if}
       {/if}
     </div>
     <div class="icon-slot" class:hidden={!libraryOpen}>
@@ -1004,23 +1015,20 @@
       {/if}
       {#if !isAudio && fileSrc}
         <div class="zoom-control" transition:fly={{ y: 10, duration: 180 }}>
-          <button
-            class="zoom tooltip-above"
-            class:menu-active={zoomMenuVisible}
-            class:tooltip-hidden={!zoomTooltipVisible}
-            data-tooltip={t("media.bar.zoomLevel")}
-            onclick={toggleZoomMenu}
-            onmouseenter={handleZoomMouseEnter}
-            oncontextmenu={(e) => {
-              e.preventDefault();
-              toggleZoomLock?.();
-            }}
-            aria-expanded={zoomMenuVisible}
-            aria-label={t("media.bar.zoomControlsAria")}
-          >
-            {#if zoomLocked}
+          {#if zoomMenuVisible && toggleZoomLock}
+            <button
+              class="zoom-lock-toggle tooltip-above"
+              transition:fly={{ x: 10, duration: 160 }}
+              data-tooltip={zoomLocked
+                ? t("media.bar.unlockZoom")
+                : t("media.bar.lockZoom")}
+              onclick={() => toggleZoomLock?.()}
+              aria-label={zoomLocked
+                ? t("media.bar.unlockZoom")
+                : t("media.bar.lockZoom")}
+              aria-pressed={zoomLocked}
+            >
               <svg
-                class="zoom-lock-icon"
                 width="11"
                 height="11"
                 viewBox="0 0 24 24"
@@ -1032,7 +1040,11 @@
                 aria-hidden="true"
               >
                 <rect x="5" y="10" width="14" height="11" rx="2" />
-                <path d="M8 10V7a4 4 0 0 1 7.6-1.3" />
+                {#if zoomLocked}
+                  <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+                {:else}
+                  <path d="M8 10V7a4 4 0 0 1 7.5-2" />
+                {/if}
                 <circle
                   cx="12"
                   cy="15"
@@ -1042,64 +1054,77 @@
                 />
                 <path d="M12 16v2" />
               </svg>
-            {/if}
-            {Math.round(isPdf ? pdfScale * 100 : zoomLevel)}%</button
-          >
-          {#if zoomMenuVisible}
-            <div
-              class="zoom-menu-clip"
-              out:fly={{ y: 8, duration: 140, opacity: 0.08 }}
-            >
-              <div class="zoom-menu" in:fly={{ y: 10, duration: 150 }}>
-                <button
-                  class="zoom-menu-btn"
-                  onpointerdown={() => startZoomRepeat(-1)}
-                  onpointerup={stopZoomRepeat}
-                  onpointercancel={stopZoomRepeat}
-                  onclick={(e) => handleZoomClick(-1, e)}
-                  aria-label={t("media.bar.zoomDecrease")}
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 12 12"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M1.5 6h9"
-                      stroke="currentColor"
-                      stroke-width="1.4"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </button>
-                <button
-                  class="zoom-menu-btn"
-                  onpointerdown={() => startZoomRepeat(1)}
-                  onpointerup={stopZoomRepeat}
-                  onpointercancel={stopZoomRepeat}
-                  onclick={(e) => handleZoomClick(1, e)}
-                  aria-label={t("media.bar.zoomIncrease")}
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    viewBox="0 0 12 12"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M6 1.5v9M1.5 6h9"
-                      stroke="currentColor"
-                      stroke-width="1.4"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-            </div>
+            </button>
           {/if}
+          <div class="zoom-anchor">
+            <button
+              class="zoom tooltip-above"
+              class:menu-active={zoomMenuVisible}
+              class:tooltip-hidden={!zoomTooltipVisible}
+              data-tooltip={t("media.bar.zoomLevel")}
+              onclick={toggleZoomMenu}
+              onmouseenter={handleZoomMouseEnter}
+              aria-expanded={zoomMenuVisible}
+              aria-label={t("media.bar.zoomControlsAria")}
+            >
+              {Math.round(isPdf ? pdfScale * 100 : zoomLevel)}%</button
+            >
+            {#if zoomMenuVisible}
+              <div
+                class="zoom-menu-clip"
+                out:fly={{ y: 8, duration: 140, opacity: 0.08 }}
+              >
+                <div class="zoom-menu" in:fly={{ y: 10, duration: 150 }}>
+                  <button
+                    class="zoom-menu-btn"
+                    onpointerdown={() => startZoomRepeat(-1)}
+                    onpointerup={stopZoomRepeat}
+                    onpointercancel={stopZoomRepeat}
+                    onclick={(e) => handleZoomClick(-1, e)}
+                    aria-label={t("media.bar.zoomDecrease")}
+                  >
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M1.5 6h9"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    class="zoom-menu-btn"
+                    onpointerdown={() => startZoomRepeat(1)}
+                    onpointerup={stopZoomRepeat}
+                    onpointercancel={stopZoomRepeat}
+                    onclick={(e) => handleZoomClick(1, e)}
+                    aria-label={t("media.bar.zoomIncrease")}
+                  >
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M6 1.5v9M1.5 6h9"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            {/if}
+          </div>
         </div>
       {/if}
       <button
