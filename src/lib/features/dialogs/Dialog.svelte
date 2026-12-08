@@ -17,10 +17,14 @@
     invokeCreateDesktopShortcut,
     invokeOpenDefaultApp,
     invokeShareFile,
-    invokeOpenInPhotos,
-    invokeOpenInPaint,
-    invokeOpenInVlc,
-    invokeOpenInSpotify,
+    invokeSendEmail,
+    invokeCopyFileToClipboard,
+    invokeDetectExportApps,
+    invokeOpenDocumentApp,
+    invokeOpenCustomApp,
+    invokeIsVyuExecutable,
+    invokeOpenDefaultBrowser,
+    invokeExportComicForBrowser,
     invokeOpenInBrowser,
     invokeCastFile,
     invokeExtractVideoFrame,
@@ -34,6 +38,7 @@
     invokeSaveCoverArt,
     invokeBatchStat,
     invokeSetFileModifiedTime,
+    type ExportAppChoices,
   } from "$lib/features/media/api";
   import {
     invokeStartPhoneShare,
@@ -49,7 +54,6 @@
     requestThumbnail,
   } from "$lib/services/thumbnailCache.svelte";
   import { bouncePropRows } from "./propRows";
-  import { systemPrefs } from "$lib/features/system/systemPrefs.svelte";
   import { invokeOpenDefaultAppsSettings } from "$lib/features/system/api";
   import { obscurePath } from "$lib/shared/privacy";
   import { listen } from "@tauri-apps/api/event";
@@ -61,6 +65,11 @@
   } from "$lib/services/session";
   import { getFileExt, getParentFolder, joinPath } from "$lib/services/files";
   import {
+    loadCustomExportApps,
+    saveCustomExportApp,
+    type CustomExportApp,
+  } from "$lib/services/storage";
+  import {
     BROWSER_UNSUPPORTED_IMAGE_EXTS,
     BROWSER_UNSUPPORTED_VIDEO_EXTS,
     GIF_MAX_DURATION_SECONDS,
@@ -68,6 +77,7 @@
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { copyTextToClipboard } from "$lib/services/clipboard";
   import Marquee from "$lib/components/Marquee.svelte";
+  import AppIcon from "$lib/components/AppIcon.svelte";
 
   let {
     contextMenu,
@@ -476,6 +486,157 @@
   let shareConfirmTime = $state(0);
   let shareConfirmBrowserFormat = $state<"WebP" | "WebM" | null>(null);
   let pendingGifSave: (() => Promise<void>) | null = null;
+  let exportApps = $state<ExportAppChoices | null>(null);
+  let noMailDialog = $state(false);
+  let noMailBusy = $state(false);
+  let comicBrowserBusy = $state(false);
+  let customApps = $state<Record<string, CustomExportApp>>({});
+  const exportKind = $derived(
+    isPdf
+      ? "pdf"
+      : isComic
+        ? "comic"
+        : isVideo
+          ? "video"
+          : isAudio
+            ? "audio"
+            : "image",
+  );
+  const primaryId = $derived(exportApps?.primary ?? null);
+  const secondaryId = $derived(exportApps?.secondary ?? null);
+  const primaryCustom = $derived(customApps[`${exportKind}:primary`] ?? null);
+  const secondaryCustom = $derived(
+    customApps[`${exportKind}:secondary`] ?? null,
+  );
+  const primaryShortcutRole = $derived(
+    isComic ? "reader" : isVideo || isAudio ? "player" : "viewer",
+  );
+  const secondaryShortcutRole = $derived(isComic ? "archiver" : "editor");
+  type ShortcutRole = "viewer" | "player" | "reader" | "editor" | "archiver";
+  function shortcutTooltip(role: ShortcutRole, app: string): string {
+    const label =
+      role === "viewer"
+        ? t("dialogs.dialog.share.tooltip.viewerShortcut", { app })
+        : role === "player"
+          ? t("dialogs.dialog.share.tooltip.playerShortcut", { app })
+          : role === "reader"
+            ? t("dialogs.dialog.share.tooltip.readerShortcut", { app })
+            : role === "editor"
+              ? t("dialogs.dialog.share.tooltip.editorShortcut", { app })
+              : t("dialogs.dialog.share.tooltip.archiverShortcut", { app });
+    return `${label}\n${t("dialogs.dialog.share.tooltip.rightClickChange")}`;
+  }
+  const primaryPickerLabel = $derived(
+    isComic
+      ? t("dialogs.dialog.share.chooseReader")
+      : isVideo || isAudio
+        ? t("dialogs.dialog.share.choosePlayer")
+        : t("dialogs.dialog.share.chooseViewer"),
+  );
+  const secondaryPickerLabel = $derived(
+    isComic
+      ? t("dialogs.dialog.share.chooseArchiver")
+      : t("dialogs.dialog.share.chooseEditor"),
+  );
+  const primaryLabel = $derived(
+    primaryCustom
+      ? primaryCustom.name
+      : primaryId
+        ? appLabel(primaryId)
+        : primaryPickerLabel,
+  );
+  const secondaryLabel = $derived(
+    secondaryCustom
+      ? secondaryCustom.name
+      : secondaryId
+        ? appLabel(secondaryId)
+        : secondaryPickerLabel,
+  );
+  function vyuRoleTooltip(role: ShortcutRole): string {
+    return role === "viewer"
+      ? t("dialogs.dialog.share.tooltip.vyuViewer")
+      : role === "player"
+        ? t("dialogs.dialog.share.tooltip.vyuPlayer")
+        : role === "reader"
+          ? t("dialogs.dialog.share.tooltip.vyuReader")
+          : role === "editor"
+            ? t("dialogs.dialog.share.tooltip.vyuEditor")
+            : t("dialogs.dialog.share.tooltip.vyuArchiver");
+  }
+  const primaryIcon = $derived(
+    primaryCustom
+      ? primaryCustom.isVyu
+        ? "vyu"
+        : "custom-app"
+      : (primaryId ?? "choose-app"),
+  );
+  const secondaryIcon = $derived(
+    secondaryCustom
+      ? secondaryCustom.isVyu
+        ? "vyu"
+        : "custom-app"
+      : (secondaryId ?? "choose-app"),
+  );
+  const primaryTooltip = $derived(
+    primaryCustom?.isVyu
+      ? `${vyuRoleTooltip(primaryShortcutRole)}\n${t("dialogs.dialog.share.tooltip.rightClickChange")}`
+      : primaryCustom || primaryId
+        ? shortcutTooltip(primaryShortcutRole, primaryLabel)
+        : t("dialogs.dialog.share.tooltip.addAppShortcut"),
+  );
+  const secondaryTooltip = $derived(
+    secondaryCustom?.isVyu
+      ? `${vyuRoleTooltip(secondaryShortcutRole)}\n${t("dialogs.dialog.share.tooltip.rightClickChange")}`
+      : secondaryCustom || secondaryId
+        ? shortcutTooltip(secondaryShortcutRole, secondaryLabel)
+        : t("dialogs.dialog.share.tooltip.addAppShortcut"),
+  );
+  const emailTooltip = $derived(
+    exportApps?.mailClient
+      ? t("dialogs.dialog.share.tooltip.email")
+      : t("dialogs.dialog.share.tooltip.emailFallback"),
+  );
+  const APP_LABEL_KEYS: Record<string, () => string> = {
+    photos: () => t("dialogs.dialog.share.photos"),
+    irfanview: () => t("dialogs.dialog.share.irfanview"),
+    imageglass: () => t("dialogs.dialog.share.imageglass"),
+    xnviewmp: () => t("dialogs.dialog.share.xnviewmp"),
+    photoshop: () => t("dialogs.dialog.share.photoshop"),
+    gimp: () => t("dialogs.dialog.share.gimp"),
+    krita: () => t("dialogs.dialog.share.krita"),
+    paint: () => t("dialogs.dialog.share.paint"),
+    vlc: () => t("dialogs.dialog.share.vlc"),
+    mpv: () => t("dialogs.dialog.share.mpv"),
+    mpchc: () => t("dialogs.dialog.share.mpchc"),
+    davinci: () => t("dialogs.dialog.share.davinci"),
+    capcut: () => t("dialogs.dialog.share.capcut"),
+    shotcut: () => t("dialogs.dialog.share.shotcut"),
+    openshot: () => t("dialogs.dialog.share.openshot"),
+    spotify: () => t("dialogs.dialog.share.spotify"),
+    foobar2000: () => t("dialogs.dialog.share.foobar2000"),
+    audacity: () => t("dialogs.dialog.share.audacity"),
+    audition: () => t("dialogs.dialog.share.audition"),
+    ocenaudio: () => t("dialogs.dialog.share.ocenaudio"),
+    wavepad: () => t("dialogs.dialog.share.wavepad"),
+    acrobat: () => t("dialogs.dialog.share.acrobat"),
+    sumatrapdf: () => t("dialogs.dialog.share.sumatrapdf"),
+    foxit: () => t("dialogs.dialog.share.foxit"),
+    pdfxchange: () => t("dialogs.dialog.share.pdfxchange"),
+    word: () => t("dialogs.dialog.share.word"),
+    libreoffice: () => t("dialogs.dialog.share.libreoffice"),
+    onlyoffice: () => t("dialogs.dialog.share.onlyoffice"),
+    wps: () => t("dialogs.dialog.share.wps"),
+    yacreader: () => t("dialogs.dialog.share.yacreader"),
+    cdisplayex: () => t("dialogs.dialog.share.cdisplayex"),
+    comicrack: () => t("dialogs.dialog.share.comicrack"),
+    "7zip": () => t("dialogs.dialog.share.7zip"),
+    winrar: () => t("dialogs.dialog.share.winrar"),
+    nanazip: () => t("dialogs.dialog.share.nanazip"),
+    peazip: () => t("dialogs.dialog.share.peazip"),
+  };
+  function appLabel(id: string): string {
+    return APP_LABEL_KEYS[id]?.() ?? id;
+  }
   const shareConfirmTitle = $derived(
     shareConfirm === "browser"
       ? t("dialogs.dialog.share.confirm.browserTitle")
@@ -540,6 +701,25 @@
       convertingFormat = undefined;
       convertProgress = 0;
     }
+  });
+
+  $effect(() => {
+    const path = filePath;
+    const kind = exportKind;
+    if (!shareOpen || !path) return;
+    exportApps = null;
+    customApps = loadCustomExportApps();
+    let cancelled = false;
+    void invokeDetectExportApps(kind)
+      .then((apps) => {
+        if (!cancelled) exportApps = apps;
+      })
+      .catch(() => {
+        if (!cancelled) exportApps = null;
+      });
+    return () => {
+      cancelled = true;
+    };
   });
 
   $effect(() => {
@@ -686,74 +866,219 @@
     if (phoneShare) void invokeStopPhoneShare().catch(() => {});
   });
 
+  function showShareError(e: unknown) {
+    const msg =
+      e instanceof Error
+        ? e.message
+        : typeof e === "string"
+          ? e
+          : t("dialogs.dialog.toast.actionFailed");
+    const appNotFoundMatch = msg.match(/^APP_NOT_FOUND:(.+?):(https?:\/\/.+)$/);
+    if (msg.startsWith("NO_DEFAULT_APP")) {
+      showToast({
+        message: t("dialogs.dialog.toast.noDefaultApp"),
+        color: "red",
+        duration: 5000,
+        actions: [
+          {
+            label: t("dialogs.dialog.toast.openDefaultApps"),
+            variant: "accent",
+            onClick: () => {
+              void invokeOpenDefaultAppsSettings().catch(() => {});
+            },
+          },
+        ],
+      });
+    } else if (msg.startsWith("NO_DEFAULT_BROWSER")) {
+      showToast({
+        message: t("dialogs.dialog.toast.noDefaultBrowser"),
+        color: "red",
+        duration: 5000,
+        actions: [
+          {
+            label: t("dialogs.dialog.toast.openDefaultApps"),
+            variant: "accent",
+            onClick: () => {
+              void invokeOpenDefaultAppsSettings().catch(() => {});
+            },
+          },
+        ],
+      });
+    } else if (appNotFoundMatch) {
+      const appName = appNotFoundMatch[1];
+      const installUrl = appNotFoundMatch[2];
+      showToast({
+        message: t("dialogs.dialog.toast.appNotInstalled", { name: appName }),
+        color: "red",
+        duration: 5000,
+        actions: [
+          {
+            label: t("dialogs.dialog.toast.install"),
+            variant: "accent",
+            onClick: () => window.open(installUrl, "_blank"),
+          },
+        ],
+      });
+    } else {
+      console.error("Share action failed:", e);
+      showToast({
+        message: t("dialogs.dialog.toast.actionFailed"),
+        color: "red",
+      });
+    }
+  }
+
   async function shareAction(fn: () => Promise<void>, successMsg: string) {
     try {
       await fn();
       showToast({ message: successMsg, color: "green" });
     } catch (e) {
-      const msg =
-        e instanceof Error
-          ? e.message
-          : typeof e === "string"
-            ? e
-            : t("dialogs.dialog.toast.actionFailed");
-      const appNotFoundMatch = msg.match(
-        /^APP_NOT_FOUND:(.+?):(https?:\/\/.+)$/,
-      );
-      if (msg.startsWith("NO_DEFAULT_APP")) {
-        showToast({
-          message: t("dialogs.dialog.toast.noDefaultApp"),
-          color: "red",
-          duration: 5000,
-          actions: [
-            {
-              label: t("dialogs.dialog.toast.openDefaultApps"),
-              variant: "accent",
-              onClick: () => {
-                void invokeOpenDefaultAppsSettings().catch(() => {});
-              },
-            },
-          ],
-        });
-      } else if (msg.startsWith("NO_DEFAULT_BROWSER")) {
-        showToast({
-          message: t("dialogs.dialog.toast.noDefaultBrowser"),
-          color: "red",
-          duration: 5000,
-          actions: [
-            {
-              label: t("dialogs.dialog.toast.openDefaultApps"),
-              variant: "accent",
-              onClick: () => {
-                void invokeOpenDefaultAppsSettings().catch(() => {});
-              },
-            },
-          ],
-        });
-      } else if (appNotFoundMatch) {
-        const appName = appNotFoundMatch[1];
-        const installUrl = appNotFoundMatch[2];
-        showToast({
-          message: t("dialogs.dialog.toast.appNotInstalled", { name: appName }),
-          color: "red",
-          duration: 5000,
-          actions: [
-            {
-              label: t("dialogs.dialog.toast.install"),
-              variant: "accent",
-              onClick: () => window.open(installUrl, "_blank"),
-            },
-          ],
-        });
-      } else {
-        console.error("Share action failed:", e);
-        showToast({
-          message: t("dialogs.dialog.toast.actionFailed"),
-          color: "red",
-        });
-      }
+      showShareError(e);
     }
     closeShare();
+  }
+
+  function openPrimary() {
+    if (primaryCustom) {
+      void shareAction(
+        () => invokeOpenCustomApp(filePath, primaryCustom.path),
+        t("dialogs.dialog.share.toast.openedIn", { app: primaryLabel }),
+      );
+      return;
+    }
+    if (primaryId) {
+      void shareAction(
+        () => invokeOpenDocumentApp(filePath, primaryId),
+        t("dialogs.dialog.share.toast.openedIn", { app: primaryLabel }),
+      );
+      return;
+    }
+    void chooseCustomApp("primary");
+  }
+
+  function openSecondary() {
+    if (secondaryCustom) {
+      void shareAction(
+        () => invokeOpenCustomApp(filePath, secondaryCustom.path),
+        t("dialogs.dialog.share.toast.openedIn", { app: secondaryLabel }),
+      );
+      return;
+    }
+    if (secondaryId) {
+      void shareAction(
+        () => invokeOpenDocumentApp(filePath, secondaryId),
+        t("dialogs.dialog.share.toast.openedIn", { app: secondaryLabel }),
+      );
+      return;
+    }
+    void chooseCustomApp("secondary");
+  }
+
+  async function chooseCustomApp(slot: "primary" | "secondary") {
+    const selected = await open({
+      multiple: false,
+      directory: false,
+      title: t("dialogs.dialog.share.tooltip.addAppShortcut"),
+      filters: [
+        {
+          name: t("dialogs.dialog.share.applications"),
+          extensions: ["exe"],
+        },
+      ],
+    });
+    if (!selected || Array.isArray(selected)) return;
+    const isVyu = await invokeIsVyuExecutable(selected).catch(() => false);
+    const name = isVyu
+      ? "vyu"
+      : selected
+          .split(/[\\/]/)
+          .pop()
+          ?.replace(/\.exe$/i, "") || "App";
+    const app = { path: selected, name, ...(isVyu ? { isVyu: true } : {}) };
+    customApps = { ...customApps, [`${exportKind}:${slot}`]: app };
+    saveCustomExportApp(exportKind, slot, app);
+  }
+
+  async function openComicInBrowser() {
+    if (comicBrowserBusy) return;
+    comicBrowserBusy = true;
+    showToast({
+      message: t("dialogs.dialog.share.toast.preparingComic"),
+      color: "grey",
+    });
+    try {
+      const htmlPath = await invokeExportComicForBrowser(filePath);
+      await invokeOpenInBrowser(htmlPath);
+      closeShare();
+      showToast({
+        message: t("dialogs.dialog.share.toast.browser"),
+        color: "green",
+      });
+    } catch (e) {
+      showShareError(e);
+    } finally {
+      comicBrowserBusy = false;
+    }
+  }
+
+  async function handleEmailFile() {
+    // MAPI blocks until the compose window closes, so close the export menu
+    // first and handle the no-mail fallback as a separate Vyu dialog.
+    closeShare();
+    let apps = exportApps;
+    if (!apps) {
+      try {
+        apps = await invokeDetectExportApps(exportKind);
+        exportApps = apps;
+      } catch {
+        apps = null;
+      }
+    }
+    if (!apps?.mailClient) {
+      noMailDialog = true;
+      return;
+    }
+    void invokeSendEmail(filePath).catch((e) => {
+      const msg =
+        typeof e === "string" ? e : e instanceof Error ? e.message : "";
+      if (msg.includes("NO_MAIL_APP")) noMailDialog = true;
+      else showShareError(e);
+    });
+  }
+
+  function closeNoMailDialog() {
+    if (noMailBusy) return;
+    noMailDialog = false;
+  }
+
+  async function copyPdfForEmail() {
+    if (noMailBusy) return;
+    noMailBusy = true;
+    try {
+      await invokeCopyFileToClipboard(filePath);
+      showToast({ message: t("dialogs.dialog.toast.copied"), color: "green" });
+    } catch (e) {
+      showShareError(e);
+    } finally {
+      noMailBusy = false;
+    }
+  }
+
+  async function openBrowserFromNoMail() {
+    if (noMailBusy) return;
+    noMailBusy = true;
+    try {
+      await invokeOpenDefaultBrowser();
+      noMailDialog = false;
+      showToast({
+        message: t("dialogs.dialog.share.toast.browser"),
+        color: "green",
+      });
+    } catch (e) {
+      showShareError(e);
+    } finally {
+      noMailBusy = false;
+    }
   }
 
   function browserConversionFormat(): "WebP" | "WebM" | null {
@@ -3455,6 +3780,31 @@
                 >
                 {t("dialogs.dialog.share.bluetooth")}
               </button>
+            {:else if isPdf}
+              <button
+                class="share-btn"
+                data-share-tip={emailTooltip}
+                onclick={handleEmailFile}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  ><rect
+                    x="3"
+                    y="5"
+                    width="18"
+                    height="14"
+                    rx="2"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  /><polyline
+                    points="3 7 12 13 21 7"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  /></svg
+                >
+                {t("dialogs.dialog.share.email")}
+              </button>
             {:else}
               <button
                 class="share-btn"
@@ -3492,7 +3842,7 @@
                 {t("dialogs.dialog.share.wallpaper")}
               </button>
             {/if}
-            {#if isAudio}
+            {#if isAudio || isPdf}
               {#if !isRemote}
                 <button
                   class="share-btn"
@@ -3642,159 +3992,39 @@
               >
               {t("dialogs.dialog.share.defaultApp")}
             </button>
-            {#if isAudio}
-              <button
-                class="share-btn-circle"
-                data-share-tip={t("dialogs.dialog.share.tooltip.openApp", {
-                  app: "Spotify",
-                })}
-                onclick={() =>
-                  shareAction(
-                    () =>
-                      invokeOpenInSpotify(
-                        filePath,
-                        systemPrefs.externalApps.spotify || undefined,
-                      ),
-                    t("dialogs.dialog.share.toast.spotifyLocal"),
-                  )}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                  ><circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  /><path
-                    d="M9 15c2-1.2 4-1.2 6 0"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  /><path
-                    d="M7.5 12.5c3-1.8 6-1.8 9 0"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  /><path
-                    d="M6 10c4-2.4 8-2.4 12 0"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  /></svg
-                >
-                Spotify
-              </button>
-            {:else}
-              <button
-                class="share-btn-circle"
-                data-share-tip={t("dialogs.dialog.share.tooltip.openApp", {
-                  app: t("dialogs.dialog.share.photos"),
-                })}
-                onclick={() =>
-                  shareAction(
-                    () => invokeOpenInPhotos(filePath),
-                    t("dialogs.dialog.share.toast.photos"),
-                  )}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                  ><rect
-                    x="3"
-                    y="3"
-                    width="18"
-                    height="18"
-                    rx="2"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  /><circle
-                    cx="8.5"
-                    cy="8.5"
-                    r="1.5"
-                    fill="currentColor"
-                  /><path
-                    d="M21 15l-5-5L5 21"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  /></svg
-                >
-                {t("dialogs.dialog.share.photos")}
-              </button>
-            {/if}
-            {#if !isVideo && !isAudio}
-              <button
-                class="share-btn-circle"
-                data-share-tip={t("dialogs.dialog.share.tooltip.openApp", {
-                  app: t("dialogs.dialog.share.paint"),
-                })}
-                onclick={() =>
-                  shareAction(
-                    () =>
-                      invokeOpenInPaint(
-                        filePath,
-                        systemPrefs.externalApps.paint || undefined,
-                      ),
-                    t("dialogs.dialog.share.toast.paint"),
-                  )}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                  ><path
-                    d="M18.37 2.63a2.12 2.12 0 013 3L14 13l-4 1 1-4 7.37-7.37z"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  /><path
-                    d="M9 14.5c-1.5 1-2.5 2.5-2.5 4a1.5 1.5 0 003 0c0-1.5-1-3-2.5-4z"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  /></svg
-                >
-                {t("dialogs.dialog.share.paint")}
-              </button>
-            {:else}
-              <button
-                class="share-btn-circle"
-                data-share-tip={t("dialogs.dialog.share.tooltip.openApp", {
-                  app: "VLC",
-                })}
-                onclick={() =>
-                  shareAction(
-                    () =>
-                      invokeOpenInVlc(
-                        filePath,
-                        systemPrefs.externalApps.vlc || undefined,
-                      ),
-                    t("dialogs.dialog.share.toast.vlc"),
-                  )}
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                  ><rect
-                    x="3"
-                    y="3"
-                    width="18"
-                    height="18"
-                    rx="3"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  /><polygon
-                    points="8 7 16 12 8 17"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linejoin="round"
-                  /></svg
-                >
-                VLC
-              </button>
-            {/if}
             <button
               class="share-btn-circle"
-              data-share-tip={t("dialogs.dialog.share.tooltip.openApp", {
-                app: t("dialogs.dialog.share.browser"),
-              })}
-              onclick={requestBrowserOpen}
+              data-share-tip={primaryTooltip}
+              onclick={openPrimary}
+              oncontextmenu={(event) => {
+                event.preventDefault();
+                void chooseCustomApp("primary");
+              }}
+            >
+              <AppIcon app={primaryIcon} />
+              {primaryLabel}
+            </button>
+            <button
+              class="share-btn-circle"
+              data-share-tip={secondaryTooltip}
+              onclick={openSecondary}
+              oncontextmenu={(event) => {
+                event.preventDefault();
+                void chooseCustomApp("secondary");
+              }}
+            >
+              <AppIcon app={secondaryIcon} />
+              {secondaryLabel}
+            </button>
+            <button
+              class="share-btn-circle"
+              data-share-tip={isComic
+                ? t("dialogs.dialog.share.tooltip.browserComic")
+                : t("dialogs.dialog.share.tooltip.openApp", {
+                    app: t("dialogs.dialog.share.browser"),
+                  })}
+              onclick={isComic ? openComicInBrowser : requestBrowserOpen}
+              disabled={isComic && comicBrowserBusy}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
                 ><circle
@@ -4245,6 +4475,88 @@
       </div>
     </div>
   {/if}
+{/if}
+
+{#if noMailDialog}
+  <div
+    class="delete-overlay share-confirm-overlay"
+    out:fade={{ duration: overlayFadeMs }}
+    role="presentation"
+    onmousedown={(event) => {
+      if (event.target === event.currentTarget) closeNoMailDialog();
+    }}
+  >
+    <div
+      class="delete-dialog edit-confirm-dialog share-confirm-dialog"
+      role="dialog"
+      aria-modal="true"
+      tabindex="-1"
+      use:modalFocus
+      onmousedown={(event) => event.stopPropagation()}
+    >
+      <div class="edit-confirm-header">
+        <div class="edit-confirm-header-left">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            style="color: var(--yellow)"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 10.5V16" />
+            <circle cx="12" cy="7.5" r="1" fill="currentColor" />
+          </svg>
+          <div>
+            <p class="delete-title">{t("dialogs.dialog.noMail.title")}</p>
+            <Marquee class="delete-subtitle" text={fileName} scrollOnHover />
+          </div>
+        </div>
+        <button
+          class="edit-confirm-header-close"
+          onclick={closeNoMailDialog}
+          aria-label={t("common.close")}
+          disabled={noMailBusy}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M18 6L6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="edit-confirm-body-box">
+        {t("dialogs.dialog.noMail.body")}
+      </div>
+      <div class="edit-confirm-actions edit-confirm-actions-horizontal">
+        <button
+          class="delete-cancel"
+          onclick={closeNoMailDialog}
+          disabled={noMailBusy}>{t("common.cancel")}</button
+        >
+        <button
+          class="edit-confirm-btn-primary"
+          onclick={copyPdfForEmail}
+          disabled={noMailBusy}>{t("dialogs.dialog.noMail.copy")}</button
+        >
+        <button
+          class="edit-confirm-btn-blue"
+          onclick={openBrowserFromNoMail}
+          disabled={noMailBusy}>{t("dialogs.dialog.noMail.openBrowser")}</button
+        >
+      </div>
+    </div>
+  </div>
 {/if}
 
 {#if phoneShare}

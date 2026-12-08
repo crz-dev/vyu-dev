@@ -9,6 +9,7 @@
   "app.pip": "화면 속 화면",
   "app.pipExit": "화면 속 화면 종료",
   "app.renameFile": "파일 이름 변경",
+  "app.restore": "이전 크기로 복원",
   "app.toast.fileRenamed": "파일 이름이 변경되었습니다",
   "app.toast.folderRenamed": "폴더 이름이 변경되었습니다",
   "app.toast.invalidFilename": "잘못된 파일 이름",

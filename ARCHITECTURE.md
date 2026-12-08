@@ -127,6 +127,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 - The tray menu is native; labels are pushed from the frontend so no user-facing English is hardcoded. Close-to-tray lives in the frontend close handler because the existing confirm/cleanup/`destroy()` flow is there; tray Quit emits `system:quit-requested` through that same path.
 - Global hotkeys are user-bound in the `system` keybind context, registered through `tauri-plugin-global-shortcut`, and require a modifier. They share the same transport dispatcher as SMTC and the tray.
 - Window state is not written while PiP is active; mini geometry must not replace normal bounds.
+- WebView2's browser UI is disabled at window setup (`state/window.rs::disable_browser_ui`): no native context menu or browser accelerators (print, reload, find, save, view source, devtools, zoom). App context menus and keybinds still receive the DOM events; devtools and printing remain available only through explicit app commands.
 - `--safe-mode` forces GPU acceleration on for recovery from a bad disabled-GPU startup.
 - Keybind conflicts are scoped to viewer/library/PDF. Escape, Backspace, and plain Delete are reserved (close/clear binding).
 - The keep-awake monitor uses a dedicated thread because `SetThreadExecutionState` is per-thread.

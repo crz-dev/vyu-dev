@@ -652,6 +652,98 @@ pub async fn extract_comic_page(
     .map_err(|e| format!("Thread join error: {e}"))?
 }
 
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Exports every page as a JPEG in a temp folder and writes an HTML gallery so
+/// the comic can be read in the browser.
+#[tauri::command]
+pub async fn export_comic_for_browser(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || export_comic_for_browser_sync(&app, &path))
+        .await
+        .map_err(|e| format!("Thread join error: {e}"))?
+}
+
+fn export_comic_for_browser_sync(app: &tauri::AppHandle, path: &str) -> Result<String, String> {
+    let (kind, entries) = page_entries(path)?;
+    if kind == ArchiveKind::Rar {
+        extract_rar_pages(app, path, &entries)?;
+    }
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir()
+        .join("Vyu-temp")
+        .join("comic-browser")
+        .join(format!("{}_{}", hash_path_xxh3(path), stamp));
+    fs::create_dir_all(&dir)
+        .map_err(|e| format!("Failed to create comic browser folder: {e}"))?;
+
+    let mut figures = String::new();
+    for (index, entry) in entries.iter().enumerate() {
+        let cached = comic_page_cache_path(app, path, index as u32, None);
+        let bytes = if cached.exists() {
+            fs::read(&cached).map_err(|e| format!("Failed to read cached comic page: {e}"))?
+        } else {
+            let raw = read_entry_bytes(path, kind, entry)?;
+            normalize_page(&raw, MAX_DISPLAY_DIMENSION)?
+        };
+        let file_name = format!("page-{:04}.jpg", index + 1);
+        fs::write(dir.join(&file_name), bytes)
+            .map_err(|e| format!("Failed to write comic page: {e}"))?;
+        figures.push_str(&format!(
+            "<figure><img src=\"{file_name}\" alt=\"\"><figcaption>{page}</figcaption></figure>\n",
+            page = index + 1
+        ));
+    }
+
+    let title = Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("Comic");
+    let title = escape_html(title);
+    let html = format!(
+        r#"<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<style>
+  :root {{ color-scheme: dark; }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; background: #111; color: #ddd; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }}
+  header {{ position: sticky; top: 0; z-index: 1; padding: 12px 20px; background: rgba(17, 17, 17, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid #2a2a2a; font-size: 14px; }}
+  main {{ display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 14px; }}
+  figure {{ margin: 0; width: min(100%, 1200px); }}
+  img {{ display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); border-radius: 4px; }}
+  figcaption {{ padding: 6px 0 0; text-align: center; font-size: 12px; color: #888; }}
+</style>
+</head>
+<body>
+<header>{title}</header>
+<main>
+{figures}</main>
+</body>
+</html>
+"#,
+        title = title,
+        figures = figures
+    );
+    let html_path = dir.join("index.html");
+    fs::write(&html_path, html).map_err(|e| format!("Failed to write comic browser view: {e}"))?;
+    Ok(html_path.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 pub async fn ocr_comic_page(
     app: tauri::AppHandle,

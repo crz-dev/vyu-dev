@@ -135,6 +135,7 @@ pub fn run() {
             resolve_optical_entry,
             list_comic_pages,
             extract_comic_page,
+            export_comic_for_browser,
             ocr_comic_page,
             ocr_image,
             extract_cover_art,
@@ -145,6 +146,7 @@ pub fn run() {
             print_file,
             open_in_default_app,
             share_file,
+            send_email,
             cast_file,
             send_bluetooth,
             set_wallpaper,
@@ -152,9 +154,14 @@ pub fn run() {
             create_desktop_shortcut,
             open_in_photos,
             open_in_paint,
+            detect_export_apps,
+            open_in_document_app,
+            open_in_custom_app,
+            is_vyu_executable,
             open_in_vlc,
             open_in_spotify,
             open_in_browser,
+            open_default_browser,
             extract_video_frame,
             open_devtools,
             open_with_dialog,
@@ -223,6 +230,10 @@ pub fn run() {
         .setup(move |app| {
             unsafe {
                 let _ = SetCurrentProcessExplicitAppUserModelID(w!("com.vyu.app"));
+            }
+
+            if let Some(window) = app.get_webview_window("main") {
+                state::window::disable_browser_ui(&window);
             }
 
             // Warm the native picker shell/DLL path off the click path.

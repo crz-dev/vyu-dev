@@ -5878,6 +5878,7 @@ dependencies = [
  "tokio",
  "ureq",
  "uuid",
+ "webview2-com",
  "windows 0.62.2",
  "windows-collections 0.3.2",
  "xxhash-rust",

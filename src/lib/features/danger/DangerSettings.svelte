@@ -23,6 +23,7 @@
     invokeResetSystemIntegrations,
   } from "$lib/features/system/api";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { clearCustomExportApps } from "$lib/services/storage";
 
   type ActionId =
     | "markers"
@@ -229,6 +230,14 @@
         color: "grey",
       });
     }
+  }
+
+  function resetExportApps() {
+    clearCustomExportApps();
+    showToast({
+      message: t("settings.danger.toast.exportAppsReset"),
+      color: "green",
+    });
   }
 
   function fixRisk(id: RiskId) {
@@ -481,6 +490,17 @@
                 "clean-temp",
                 t("settings.danger.button.clear"),
               )}</button
+            >
+          {/snippet}
+        </SettingsRow>
+
+        <SettingsRow
+          label={t("settings.danger.resetExportApps.label")}
+          hint={t("settings.danger.resetExportApps.hint")}
+        >
+          {#snippet control()}
+            <button class="settings-action-btn" onclick={resetExportApps}
+              >{t("settings.danger.button.reset")}</button
             >
           {/snippet}
         </SettingsRow>

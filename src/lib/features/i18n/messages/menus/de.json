@@ -9,6 +9,7 @@
   "app.pip": "Bild-in-Bild",
   "app.pipExit": "Bild-in-Bild beenden",
   "app.renameFile": "Datei umbenennen",
+  "app.restore": "Wiederherstellen",
   "app.toast.fileRenamed": "Datei umbenannt",
   "app.toast.folderRenamed": "Ordner umbenannt",
   "app.toast.invalidFilename": "Ungültiger Dateiname",

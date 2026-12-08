@@ -1162,6 +1162,10 @@ export async function invokeShareFile(path: string): Promise<void> {
   return invoke("share_file", { path });
 }
 
+export async function invokeSendEmail(path: string): Promise<void> {
+  return invoke("send_email", { path });
+}
+
 export async function invokeCastFile(path: string): Promise<void> {
   return invoke("cast_file", { path });
 }
@@ -1191,8 +1195,42 @@ export async function invokeOpenInSpotify(
   return invoke("open_in_spotify", { path, executable: executable ?? null });
 }
 
+export interface ExportAppChoices {
+  primary: string | null;
+  secondary: string | null;
+  mailClient: string | null;
+}
+
+export async function invokeDetectExportApps(
+  kind: string,
+): Promise<ExportAppChoices> {
+  return invoke("detect_export_apps", { kind });
+}
+
+export async function invokeOpenDocumentApp(
+  path: string,
+  app: string,
+): Promise<void> {
+  return invoke("open_in_document_app", { path, app });
+}
+
+export async function invokeOpenCustomApp(
+  path: string,
+  executable: string,
+): Promise<void> {
+  return invoke("open_in_custom_app", { path, executable });
+}
+
+export async function invokeIsVyuExecutable(path: string): Promise<boolean> {
+  return invoke("is_vyu_executable", { path });
+}
+
 export async function invokeOpenInBrowser(path: string): Promise<void> {
   return invoke("open_in_browser", { path });
+}
+
+export async function invokeOpenDefaultBrowser(): Promise<void> {
+  return invoke("open_default_browser");
 }
 
 export async function invokeExtractVideoFrame(
@@ -1253,6 +1291,12 @@ export async function extractComicPage(
   size?: number,
 ): Promise<string> {
   return invoke("extract_comic_page", { path, index, size: size ?? null });
+}
+
+export async function invokeExportComicForBrowser(
+  path: string,
+): Promise<string> {
+  return invoke("export_comic_for_browser", { path });
 }
 
 export async function ocrComicPage(

@@ -9,6 +9,7 @@
   "app.pip": "Imagen en imagen",
   "app.pipExit": "Salir de imagen en imagen",
   "app.renameFile": "Renombrar archivo",
+  "app.restore": "Restaurar",
   "app.toast.fileRenamed": "Archivo renombrado",
   "app.toast.folderRenamed": "Carpeta renombrada",
   "app.toast.invalidFilename": "Nombre de archivo no válido",

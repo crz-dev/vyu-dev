@@ -19,6 +19,7 @@
         "minHeight": 300,
         "dragDropEnabled": true,
         "decorations": false,
+        "generalAutofillEnabled": false,
         "resizable": true,
         "center": true
       }

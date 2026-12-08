@@ -2998,6 +2998,7 @@ main.fullscreen .pdf-page-panel {
   font-weight: 500;
   line-height: 1.1;
   font-family: var(--font-family);
+  text-align: center;
   cursor: pointer;
   transition:
     background 0.16s,
@@ -3186,6 +3187,8 @@ main.fullscreen .pdf-page-panel {
 }
 .share-action-tooltip {
   max-width: min(360px, calc(100vw - 16px));
+  white-space: pre-line;
+  text-align: center;
   transition: opacity 0.12s ease;
 }
 .share-dest-btn.is-set {

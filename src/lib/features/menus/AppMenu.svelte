@@ -7,6 +7,7 @@
   import Marquee from "$lib/components/Marquee.svelte";
   import { keybindStore } from "$lib/features/keybinds/keybindStore.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { windowState } from "./windowState.svelte";
 
   const t = locale.t;
 
@@ -359,6 +360,10 @@
     return () =>
       document.removeEventListener("mousedown", onGlobalMouseDown, true);
   });
+
+  $effect(() => {
+    windowState.start();
+  });
 </script>
 
 <div class="topbar" onmousedown={startDrag} role="toolbar" tabindex="-1">
@@ -580,9 +585,13 @@
     {/if}
     <button
       class="wc-btn tooltip-below"
-      data-tooltip={t("menus.app.maximize")}
+      data-tooltip={t(
+        windowState.maximized ? "menus.app.restore" : "menus.app.maximize",
+      )}
       onclick={maximizeWindow}
-      aria-label={t("menus.app.maximize")}
+      aria-label={t(
+        windowState.maximized ? "menus.app.restore" : "menus.app.maximize",
+      )}
     >
       <svg
         width="10"
@@ -591,15 +600,33 @@
         fill="none"
         aria-hidden="true"
       >
-        <rect
-          x="1"
-          y="1"
-          width="8"
-          height="8"
-          rx="0.75"
-          stroke="currentColor"
-          stroke-width="1.2"
-        />
+        {#if windowState.maximized}
+          <rect
+            x="1"
+            y="3.5"
+            width="5.5"
+            height="5.5"
+            rx="0.75"
+            stroke="currentColor"
+            stroke-width="1.2"
+          />
+          <path
+            d="M3.5 3.5V2.25A1.25 1.25 0 0 1 4.75 1h3A1.25 1.25 0 0 1 9 2.25v3a1.25 1.25 0 0 1-1.25 1.25H7"
+            stroke="currentColor"
+            stroke-width="1.2"
+            stroke-linecap="round"
+          />
+        {:else}
+          <rect
+            x="1"
+            y="1"
+            width="8"
+            height="8"
+            rx="0.75"
+            stroke="currentColor"
+            stroke-width="1.2"
+          />
+        {/if}
       </svg>
     </button>
     <span class="wc-sep"></span>

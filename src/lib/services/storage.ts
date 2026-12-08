@@ -1651,6 +1651,57 @@ export function saveExternalAppPath(kind: ExternalAppKind, path: string): void {
   else localStorage.removeItem(key);
 }
 
+export interface CustomExportApp {
+  path: string;
+  name: string;
+  isVyu?: boolean;
+}
+
+const CUSTOM_EXPORT_APPS_KEY = "vyu-export-custom-apps";
+
+export function loadCustomExportApps(): Record<string, CustomExportApp> {
+  try {
+    const raw = localStorage.getItem(CUSTOM_EXPORT_APPS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, CustomExportApp>;
+    const apps: Record<string, CustomExportApp> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (
+        value &&
+        typeof value.path === "string" &&
+        typeof value.name === "string"
+      ) {
+        apps[key] = {
+          path: value.path,
+          name: value.name,
+          ...(value.isVyu === true ? { isVyu: true } : {}),
+        };
+      }
+    }
+    return apps;
+  } catch {
+    return {};
+  }
+}
+
+export function saveCustomExportApp(
+  kind: string,
+  slot: "primary" | "secondary",
+  app: CustomExportApp,
+): void {
+  const apps = loadCustomExportApps();
+  apps[`${kind}:${slot}`] = {
+    path: app.path,
+    name: app.name,
+    ...(app.isVyu === true ? { isVyu: true } : {}),
+  };
+  localStorage.setItem(CUSTOM_EXPORT_APPS_KEY, JSON.stringify(apps));
+}
+
+export function clearCustomExportApps(): void {
+  localStorage.removeItem(CUSTOM_EXPORT_APPS_KEY);
+}
+
 // ── Keybinds ──
 
 export function loadKeybinds(): unknown {

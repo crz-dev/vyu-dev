@@ -9,6 +9,7 @@
   "app.pip": "Resim içinde resim",
   "app.pipExit": "Resim içinde resimden çık",
   "app.renameFile": "Dosyayı yeniden adlandır",
+  "app.restore": "Geri yükle",
   "app.toast.fileRenamed": "Dosya yeniden adlandırıldı",
   "app.toast.folderRenamed": "Klasör yeniden adlandırıldı",
   "app.toast.invalidFilename": "Geçersiz dosya adı",
