@@ -87,6 +87,7 @@
   } from "$lib/services/filenameTooltip";
   import { maskFileName, maskLabel } from "$lib/shared/privacy";
   import { library } from "$lib/features/library/library.svelte";
+  import type { LibraryToolMode } from "$lib/features/library/libraryTools";
   import { showValue } from "$lib/services/clipboard";
   import { isDiscPath } from "$lib/shared/mediaKind";
   import {
@@ -246,6 +247,7 @@
   let isScrubbing = $state(false);
   let propertiesOpen = $state(false);
   let libraryPropertiesOpen = $state(false);
+  let libraryPropertiesMode = $state<LibraryToolMode>("properties");
   let shareOpen = $state(false);
   let jumpToTimeOpen = $state(false);
   let jumpToTimeRequest = $state(0);
@@ -2320,6 +2322,22 @@
       : "";
   });
 
+  function openLibraryPropertiesDialog() {
+    if (library.collagePickMode) library.cancelCollagePick();
+    libraryPropertiesMode = "properties";
+    libraryPropertiesOpen = true;
+  }
+
+  function startCollagePick() {
+    library.beginCollagePick();
+    libraryPropertiesOpen = false;
+  }
+
+  function finishCollagePick() {
+    libraryPropertiesMode = "collage";
+    libraryPropertiesOpen = true;
+  }
+
   const _shellProps = $derived({
     fileName,
     fileSrc,
@@ -2390,8 +2408,11 @@
     setVolume,
     propertiesOpen,
     libraryPropertiesOpen,
-    onOpenLibraryProperties: () => (libraryPropertiesOpen = true),
+    libraryPropertiesMode,
+    onOpenLibraryProperties: openLibraryPropertiesDialog,
     onCloseLibraryProperties: () => (libraryPropertiesOpen = false),
+    onStartCollagePick: startCollagePick,
+    onCollagePickDone: finishCollagePick,
     viewPropsOpenFolder,
     viewPropsCopyPath,
     viewPropsCopyAll,
@@ -2802,6 +2823,7 @@
       menuStore.saveViewerMenus();
     } else if (!menuStore.libraryOpen && prevLibraryOpen) {
       libraryPropertiesOpen = false;
+      library.cancelCollagePick();
       library.clearSearch();
       menuStore.restoreViewerMenus();
     }

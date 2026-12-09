@@ -294,8 +294,6 @@ export interface LibraryHealthReport {
   healthy: number;
   totalSize: number;
   issues: LibraryHealthIssue[];
-  duplicateGroups: number;
-  duplicateWasted: number;
 }
 
 export interface LibraryDuplicateGroup {

@@ -3167,6 +3167,7 @@
   <div
     class="library-scroll"
     class:select-mode={selectMode}
+    class:collage-pick-mode={library.collagePickMode}
     class:dragging={isDragging}
     class:scrolling
     class:filmstrip={library.viewMode === "filmstrip"}
@@ -7504,6 +7505,38 @@
     color: var(--text-secondary, #ccc);
     margin: 0;
     line-height: 1.5;
+  }
+
+  /* Collage picking uses the multiselect mechanics with a green accent. */
+  .library-scroll.collage-pick-mode .library-cell.selected,
+  .library-scroll.collage-pick-mode .river-cell.selected,
+  .library-scroll.collage-pick-mode .filmstrip-cell.selected {
+    border-color: #4ade80;
+  }
+
+  .library-scroll.collage-pick-mode .library-checkbox.checked {
+    background: #4ade80;
+    color: #052e16;
+  }
+
+  .library-scroll.collage-pick-mode .list-row.selected {
+    background: var(--green-bg-subtle, rgba(74, 222, 128, 0.08));
+  }
+
+  .library-scroll.collage-pick-mode .list-row.selected:hover {
+    background: var(--green-bg-faint, rgba(74, 222, 128, 0.12));
+  }
+
+  .library-scroll.collage-pick-mode .list-checkbox.checked,
+  .library-scroll.collage-pick-mode .list-checkbox.indeterminate {
+    background: #4ade80;
+    border-color: #4ade80;
+    color: #052e16;
+  }
+
+  .library-scroll.collage-pick-mode .select-rect {
+    border-color: #4ade80;
+    background: rgba(74, 222, 128, 0.08);
   }
 
   /* Drag selection rectangle */

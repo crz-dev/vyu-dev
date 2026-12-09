@@ -23,6 +23,7 @@
     allSelected = false,
     onClose,
     onMoved,
+    onCollagePickDone,
   }: {
     visible: boolean;
     selectedCount: number;
@@ -32,6 +33,7 @@
     allSelected?: boolean;
     onClose: () => void;
     onMoved?: () => void;
+    onCollagePickDone?: () => void;
   } = $props();
 
   function getPaths(): string[] {
@@ -51,7 +53,18 @@
 
   function handleClose() {
     library.setCollectMode(false);
+    if (library.collagePickMode) {
+      library.cancelCollagePick();
+      onCollagePickDone?.();
+      return;
+    }
     onClose();
+  }
+
+  function useForCollage() {
+    if (selectedCount === 0) return;
+    library.confirmCollagePick();
+    onCollagePickDone?.();
   }
 
   function startMenuDrag(e: MouseEvent) {
@@ -203,7 +216,11 @@
   }
 </script>
 
-<div class="select-menu" class:open={visible}>
+<div
+  class="select-menu"
+  class:open={visible}
+  class:collage-pick={library.collagePickMode}
+>
   <div class="ctx-drag">
     <div class="select-all-card" class:collect-mode={library.collectMode}>
       {#if library.collectMode}
@@ -300,7 +317,53 @@
       </svg>
     </button>
   </div>
-  {#if library.collectMode}
+  {#if library.collagePickMode}
+    <div class="edit-menu-card collage-pick-panel">
+      <p class="collage-pick-hint">
+        <span class="collage-pick-hint-icon" aria-hidden="true">
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M7 3h11a3 3 0 013 3v11" />
+            <rect x="3" y="7" width="14" height="14" rx="2" />
+            <circle cx="7" cy="11" r="1.2" />
+            <path d="M3 17l4-4 3 3 2-2 5 5" />
+          </svg>
+        </span>
+        {t("dialogs.dialog.properties.collage.pickHint")}
+      </p>
+      <div class="edit-menu-row">
+        <button
+          class="edit-menu-btn green sub"
+          onclick={useForCollage}
+          disabled={selectedCount === 0}
+        >
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M20 6L9 17l-5-5" />
+          </svg>
+          <span>
+            {tp("dialogs.dialog.properties.collage.pickConfirm", selectedCount)}
+          </span>
+        </button>
+      </div>
+    </div>
+  {:else if library.collectMode}
     <div class="edit-menu-card collect-panel">
       <div class="collect-section">
         <span class="collect-section-icon">
@@ -582,6 +645,30 @@
     flex-direction: column;
     gap: 8px;
     padding: 9px;
+  }
+
+  .collage-pick-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px;
+  }
+
+  .collage-pick-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-family: var(--font-family);
+    font-size: 10px;
+    line-height: 1.35;
+    color: var(--text-muted);
+  }
+
+  .collage-pick-hint-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--green-soft);
   }
 
   .collect-section {
