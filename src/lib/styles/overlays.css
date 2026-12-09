@@ -2909,9 +2909,6 @@ main.fullscreen .pdf-page-panel {
 .props-btn.tool-collage:hover:not(:disabled) {
   background: var(--green-bg-hover);
 }
-.library-tools-card {
-  padding: 8px;
-}
 .library-tool-actions {
   flex-wrap: wrap;
   justify-content: center;

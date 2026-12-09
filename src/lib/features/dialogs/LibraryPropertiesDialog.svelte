@@ -289,50 +289,6 @@
 
       {#if mode === "properties"}
         <div class="library-props-body" use:bouncePropRows>
-          <section class="library-props-card library-details-card">
-            <p class="library-section-label">
-              {t("dialogs.dialog.properties.details")}
-            </p>
-            <div
-              class="library-details-grid"
-              class:three-up={viewInfo.kind === "recents" ||
-                viewInfo.kind === "favorites"}
-            >
-              {@render statCell(
-                t("dialogs.dialog.properties.type"),
-                typeValue(),
-                ICONS.type,
-              )}
-              {#if viewInfo.kind !== "collections"}
-                {@render statCell(
-                  t("dialogs.dialog.properties.size"),
-                  sizeValue(),
-                  ICONS.size,
-                )}
-              {/if}
-              {#if viewInfo.kind === "collections"}
-                {@render statCell(
-                  t("dialogs.dialog.properties.collections"),
-                  String(viewInfo.collectionCount),
-                  ICONS.folders,
-                )}
-              {:else}
-                {@render statCell(
-                  t("dialogs.dialog.properties.files"),
-                  String(viewInfo.fileCount),
-                  ICONS.files,
-                )}
-                {#if viewInfo.kind === "folder"}
-                  {@render statCell(
-                    t("dialogs.dialog.properties.folders"),
-                    String(viewInfo.folderCount),
-                    ICONS.folders,
-                  )}
-                {/if}
-              {/if}
-            </div>
-          </section>
-
           <section class="library-props-card library-contents-card">
             <p class="library-section-label">
               {t("dialogs.dialog.properties.contents")}
@@ -375,41 +331,186 @@
                   )}
                 </div>
               {/if}
+            </div>
 
-              {#if viewInfo.kind === "folder"}
-                <div class="library-date-grid">
-                  {@render detailRow(
-                    t("dialogs.dialog.properties.created"),
-                    dateValue(viewInfo.createdMs),
-                    ICONS.calendar,
-                    dateValue(viewInfo.createdMs),
+            {#if viewInfo.kind === "folder"}
+              <div
+                class="props-actions library-props-actions library-card-actions"
+              >
+                <button
+                  class="props-btn tool-health"
+                  onclick={() => (mode = "health")}
+                  title={t("dialogs.dialog.properties.healthScanTip")}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 00-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 000-7.8z"
+                    />
+                  </svg>
+                  {t("dialogs.dialog.properties.healthScan")}
+                </button>
+                <button
+                  class="props-btn tool-duplicates"
+                  onclick={() => (mode = "duplicates")}
+                  title={t("dialogs.dialog.properties.fuseDuplicatesTip")}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect x="8" y="8" width="13" height="13" rx="2" />
+                    <path d="M4 16V5a1 1 0 011-1h11" />
+                  </svg>
+                  {t("dialogs.dialog.properties.fuseDuplicates")}
+                </button>
+                <button
+                  class="props-btn tool-collage"
+                  onclick={() => (mode = "collage")}
+                  title={t("dialogs.dialog.properties.createCollageTip")}
+                >
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect x="3" y="3" width="7" height="7" rx="1" />
+                    <rect x="14" y="3" width="7" height="7" rx="1" />
+                    <rect x="3" y="14" width="7" height="7" rx="1" />
+                    <rect x="14" y="14" width="7" height="7" rx="1" />
+                  </svg>
+                  {t("dialogs.dialog.properties.createCollage")}
+                </button>
+              </div>
+            {/if}
+          </section>
+
+          <section class="library-props-card library-details-card">
+            <p class="library-section-label">
+              {t("dialogs.dialog.properties.details")}
+            </p>
+            <div
+              class="library-details-grid"
+              class:three-up={viewInfo.kind === "recents" ||
+                viewInfo.kind === "favorites"}
+            >
+              {@render statCell(
+                t("dialogs.dialog.properties.type"),
+                typeValue(),
+                ICONS.type,
+              )}
+              {#if viewInfo.kind !== "collections"}
+                {@render statCell(
+                  t("dialogs.dialog.properties.size"),
+                  sizeValue(),
+                  ICONS.size,
+                )}
+              {/if}
+              {#if viewInfo.kind === "collections"}
+                {@render statCell(
+                  t("dialogs.dialog.properties.collections"),
+                  String(viewInfo.collectionCount),
+                  ICONS.folders,
+                )}
+              {:else}
+                {@render statCell(
+                  t("dialogs.dialog.properties.files"),
+                  String(viewInfo.fileCount),
+                  ICONS.files,
+                )}
+                {#if viewInfo.kind === "folder"}
+                  {@render statCell(
+                    t("dialogs.dialog.properties.folders"),
+                    String(viewInfo.folderCount),
+                    ICONS.folders,
                   )}
-                  {@render detailRow(
-                    t("dialogs.dialog.properties.modified"),
-                    dateValue(viewInfo.modifiedMs),
-                    ICONS.calendar,
-                    dateValue(viewInfo.modifiedMs),
-                  )}
-                </div>
+                {/if}
+              {/if}
+            </div>
+
+            {#if viewInfo.kind === "folder"}
+              <div class="library-meta-rows">
+                {@render detailRow(
+                  t("dialogs.dialog.properties.created"),
+                  dateValue(viewInfo.createdMs),
+                  ICONS.calendar,
+                  dateValue(viewInfo.createdMs),
+                )}
+                {@render detailRow(
+                  t("dialogs.dialog.properties.modified"),
+                  dateValue(viewInfo.modifiedMs),
+                  ICONS.calendar,
+                  dateValue(viewInfo.modifiedMs),
+                )}
                 {@render detailRow(
                   t("dialogs.dialog.properties.filePath"),
                   pathValue(viewInfo.path),
                   ICONS.path,
                   pathValue(viewInfo.path),
                 )}
-              {/if}
-            </div>
-          </section>
-        </div>
+              </div>
+            {/if}
 
-        {#if viewInfo.kind === "folder"}
-          <div class="props-actions-card library-tools-card">
-            <div class="props-actions library-tool-actions">
-              <button
-                class="props-btn tool-health"
-                onclick={() => (mode = "health")}
-                title={t("dialogs.dialog.properties.healthScanTip")}
-              >
+            <div
+              class="props-actions library-props-actions library-card-actions"
+              class:single={viewInfo.kind !== "folder"}
+            >
+              {#if viewInfo.kind === "folder"}
+                <button class="props-btn" onclick={onOpenFolder}>
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path
+                      d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
+                    />
+                  </svg>
+                  {t("dialogs.dialog.properties.openFolder")}
+                </button>
+                <button class="props-btn" onclick={onCopyPath}>
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  >
+                    <path
+                      d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"
+                    />
+                    <path
+                      d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"
+                    />
+                  </svg>
+                  {t("dialogs.dialog.properties.copyFolderPath")}
+                </button>
+              {/if}
+              <button class="props-btn" onclick={onCopyAll}>
                 <svg
                   width="13"
                   height="13"
@@ -418,120 +519,14 @@
                   stroke="currentColor"
                   stroke-width="2"
                   stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path
-                    d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 00-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 000-7.8z"
-                  />
-                </svg>
-                {t("dialogs.dialog.properties.healthScan")}
-              </button>
-              <button
-                class="props-btn tool-duplicates"
-                onclick={() => (mode = "duplicates")}
-                title={t("dialogs.dialog.properties.fuseDuplicatesTip")}
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
                 >
                   <rect x="8" y="8" width="13" height="13" rx="2" />
                   <path d="M4 16V5a1 1 0 011-1h11" />
                 </svg>
-                {t("dialogs.dialog.properties.fuseDuplicates")}
-              </button>
-              <button
-                class="props-btn tool-collage"
-                onclick={() => (mode = "collage")}
-                title={t("dialogs.dialog.properties.createCollageTip")}
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <rect x="3" y="3" width="7" height="7" rx="1" />
-                  <rect x="14" y="3" width="7" height="7" rx="1" />
-                  <rect x="3" y="14" width="7" height="7" rx="1" />
-                  <rect x="14" y="14" width="7" height="7" rx="1" />
-                </svg>
-                {t("dialogs.dialog.properties.createCollage")}
+                {t("dialogs.dialog.properties.copyProperties")}
               </button>
             </div>
-          </div>
-        {/if}
-
-        <div
-          class="props-actions-card"
-          class:compact={viewInfo.kind !== "folder"}
-        >
-          <div
-            class="props-actions library-props-actions"
-            class:single={viewInfo.kind !== "folder"}
-          >
-            {#if viewInfo.kind === "folder"}
-              <button class="props-btn" onclick={onOpenFolder}>
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                >
-                  <path
-                    d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
-                  />
-                </svg>
-                {t("dialogs.dialog.properties.openFolder")}
-              </button>
-              <button class="props-btn" onclick={onCopyPath}>
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                >
-                  <path
-                    d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"
-                  />
-                  <path
-                    d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"
-                  />
-                </svg>
-                {t("dialogs.dialog.properties.copyFolderPath")}
-              </button>
-            {/if}
-            <button class="props-btn" onclick={onCopyAll}>
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              >
-                <rect x="8" y="8" width="13" height="13" rx="2" />
-                <path d="M4 16V5a1 1 0 011-1h11" />
-              </svg>
-              {t("dialogs.dialog.properties.copyProperties")}
-            </button>
-          </div>
+          </section>
         </div>
       {:else}
         {#key mode}
@@ -564,6 +559,10 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 1px;
   }
 
   .library-tool-wrap {
@@ -573,24 +572,19 @@
     min-height: 0;
   }
 
-  .library-date-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-  }
-
-  .library-date-grid .library-detail {
-    min-width: 0;
-  }
-
-  .library-date-grid .library-detail-value {
-    font-size: 11px;
+  .library-meta-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex-shrink: 0;
   }
 
   .library-props-card {
     display: flex;
     flex-direction: column;
     gap: 5px;
+    flex: 1 0 auto;
+    min-height: 0;
     padding: 7px;
     border: 0.5px solid var(--bg-elevated);
     border-radius: 10px;
@@ -602,12 +596,11 @@
     backdrop-filter: blur(var(--menu-blur)) saturate(130%);
   }
 
-  .library-details-card {
-    min-height: 96px;
-  }
-
-  .library-contents-card {
-    min-height: 150px;
+  .library-card-actions {
+    flex-shrink: 0;
+    margin-top: 2px;
+    padding-top: 6px;
+    border-top: 0.5px solid var(--bg-elevated);
   }
 
   .library-section-label {
@@ -768,15 +761,6 @@
   .library-props-actions {
     flex-wrap: nowrap;
     gap: 6px;
-  }
-
-  .props-actions-card.compact {
-    align-self: center;
-    padding: 0;
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    backdrop-filter: none;
   }
 
   .library-props-actions :global(.props-btn) {
