@@ -4,6 +4,7 @@
   import { library } from "$lib/features/library/library.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { formatByteSize, formatMetaDate } from "$lib/shared/fileMeta";
+  import { getParentFolder } from "$lib/services/files";
   import { bouncePropRows } from "./propRows";
   import Marquee from "$lib/components/Marquee.svelte";
   import type { LibraryViewInfo } from "$lib/shared/types";
@@ -41,6 +42,7 @@
     documents: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><polyline points="4 4 12 12 20 4"/></svg>`,
     calendar: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
     parent: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>`,
+    path: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
   };
 
   function subtitle(): string {
@@ -83,6 +85,13 @@
   function pathValue(path: string | null): string {
     if (!path) return t("dialogs.dialog.properties.unknown");
     return library.displayPath(path);
+  }
+
+  function parentPathValue(): string {
+    if (!viewInfo?.path) return t("dialogs.dialog.properties.unknown");
+    const parent = getParentFolder(viewInfo.path);
+    if (!parent) return t("dialogs.dialog.properties.unknown");
+    return library.displayPath(parent);
   }
 
   function nameValue(name: string | null): string {
@@ -273,15 +282,27 @@
 
             {#if viewInfo.kind === "folder"}
               {@render detailRow(
+                t("dialogs.dialog.properties.created"),
+                dateValue(viewInfo.createdMs),
+                ICONS.calendar,
+                dateValue(viewInfo.createdMs),
+              )}
+              {@render detailRow(
                 t("dialogs.dialog.properties.modified"),
                 dateValue(viewInfo.modifiedMs),
                 ICONS.calendar,
                 dateValue(viewInfo.modifiedMs),
               )}
               {@render detailRow(
+                t("dialogs.dialog.properties.folder"),
+                parentPathValue(),
+                ICONS.parent,
+                parentPathValue(),
+              )}
+              {@render detailRow(
                 t("dialogs.dialog.properties.filePath"),
                 pathValue(viewInfo.path),
-                ICONS.parent,
+                ICONS.path,
                 pathValue(viewInfo.path),
               )}
             {/if}
