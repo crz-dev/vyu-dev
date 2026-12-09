@@ -129,14 +129,8 @@
   </button>
 {/snippet}
 
-{#snippet detailRow(label: string, value: string, icon: string, title = "")}
-  <button
-    type="button"
-    class="library-detail"
-    data-copyable
-    onclick={() => copyRow(value)}
-    title={title || undefined}
-  >
+{#snippet detailRow(label: string, value: string, icon: string)}
+  <button type="button" class="library-detail" onclick={() => copyRow(value)}>
     <span class="library-detail-icon">{@html icon}</span>
     <span class="library-detail-label">{label}</span>
     <span class="library-detail-value">{value}</span>
@@ -144,13 +138,7 @@
 {/snippet}
 
 {#snippet pathRow(value: string)}
-  <button
-    type="button"
-    class="library-detail"
-    data-copyable
-    onclick={() => copyRow(value)}
-    title={value}
-  >
+  <button type="button" class="library-detail" onclick={() => copyRow(value)}>
     <span class="library-detail-icon">{@html ICONS.path}</span>
     <span class="library-detail-label">
       {t("dialogs.dialog.properties.filePath")}
@@ -194,7 +182,7 @@
             stroke-linejoin="round"
           >
             <path
-              d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 00-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 000-7.8z"
+              d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"
             />
           </svg>
         {:else if mode === "duplicates"}
@@ -345,7 +333,7 @@
                     stroke-linejoin="round"
                   >
                     <path
-                      d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 00-7.8 7.8l1.1 1.1L12 21.2l7.8-7.7 1.1-1.1a5.5 5.5 0 000-7.8z"
+                      d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"
                     />
                   </svg>
                   {t("dialogs.dialog.properties.healthScan")}
@@ -428,13 +416,11 @@
                     t("dialogs.dialog.properties.created"),
                     dateValue(viewInfo.createdMs),
                     ICONS.calendar,
-                    dateValue(viewInfo.createdMs),
                   )}
                   {@render detailRow(
                     t("dialogs.dialog.properties.modified"),
                     dateValue(viewInfo.modifiedMs),
                     ICONS.calendar,
-                    dateValue(viewInfo.modifiedMs),
                   )}
                   {@render pathRow(pathValue(viewInfo.path))}
                 {/if}
@@ -606,6 +592,10 @@
   .library-media-tile:hover {
     background: rgba(255, 255, 255, 0.06);
     border-color: var(--bg-border);
+  }
+
+  .library-detail:hover {
+    background: rgba(255, 255, 255, 0.04);
   }
 
   .library-media-tile:focus-visible,
