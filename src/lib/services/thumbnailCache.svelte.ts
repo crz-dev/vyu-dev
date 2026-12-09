@@ -401,3 +401,49 @@ export function setCached(path: string, size: number, dataUrl: string): void {
   if (!dataUrl) return;
   complete(keyFor(path, size), dataUrl);
 }
+
+/**
+ * Resolve ready thumbnails for a batch through the shared queue. Failed and
+ * locked entries are terminal too, so a caller cannot wait forever on a file
+ * that cannot produce a preview.
+ */
+export function awaitThumbnails(
+  paths: readonly string[],
+  size = 320,
+  onProgress?: (ready: number, total: number) => void,
+  timeoutMs = 120_000,
+): Promise<Record<string, string>> {
+  const unique = [...new Set(paths)];
+  return new Promise((resolve) => {
+    if (unique.length === 0) {
+      resolve({});
+      return;
+    }
+    const results: Record<string, string> = {};
+    const pending = new Set(unique);
+    const started = Date.now();
+    requestThumbnails(unique, size);
+
+    const tick = () => {
+      for (const path of [...pending]) {
+        const dataUrl = getCached(path, size);
+        if (dataUrl) {
+          results[path] = dataUrl;
+          pending.delete(path);
+        } else if (
+          isThumbnailFailed(path, size) ||
+          isThumbnailLocked(path, size)
+        ) {
+          pending.delete(path);
+        }
+      }
+      onProgress?.(unique.length - pending.size, unique.length);
+      if (pending.size === 0 || Date.now() - started >= timeoutMs) {
+        resolve(results);
+        return;
+      }
+      setTimeout(tick, 100);
+    };
+    tick();
+  });
+}
