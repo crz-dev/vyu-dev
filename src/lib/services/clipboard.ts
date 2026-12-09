@@ -2,6 +2,7 @@ import type { LibraryViewInfo, MediaProperties } from "$lib/shared/types";
 import { invokeCopyImageToClipboard } from "$lib/features/media/api";
 import { locale } from "$lib/features/i18n/locale.svelte";
 import { formatByteSize, formatMetaDate } from "$lib/shared/fileMeta";
+import { getParentFolder } from "$lib/services/files";
 
 export function showValue(v: string | undefined): string {
   return v && v.trim() ? v : locale.t("common.unknown");
@@ -147,9 +148,16 @@ export async function copyViewPropertiesToClipboard(
     }
     if (info.kind === "folder") {
       lines.push(
+        `Created: ${privacyMode ? masked : formatMetaDate(info.createdMs)}`,
+      );
+      lines.push(
         `Modified: ${privacyMode ? masked : formatMetaDate(info.modifiedMs)}`,
       );
       if (!privacyMode) {
+        const parent = getParentFolder(info.path || "");
+        if (parent) {
+          lines.push(`Folder: ${parent}`);
+        }
         lines.push(`Path: ${info.path || "Unknown"}`);
       }
     }

@@ -265,6 +265,7 @@ export interface LibraryViewInfo {
   folderCount: number;
   totalSize: number;
   loading: boolean;
+  createdMs: number | null;
   modifiedMs: number | null;
   typeCounts: LibraryTypeCounts;
   collectionCount: number;

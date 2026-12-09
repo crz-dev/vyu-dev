@@ -603,6 +603,7 @@ function createLibrary() {
         folderCount: 0,
         totalSize: 0,
         loading: false,
+        createdMs: null,
         modifiedMs: null,
         typeCounts: emptyTypeCounts(),
         collectionCount: source.collections.length,
@@ -623,6 +624,7 @@ function createLibrary() {
       folderCount: isFolder ? source.folders.length : 0,
       totalSize: 0,
       loading: files.length > 0 || isFolder,
+      createdMs: null,
       modifiedMs: null,
       typeCounts: countFileTypes(files),
       collectionCount: 0,
@@ -648,10 +650,12 @@ function createLibrary() {
       if (requestId !== viewInfoRequestId) return;
       const folderStat = isFolder ? stats[0] : undefined;
       const modified = folderStat?.mtime_ms;
+      const created = folderStat?.birthtime_ms;
       viewInfo = {
         ...base,
         totalSize: size,
         loading: false,
+        createdMs: created && created > 0 ? created : null,
         modifiedMs: modified && modified > 0 ? modified : null,
       };
     })();
