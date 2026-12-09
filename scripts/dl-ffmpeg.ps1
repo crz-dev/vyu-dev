@@ -5,8 +5,8 @@ $extractTo = Join-Path $repoRoot "src-tauri\resources"
 $ffmpegPath = Join-Path $extractTo "ffmpeg.exe"
 $ffprobePath = Join-Path $extractTo "ffprobe.exe"
 $minimumSize = 1MB
-$expectedVersion = "9.0.1-essentials_build"
-$expectedSha256 = "49a73bdf0850092a252ac4641d922f3048d63ed113e196cc65ce1e4f7fb33e85"
+$expectedVersion = "9.1-essentials_build"
+$expectedSha256 = "835b9a733445ba7a56a37a26cf7bde84e2f3ce7da2a8ec984276bb2abb1b922c"
 
 function Test-ValidFfmpegBinary([string]$path) {
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
@@ -42,7 +42,7 @@ function Test-ValidFfmpegBinary([string]$path) {
   }
 }
 
-$url = "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.1-essentials_build.7z"
+$url = "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.7z"
 $operationId = [Guid]::NewGuid().ToString("N")
 $mutex = New-Object System.Threading.Mutex($false, "Local\Vyu.FfmpegProvision")
 $mutexAcquired = $false
@@ -60,7 +60,7 @@ try {
   }
 
   if ((Test-ValidFfmpegBinary $ffmpegPath) -and (Test-ValidFfmpegBinary $ffprobePath)) {
-    Write-Host "FFmpeg 9.0.1 is already available." -ForegroundColor DarkGray
+    Write-Host "FFmpeg 9.1 is already available." -ForegroundColor DarkGray
     return
   }
 
@@ -70,7 +70,7 @@ try {
   $null = New-Item -ItemType Directory -Path $tempDir -Force
   $null = New-Item -ItemType Directory -Path $stageDir -Force
 
-  Write-Host "Downloading FFmpeg 9.0.1 Essentials..." -ForegroundColor Cyan
+  Write-Host "Downloading FFmpeg 9.1 Essentials..." -ForegroundColor Cyan
   Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
 
   $sha256 = [System.Security.Cryptography.SHA256]::Create()
@@ -165,6 +165,6 @@ finally {
   $mutex.Dispose()
 }
 
-Write-Host "FFmpeg 9.0.1 installed to $extractTo" -ForegroundColor Green
+Write-Host "FFmpeg 9.1 installed to $extractTo" -ForegroundColor Green
 Write-Host "  ffmpeg.exe: $([math]::Round((Get-Item -LiteralPath $ffmpegPath).Length / 1MB, 1)) MB"
 Write-Host "  ffprobe.exe: $([math]::Round((Get-Item -LiteralPath $ffprobePath).Length / 1MB, 1)) MB"
