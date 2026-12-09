@@ -49,14 +49,13 @@
   });
 
   const ICONS = {
-    type: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
     files: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
     folders: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>`,
     size: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
     images: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
     videos: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
     audio: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
-    documents: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><polyline points="4 4 12 12 20 4"/></svg>`,
+    documents: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
     calendar: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
     parent: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>`,
     path: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
@@ -68,16 +67,6 @@
       return viewInfo.name
         ? nameValue(viewInfo.name)
         : pathValue(viewInfo.path);
-    }
-    if (viewInfo.kind === "recents") return t("library.tabs.recents");
-    if (viewInfo.kind === "favorites") return t("library.tabs.favorites");
-    return t("library.tabs.collections");
-  }
-
-  function typeValue(): string {
-    if (!viewInfo) return "";
-    if (viewInfo.kind === "folder") {
-      return t("dialogs.dialog.properties.typeFolder");
     }
     if (viewInfo.kind === "recents") return t("library.tabs.recents");
     if (viewInfo.kind === "favorites") return t("library.tabs.favorites");
@@ -127,19 +116,6 @@
   }
 </script>
 
-{#snippet statCell(label: string, value: string, icon: string)}
-  <button
-    type="button"
-    class="library-stat"
-    data-copyable
-    onclick={() => copyRow(value)}
-  >
-    <span class="library-stat-icon">{@html icon}</span>
-    <span class="library-stat-label">{label}</span>
-    <span class="library-stat-value">{value}</span>
-  </button>
-{/snippet}
-
 {#snippet mediaTile(label: string, value: string, icon: string)}
   <button
     type="button"
@@ -164,6 +140,24 @@
     <span class="library-detail-icon">{@html icon}</span>
     <span class="library-detail-label">{label}</span>
     <span class="library-detail-value">{value}</span>
+  </button>
+{/snippet}
+
+{#snippet pathRow(value: string)}
+  <button
+    type="button"
+    class="library-detail"
+    data-copyable
+    onclick={() => copyRow(value)}
+    title={value}
+  >
+    <span class="library-detail-icon">{@html ICONS.path}</span>
+    <span class="library-detail-label">
+      {t("dialogs.dialog.properties.filePath")}
+    </span>
+    <span class="library-detail-value">
+      <Marquee text={value} scrollOnHover truncateMiddle />
+    </span>
   </button>
 {/snippet}
 
@@ -214,8 +208,9 @@
             stroke-linecap="round"
             stroke-linejoin="round"
           >
-            <rect x="8" y="8" width="13" height="13" rx="2" />
-            <path d="M4 16V5a1 1 0 011-1h11" />
+            <polygon points="12 2 2 7 12 12 22 7 12 2" />
+            <polyline points="2 17 12 22 22 17" />
+            <polyline points="2 12 12 17 22 12" />
           </svg>
         {:else if mode === "collage"}
           <svg
@@ -290,9 +285,6 @@
       {#if mode === "properties"}
         <div class="library-props-body" use:bouncePropRows>
           <section class="library-props-card library-contents-card">
-            <p class="library-section-label">
-              {t("dialogs.dialog.properties.contents")}
-            </p>
             <div class="library-contents-body">
               {#if viewInfo.kind === "collections"}
                 <div class="library-collection-grid">
@@ -335,12 +327,12 @@
 
             {#if viewInfo.kind === "folder"}
               <div
-                class="props-actions library-props-actions library-card-actions"
+                class="props-actions library-props-actions library-contents-actions"
               >
                 <button
-                  class="props-btn tool-health"
+                  class="props-btn tool-health tooltip-above-shift-right"
                   onclick={() => (mode = "health")}
-                  title={t("dialogs.dialog.properties.healthScanTip")}
+                  data-tooltip={t("dialogs.dialog.properties.healthScanTip")}
                 >
                   <svg
                     width="13"
@@ -359,9 +351,11 @@
                   {t("dialogs.dialog.properties.healthScan")}
                 </button>
                 <button
-                  class="props-btn tool-duplicates"
+                  class="props-btn tool-duplicates tooltip-above"
                   onclick={() => (mode = "duplicates")}
-                  title={t("dialogs.dialog.properties.fuseDuplicatesTip")}
+                  data-tooltip={t(
+                    "dialogs.dialog.properties.fuseDuplicatesTip",
+                  )}
                 >
                   <svg
                     width="13"
@@ -373,15 +367,16 @@
                     stroke-linecap="round"
                     stroke-linejoin="round"
                   >
-                    <rect x="8" y="8" width="13" height="13" rx="2" />
-                    <path d="M4 16V5a1 1 0 011-1h11" />
+                    <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                    <polyline points="2 17 12 22 22 17" />
+                    <polyline points="2 12 12 17 22 12" />
                   </svg>
                   {t("dialogs.dialog.properties.fuseDuplicates")}
                 </button>
                 <button
-                  class="props-btn tool-collage"
+                  class="props-btn tool-collage tooltip-above-shift-left"
                   onclick={() => (mode = "collage")}
-                  title={t("dialogs.dialog.properties.createCollageTip")}
+                  data-tooltip={t("dialogs.dialog.properties.createCollageTip")}
                 >
                   <svg
                     width="13"
@@ -405,112 +400,71 @@
           </section>
 
           <section class="library-props-card library-details-card">
-            <p class="library-section-label">
-              {t("dialogs.dialog.properties.details")}
-            </p>
-            <div
-              class="library-details-grid"
-              class:three-up={viewInfo.kind === "recents" ||
-                viewInfo.kind === "favorites"}
-            >
-              {@render statCell(
-                t("dialogs.dialog.properties.type"),
-                typeValue(),
-                ICONS.type,
-              )}
-              {#if viewInfo.kind !== "collections"}
-                {@render statCell(
-                  t("dialogs.dialog.properties.size"),
-                  sizeValue(),
-                  ICONS.size,
-                )}
-              {/if}
+            <div class="library-meta-rows">
               {#if viewInfo.kind === "collections"}
-                {@render statCell(
+                {@render detailRow(
                   t("dialogs.dialog.properties.collections"),
                   String(viewInfo.collectionCount),
                   ICONS.folders,
                 )}
               {:else}
-                {@render statCell(
+                {@render detailRow(
+                  t("dialogs.dialog.properties.size"),
+                  sizeValue(),
+                  ICONS.size,
+                )}
+                {@render detailRow(
                   t("dialogs.dialog.properties.files"),
                   String(viewInfo.fileCount),
                   ICONS.files,
                 )}
                 {#if viewInfo.kind === "folder"}
-                  {@render statCell(
+                  {@render detailRow(
                     t("dialogs.dialog.properties.folders"),
                     String(viewInfo.folderCount),
                     ICONS.folders,
                   )}
+                  {@render detailRow(
+                    t("dialogs.dialog.properties.created"),
+                    dateValue(viewInfo.createdMs),
+                    ICONS.calendar,
+                    dateValue(viewInfo.createdMs),
+                  )}
+                  {@render detailRow(
+                    t("dialogs.dialog.properties.modified"),
+                    dateValue(viewInfo.modifiedMs),
+                    ICONS.calendar,
+                    dateValue(viewInfo.modifiedMs),
+                  )}
+                  {@render pathRow(pathValue(viewInfo.path))}
                 {/if}
               {/if}
             </div>
+          </section>
+        </div>
 
+        <div class="props-actions-card">
+          <div
+            class="props-actions library-props-actions"
+            class:single={viewInfo.kind !== "folder"}
+          >
             {#if viewInfo.kind === "folder"}
-              <div class="library-meta-rows">
-                {@render detailRow(
-                  t("dialogs.dialog.properties.created"),
-                  dateValue(viewInfo.createdMs),
-                  ICONS.calendar,
-                  dateValue(viewInfo.createdMs),
-                )}
-                {@render detailRow(
-                  t("dialogs.dialog.properties.modified"),
-                  dateValue(viewInfo.modifiedMs),
-                  ICONS.calendar,
-                  dateValue(viewInfo.modifiedMs),
-                )}
-                {@render detailRow(
-                  t("dialogs.dialog.properties.filePath"),
-                  pathValue(viewInfo.path),
-                  ICONS.path,
-                  pathValue(viewInfo.path),
-                )}
-              </div>
-            {/if}
-
-            <div
-              class="props-actions library-props-actions library-card-actions"
-              class:single={viewInfo.kind !== "folder"}
-            >
-              {#if viewInfo.kind === "folder"}
-                <button class="props-btn" onclick={onOpenFolder}>
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  >
-                    <path
-                      d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
-                    />
-                  </svg>
-                  {t("dialogs.dialog.properties.openFolder")}
-                </button>
-                <button class="props-btn" onclick={onCopyPath}>
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  >
-                    <path
-                      d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"
-                    />
-                    <path
-                      d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"
-                    />
-                  </svg>
-                  {t("dialogs.dialog.properties.copyFolderPath")}
-                </button>
-              {/if}
-              <button class="props-btn" onclick={onCopyAll}>
+              <button class="props-btn" onclick={onOpenFolder}>
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path
+                    d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"
+                  />
+                </svg>
+                {t("dialogs.dialog.properties.openFolder")}
+              </button>
+              <button class="props-btn" onclick={onCopyPath}>
                 <svg
                   width="13"
                   height="13"
@@ -520,13 +474,32 @@
                   stroke-width="2"
                   stroke-linecap="round"
                 >
-                  <rect x="8" y="8" width="13" height="13" rx="2" />
-                  <path d="M4 16V5a1 1 0 011-1h11" />
+                  <path
+                    d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"
+                  />
+                  <path
+                    d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"
+                  />
                 </svg>
-                {t("dialogs.dialog.properties.copyProperties")}
+                {t("dialogs.dialog.properties.copyFolderPath")}
               </button>
-            </div>
-          </section>
+            {/if}
+            <button class="props-btn" onclick={onCopyAll}>
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
+                <rect x="8" y="8" width="13" height="13" rx="2" />
+                <path d="M4 16V5a1 1 0 011-1h11" />
+              </svg>
+              {t("dialogs.dialog.properties.copyProperties")}
+            </button>
+          </div>
         </div>
       {:else}
         {#key mode}
@@ -547,8 +520,12 @@
 <style>
   .library-props-dialog {
     width: 480px;
-    gap: 8px;
-    padding: 0 22px 14px;
+    gap: 10px;
+    padding: 0 24px 16px;
+  }
+
+  .library-props-dialog :global(.props-header-bar) {
+    border-bottom: 0.5px solid var(--bg-border);
   }
 
   .library-props-dialog.tool-mode {
@@ -558,7 +535,7 @@
   .library-props-body {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -575,17 +552,17 @@
   .library-meta-rows {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     flex-shrink: 0;
   }
 
   .library-props-card {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 3px;
     flex: 1 0 auto;
     min-height: 0;
-    padding: 7px;
+    padding: 6px;
     border: 0.5px solid var(--bg-elevated);
     border-radius: 10px;
     background: color-mix(
@@ -596,41 +573,23 @@
     backdrop-filter: blur(var(--menu-blur)) saturate(130%);
   }
 
-  .library-card-actions {
+  .library-contents-card {
+    flex: 1 1 auto;
+  }
+
+  .library-contents-actions {
     flex-shrink: 0;
-    margin-top: 2px;
-    padding-top: 6px;
-    border-top: 0.5px solid var(--bg-elevated);
   }
 
-  .library-section-label {
-    margin: 0 0 0 2px;
-    font-size: 11px;
-    line-height: 16px;
-    letter-spacing: 0.06em;
-    color: var(--text-muted);
-    font-family: var(--font-display);
-    font-weight: 600;
-    font-stretch: 115%;
+  .library-details-card {
+    flex: 0 0 auto;
+    justify-content: flex-start;
   }
 
-  .library-details-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-    flex: 1;
-    min-height: 0;
-  }
-
-  .library-details-grid.three-up {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .library-stat,
   .library-media-tile,
   .library-detail {
     border: 0.5px solid transparent;
-    background: rgba(255, 255, 255, 0.025);
+    background: transparent;
     color: var(--text-secondary);
     font-family: var(--font-family);
     text-align: left;
@@ -640,30 +599,21 @@
       border-color 0.12s;
   }
 
-  .library-stat:hover,
-  .library-media-tile:hover,
-  .library-detail:hover {
+  .library-media-tile {
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .library-media-tile:hover {
     background: rgba(255, 255, 255, 0.06);
     border-color: var(--bg-border);
   }
 
-  .library-stat:focus-visible,
   .library-media-tile:focus-visible,
   .library-detail:focus-visible {
     outline: none;
     box-shadow: 0 0 0 1px var(--text-muted);
   }
 
-  .library-stat {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    padding: 3px 7px;
-    border-radius: 7px;
-  }
-
-  .library-stat-icon,
   .library-media-icon,
   .library-detail-icon {
     display: inline-flex;
@@ -672,19 +622,20 @@
     line-height: 0;
   }
 
-  .library-stat-label,
   .library-detail-label {
+    width: 82px;
     flex-shrink: 0;
+    font-family: var(--font-family);
     font-size: 12px;
+    font-weight: 400;
     line-height: 16px;
     color: var(--text-muted);
     white-space: nowrap;
   }
 
-  .library-stat-value,
   .library-detail-value {
     min-width: 0;
-    margin-left: auto;
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -699,7 +650,7 @@
   .library-contents-body {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     flex: 1;
     min-height: 0;
   }
@@ -707,7 +658,7 @@
   .library-media-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
+    gap: 4px;
     flex: 1;
     min-height: 0;
   }
@@ -715,7 +666,7 @@
   .library-collection-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
+    gap: 4px;
     flex: 1;
     min-height: 0;
   }
@@ -727,8 +678,8 @@
     justify-content: center;
     gap: 2px;
     min-width: 0;
-    min-height: 54px;
-    padding: 6px 4px;
+    min-height: 66px;
+    padding: 5px 4px;
     border-radius: 7px;
   }
 
@@ -754,8 +705,9 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    padding: 3px 7px;
-    border-radius: 7px;
+    padding: 5px 6px;
+    border: none;
+    border-radius: 6px;
   }
 
   .library-props-actions {
