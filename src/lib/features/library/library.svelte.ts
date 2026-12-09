@@ -256,6 +256,8 @@ function createLibrary() {
   let resumeRequestId = 0;
 
   let selectedPaths = $state<Record<string, boolean>>({});
+  let collagePickMode = $state(false);
+  let collagePicks = $state<string[]>([]);
   let collectMode = $state(false);
   let collectReturnTab = $state<LibraryTab>("library");
   let deleteOriginalAfterCopy = $state(false);
@@ -708,6 +710,28 @@ function createLibrary() {
     selectedPaths = {};
   }
 
+  function beginCollagePick() {
+    selectedPaths = {};
+    collagePickMode = true;
+  }
+
+  function cancelCollagePick() {
+    collagePickMode = false;
+    selectedPaths = {};
+  }
+
+  function confirmCollagePick(): string[] {
+    const picks = getSelectedPaths();
+    collagePicks = picks;
+    collagePickMode = false;
+    selectedPaths = {};
+    return picks;
+  }
+
+  function clearCollagePicks() {
+    collagePicks = [];
+  }
+
   function isSelected(path: string): boolean {
     return !!selectedPaths[path];
   }
@@ -1134,6 +1158,16 @@ function createLibrary() {
     },
     get selectedCount() {
       return getSelectedCount();
+    },
+    beginCollagePick,
+    cancelCollagePick,
+    confirmCollagePick,
+    clearCollagePicks,
+    get collagePickMode() {
+      return collagePickMode;
+    },
+    get collagePicks() {
+      return collagePicks;
     },
     get collections() {
       return collections;

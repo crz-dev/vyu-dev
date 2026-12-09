@@ -10,6 +10,7 @@
   } from "$lib/features/file-actions/deleteFile.svelte";
   import Dialog from "$lib/features/dialogs/Dialog.svelte";
   import LibraryPropertiesDialog from "$lib/features/dialogs/LibraryPropertiesDialog.svelte";
+  import type { LibraryToolMode } from "$lib/features/library/libraryTools";
   import Tooltip from "$lib/components/Tooltip.svelte";
   import EditMenu from "$lib/features/menus/EditMenu.svelte";
   import MarkupMenu from "$lib/features/menus/MarkupMenu.svelte";
@@ -253,6 +254,7 @@
     deletePermanently,
     propertiesOpen,
     libraryPropertiesOpen,
+    libraryPropertiesMode,
     shareOpen,
     fileExt,
     fileCreated,
@@ -269,6 +271,8 @@
     copyPropValue,
     onOpenLibraryProperties,
     onCloseLibraryProperties,
+    onStartCollagePick,
+    onCollagePickDone,
     viewPropsOpenFolder,
     viewPropsCopyPath,
     viewPropsCopyAll,
@@ -502,6 +506,9 @@
     copyPropValue: (v: string) => void;
     onOpenLibraryProperties: () => void;
     onCloseLibraryProperties: () => void;
+    libraryPropertiesMode: LibraryToolMode;
+    onStartCollagePick: () => void;
+    onCollagePickDone: () => void;
     viewPropsOpenFolder: () => void;
     viewPropsCopyPath: () => void;
     viewPropsCopyAll: () => void;
@@ -574,7 +581,9 @@
     }
   });
 
-  const selectMenuVisible = $derived(libraryOpen && library.selectedCount > 0);
+  const selectMenuVisible = $derived(
+    libraryOpen && (library.selectedCount > 0 || library.collagePickMode),
+  );
   // Minimized while nothing is open, but the enabled state is kept so the
   // bar returns when another file/folder is opened.
   const thumbnailBarShown = $derived(
@@ -917,7 +926,7 @@
           <LibraryView
             {fileList}
             {currentIndex}
-            selectMode={library.selectedCount > 0}
+            selectMode={library.selectedCount > 0 || library.collagePickMode}
             {onFolderMoved}
             onSelect={async (path) => {
               const idx = fileList.indexOf(path);
@@ -1030,6 +1039,7 @@
     onClearSelection={() => library.clearSelection()}
     onCloseSelectMenu={() => library.clearSelection()}
     onSelectMenuMoved={() => (selectMenuMoved = true)}
+    {onCollagePickDone}
   />
 
   <ThumbnailBar
@@ -1135,11 +1145,14 @@
 
   <LibraryPropertiesDialog
     open={libraryPropertiesOpen}
+    openMode={libraryPropertiesMode}
     viewInfo={library.viewInfo}
+    files={fileList}
     onClose={onCloseLibraryProperties}
     onOpenFolder={viewPropsOpenFolder}
     onCopyPath={viewPropsCopyPath}
     onCopyAll={viewPropsCopyAll}
+    {onStartCollagePick}
     {copyPropValue}
   />
 

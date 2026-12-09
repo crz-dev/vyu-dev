@@ -205,6 +205,7 @@
     onClearSelection,
     onCloseSelectMenu,
     onSelectMenuMoved,
+    onCollagePickDone,
   }: {
     fileList: string[];
     fileListLength: number;
@@ -291,6 +292,7 @@
     onClearSelection?: () => void;
     onCloseSelectMenu?: () => void;
     onSelectMenuMoved?: () => void;
+    onCollagePickDone?: () => void;
   } = $props();
 
   $effect(() => {
@@ -1214,6 +1216,7 @@
   {onClearSelection}
   onClose={onCloseSelectMenu ?? (() => {})}
   onMoved={onSelectMenuMoved}
+  {onCollagePickDone}
 />
 
 <SortMenu

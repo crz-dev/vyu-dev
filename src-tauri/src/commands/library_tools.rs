@@ -2,6 +2,8 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
@@ -37,8 +39,6 @@ pub struct FolderHealthReport {
     pub healthy: u64,
     pub total_size: u64,
     pub issues: Vec<FolderHealthIssue>,
-    pub duplicate_groups: u64,
-    pub duplicate_wasted: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -276,39 +276,76 @@ fn duplicate_groups(files: &[FolderFileInfo]) -> Result<(Vec<DuplicateGroup>, u6
     Ok((groups, wasted))
 }
 
+fn health_issue(
+    path: &Path,
+    kind: &MediaKind,
+    info: &FolderFileInfo,
+) -> Option<FolderHealthIssue> {
+    if info.size == 0 {
+        return Some(FolderHealthIssue {
+            path: info.path.clone(),
+            name: info.name.clone(),
+            size: info.size,
+            kind: kind_label(kind).into(),
+            reason: "empty".into(),
+            fixable: false,
+        });
+    }
+    if check_media(path, kind).is_err() {
+        return Some(FolderHealthIssue {
+            path: info.path.clone(),
+            name: info.name.clone(),
+            size: info.size,
+            kind: kind_label(kind).into(),
+            reason: "corrupt".into(),
+            fixable: !kind.is_comic,
+        });
+    }
+    None
+}
+
+/// Check files with a small worker pool. Corrupt-file detection spends most of
+/// its time inside per-file decoders (image/PDF/ffmpeg), so checking a handful
+/// in parallel is much faster than a serial pass without flooding the machine.
+fn check_files_parallel(files: &[(PathBuf, MediaKind, FolderFileInfo)]) -> Vec<FolderHealthIssue> {
+    if files.is_empty() {
+        return Vec::new();
+    }
+    let workers = std::thread::available_parallelism()
+        .map(|value| value.get())
+        .unwrap_or(4)
+        .clamp(1, 6)
+        .min(files.len());
+    let next = AtomicUsize::new(0);
+    let found: Mutex<Vec<(usize, FolderHealthIssue)>> = Mutex::new(Vec::new());
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                if index >= files.len() {
+                    break;
+                }
+                let (path, kind, info) = &files[index];
+                if let Some(issue) = health_issue(path, kind, info) {
+                    if let Ok(mut issues) = found.lock() {
+                        issues.push((index, issue));
+                    }
+                }
+            });
+        }
+    });
+
+    let mut issues = found.into_inner().unwrap_or_default();
+    issues.sort_by_key(|(index, _)| *index);
+    issues.into_iter().map(|(_, issue)| issue).collect()
+}
+
 fn health_scan_sync(folder: &str) -> Result<FolderHealthReport, String> {
     let files = collect_media_files(folder)?;
-    let mut issues = Vec::new();
-    let mut total_size = 0u64;
-
-    for (path, kind, info) in &files {
-        total_size = total_size.saturating_add(info.size);
-        if info.size == 0 {
-            issues.push(FolderHealthIssue {
-                path: info.path.clone(),
-                name: info.name.clone(),
-                size: info.size,
-                kind: kind_label(kind).into(),
-                reason: "empty".into(),
-                fixable: false,
-            });
-            continue;
-        }
-        if check_media(path, kind).is_err() {
-            issues.push(FolderHealthIssue {
-                path: info.path.clone(),
-                name: info.name.clone(),
-                size: info.size,
-                kind: kind_label(kind).into(),
-                reason: "corrupt".into(),
-                fixable: !kind.is_comic,
-            });
-        }
-    }
-
-    let infos: Vec<FolderFileInfo> = files.into_iter().map(|(_, _, info)| info).collect();
-    let (groups, duplicate_wasted) = duplicate_groups(&infos)?;
-    let scanned = infos.len() as u64;
+    let total_size = files.iter().map(|(_, _, info)| info.size).sum();
+    let issues = check_files_parallel(&files);
+    let scanned = files.len() as u64;
     let healthy = scanned.saturating_sub(issues.len() as u64);
 
     Ok(FolderHealthReport {
@@ -316,8 +353,6 @@ fn health_scan_sync(folder: &str) -> Result<FolderHealthReport, String> {
         healthy,
         total_size,
         issues,
-        duplicate_groups: groups.len() as u64,
-        duplicate_wasted,
     })
 }
 
