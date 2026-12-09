@@ -2909,6 +2909,14 @@ main.fullscreen .pdf-page-panel {
 .props-btn.tool-collage:hover:not(:disabled) {
   background: var(--green-bg-hover);
 }
+.library-props-dialog .props-btn[data-tooltip] {
+  display: inline-flex;
+}
+.menu-open .library-props-dialog [data-tooltip]:hover::after {
+  opacity: 1 !important;
+  transition: opacity 0.15s ease !important;
+  transition-delay: 0.4s !important;
+}
 .library-tool-actions {
   flex-wrap: wrap;
   justify-content: center;
