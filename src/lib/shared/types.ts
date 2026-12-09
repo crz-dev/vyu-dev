@@ -273,6 +273,44 @@ export interface LibraryViewInfo {
   customCollectionCount: number;
 }
 
+export interface LibraryFolderFileInfo {
+  path: string;
+  name: string;
+  size: number;
+  modifiedMs: number;
+}
+
+export interface LibraryHealthIssue {
+  path: string;
+  name: string;
+  size: number;
+  kind: "image" | "video" | "audio" | "document" | "comic" | "media";
+  reason: "empty" | "corrupt";
+  fixable: boolean;
+}
+
+export interface LibraryHealthReport {
+  scanned: number;
+  healthy: number;
+  totalSize: number;
+  issues: LibraryHealthIssue[];
+  duplicateGroups: number;
+  duplicateWasted: number;
+}
+
+export interface LibraryDuplicateGroup {
+  size: number;
+  hash: string;
+  files: LibraryFolderFileInfo[];
+}
+
+export interface LibraryDuplicateReport {
+  scanned: number;
+  totalSize: number;
+  wasted: number;
+  groups: LibraryDuplicateGroup[];
+}
+
 export interface CropBounds {
   left: number;
   top: number;

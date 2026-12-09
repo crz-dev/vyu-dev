@@ -170,6 +170,8 @@ pub fn run() {
             apply_markup_to_pdf,
             redact_pdf,
             get_files_total_size,
+            scan_folder_health,
+            scan_folder_duplicates,
             start_phone_share,
             stop_phone_share,
             db_get_file_metadata,
