@@ -397,7 +397,6 @@
       shareOpen,
       clips,
       editDialogStore,
-      corruption,
       sort,
     }),
   );
@@ -1565,7 +1564,6 @@
         shareOpen,
         clips,
         editDialogStore,
-        corruption,
         sort,
       }),
     closeDialogs: () => {
