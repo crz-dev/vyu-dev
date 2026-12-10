@@ -450,9 +450,10 @@ export function areDialogsOpen(deps: {
     editApplyConfirm: boolean;
     editTransparencyConfirm: boolean;
   };
-  corruption: { state: { warning: boolean } };
   sort: { menuVisible: boolean };
 }): boolean {
+  // Only visible modal surfaces belong here. Invisible flags (for example a
+  // media-error banner) must not disable the global keybind handler.
   return (
     deps.contextMenuStore.isOpen ||
     deps.menuStore.isAnyOpen ||
@@ -465,7 +466,6 @@ export function areDialogsOpen(deps: {
     deps.clips.clipDeleteConfirm.visible ||
     deps.editDialogStore.editApplyConfirm ||
     deps.editDialogStore.editTransparencyConfirm ||
-    deps.corruption.state.warning ||
     deps.sort.menuVisible
   );
 }
