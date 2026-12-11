@@ -1,5 +1,6 @@
 <script lang="ts">
   import { library } from "$lib/features/library/library.svelte";
+  import { fade } from "svelte/transition";
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { formatByteSize, formatMetaDate } from "$lib/shared/fileMeta";
   import { bouncePropRows } from "./propRows";
@@ -272,7 +273,11 @@
       <div class="library-mode-stage">
         <div class="library-mode">
           {#if mode === "properties"}
-            <div class="library-props-body" use:bouncePropRows>
+            <div
+              class="library-props-body"
+              use:bouncePropRows
+              in:fade={{ duration: 150 }}
+            >
               <section class="library-props-card library-contents-card">
                 <div class="library-contents-body">
                   {#if viewInfo.kind === "collections"}
@@ -493,7 +498,7 @@
               </div>
             </div>
           {:else}
-            <div class="library-tool-wrap">
+            <div class="library-tool-wrap" in:fade={{ duration: 150 }}>
               <LibraryToolPanel
                 {mode}
                 path={viewInfo.path ?? ""}
