@@ -141,12 +141,6 @@
     healthReport?.issues.filter((issue) => issue.fixable).length ?? 0,
   );
   const healthOk = $derived(!!healthReport && healthReport.issues.length === 0);
-  const duplicateReclaim = $derived(
-    duplicateGroups.reduce(
-      (total, group) => total + group.size * (group.files.length - 1),
-      0,
-    ),
-  );
   const duplicateCount = $derived(
     duplicateGroups.reduce((total, group) => total + group.files.length - 1, 0),
   );
@@ -177,29 +171,19 @@
           ? !collageLoading
           : false,
   );
-  const keeperMode = $derived.by(() => {
-    if (duplicateGroups.length === 0) return "";
-    if (
-      duplicateGroups.every((group) => group.keeper === oldestKeeper(group))
-    ) {
-      return "oldest";
-    }
-    if (
-      duplicateGroups.every((group) => group.keeper === newestKeeper(group))
-    ) {
-      return "newest";
-    }
-    return "";
-  });
 
   $effect(() => {
     const folder = path;
     const current = mode;
     const picks = library.collagePicks;
     if (!folder && picks.length === 0) return;
-    if (current === "health") void runHealthScan(folder);
-    else if (current === "duplicates") void runDuplicateScan(folder);
-    else if (current === "collage") void runCollageScan(folder);
+    // Scans run fire-and-forget; keep their state reads out of the effect so a
+    // synchronous scan (collage) cannot depend on the state it writes.
+    untrack(() => {
+      if (current === "health") void runHealthScan(folder);
+      else if (current === "duplicates") void runDuplicateScan(folder);
+      else if (current === "collage") void runCollageScan(folder);
+    });
     return () => {
       requestId++;
     };
@@ -217,14 +201,6 @@
     return [...group.files].sort(
       (a, b) =>
         a.modifiedMs - b.modifiedMs ||
-        a.path.localeCompare(b.path, undefined, { sensitivity: "base" }),
-    )[0]!.path;
-  }
-
-  function newestKeeper(group: LibraryDuplicateGroup): string {
-    return [...group.files].sort(
-      (a, b) =>
-        b.modifiedMs - a.modifiedMs ||
         a.path.localeCompare(b.path, undefined, { sensitivity: "base" }),
     )[0]!.path;
   }
@@ -315,20 +291,6 @@
     duplicateGroups = duplicateGroups.map((group) =>
       group.hash === hash ? { ...group, keeper } : group,
     );
-  }
-
-  function keepOldest() {
-    duplicateGroups = duplicateGroups.map((group) => ({
-      ...group,
-      keeper: oldestKeeper(group),
-    }));
-  }
-
-  function keepNewest() {
-    duplicateGroups = duplicateGroups.map((group) => ({
-      ...group,
-      keeper: newestKeeper(group),
-    }));
   }
 
   async function fixIssue(issue: LibraryHealthIssue) {
@@ -959,7 +921,7 @@
     {:else if mode === "duplicates"}
       {#if duplicateLoading}
         <div class="library-tool-loading">
-          <span class="library-tool-spinner"></span>
+          <span class="library-tool-spinner blue"></span>
           <p class="library-tool-loading-title">
             {t("dialogs.dialog.properties.duplicates.scanning")}
           </p>
@@ -1000,89 +962,7 @@
           </div>
         </div>
       {:else}
-        <div class="library-tool-card library-dup-overview">
-          <div class="library-dup-headline">
-            <span class="library-tool-hero-icon blue">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <rect x="9" y="9" width="12" height="12" rx="2" />
-                <path d="M5 15V5a2 2 0 012-2h10" />
-              </svg>
-            </span>
-            <div>
-              <p class="library-tool-hero-title">
-                {tp(
-                  "dialogs.dialog.properties.duplicates.groupCount",
-                  duplicateGroups.length,
-                )}
-              </p>
-              <p class="library-tool-hero-sub">
-                {t("dialogs.dialog.properties.duplicates.description")}
-              </p>
-            </div>
-          </div>
-          <div class="library-tool-stats three">
-            <div class="library-tool-stat">
-              <span class="library-tool-stat-value">
-                {duplicateGroups.reduce(
-                  (total, group) => total + group.files.length,
-                  0,
-                )}
-              </span>
-              <span class="library-tool-stat-label">
-                {t("dialogs.dialog.properties.duplicates.copies")}
-              </span>
-            </div>
-            <div class="library-tool-stat">
-              <span class="library-tool-stat-value">
-                {formatByteSize(duplicateReclaim)}
-              </span>
-              <span class="library-tool-stat-label">
-                {t("dialogs.dialog.properties.duplicates.reclaimable")}
-              </span>
-            </div>
-            <div class="library-tool-stat">
-              <span class="library-tool-stat-value">{duplicateCount}</span>
-              <span class="library-tool-stat-label">
-                {t("dialogs.dialog.properties.duplicates.toFuse")}
-              </span>
-            </div>
-          </div>
-          <div class="library-option-row">
-            <span class="library-option-label">
-              {t("dialogs.dialog.properties.duplicates.keepRule")}
-            </span>
-            <div class="library-segment">
-              <button
-                class:active={keeperMode === "oldest"}
-                onclick={keepOldest}
-                disabled={fusing}
-              >
-                {t("dialogs.dialog.properties.duplicates.keepOldest")}
-              </button>
-              <button
-                class:active={keeperMode === "newest"}
-                onclick={keepNewest}
-                disabled={fusing}
-              >
-                {t("dialogs.dialog.properties.duplicates.keepNewest")}
-              </button>
-            </div>
-          </div>
-        </div>
-
         <div class="library-tool-card library-dup-groups">
-          <p class="library-tool-label">
-            {t("dialogs.dialog.properties.duplicates.groups")}
-          </p>
           <div class="library-tool-scroll library-dup-scroll">
             {#each duplicateGroups as group (group.hash)}
               <div class="library-dup-group">
