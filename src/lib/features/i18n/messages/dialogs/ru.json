@@ -187,6 +187,7 @@
   "dialog.properties.fuseDuplicatesTip": "Оставить одну копию одинаковых файлов",
   "dialog.properties.gps": "GPS",
   "dialog.properties.health.corrupt": "Повреждён или не читается",
+  "dialog.properties.health.description": "Проверьте файлы в этой папке на повреждения и восстановите те, что можно исправить.",
   "dialog.properties.health.empty": "Пустой файл",
   "dialog.properties.health.fix": "Исправить",
   "dialog.properties.health.fixAll": "Исправить все ({count})",

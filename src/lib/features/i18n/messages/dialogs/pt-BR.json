@@ -185,6 +185,7 @@
   "dialog.properties.fuseDuplicatesTip": "Mantenha uma cópia de arquivos idênticos",
   "dialog.properties.gps": "GPS",
   "dialog.properties.health.corrupt": "Corrompido ou ilegível",
+  "dialog.properties.health.description": "Verifique se os arquivos desta pasta estão corrompidos e repare os que for possível.",
   "dialog.properties.health.empty": "Arquivo vazio",
   "dialog.properties.health.fix": "Corrigir",
   "dialog.properties.health.fixAll": "Corrigir tudo ({count})",

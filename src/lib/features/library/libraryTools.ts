@@ -10,8 +10,14 @@ export type LibraryToolMode =
   | "duplicates"
   | "collage";
 
-export function scanFolderHealth(folder: string): Promise<LibraryHealthReport> {
+export function scanFolderHealth(
+  folder: string,
+): Promise<LibraryHealthReport | null> {
   return invoke("scan_folder_health", { folder });
+}
+
+export function cancelLibraryScan(): Promise<void> {
+  return invoke("cancel_library_scan");
 }
 
 export function scanFolderDuplicates(

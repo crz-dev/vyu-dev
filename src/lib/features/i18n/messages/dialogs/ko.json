@@ -184,6 +184,7 @@
   "dialog.properties.fuseDuplicatesTip": "동일한 파일의 복사본 하나 유지",
   "dialog.properties.gps": "GPS",
   "dialog.properties.health.corrupt": "손상되었거나 읽을 수 없음",
+  "dialog.properties.health.description": "이 폴더의 파일에 손상이 있는지 확인하고 복구할 수 있는 파일을 복구합니다.",
   "dialog.properties.health.empty": "빈 파일",
   "dialog.properties.health.fix": "복구",
   "dialog.properties.health.fixAll": "모두 복구 ({count})",

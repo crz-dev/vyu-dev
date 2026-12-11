@@ -4,6 +4,7 @@
   import { locale } from "$lib/features/i18n/locale.svelte";
   import { library } from "$lib/features/library/library.svelte";
   import {
+    cancelLibraryScan,
     scanFolderDuplicates,
     scanFolderHealth,
   } from "$lib/features/library/libraryTools";
@@ -186,6 +187,7 @@
     });
     return () => {
       requestId++;
+      if (current === "health") void cancelLibraryScan().catch(() => {});
     };
   });
 
@@ -219,7 +221,7 @@
     healthReport = null;
     try {
       const report = await scanFolderHealth(folder);
-      if (id !== requestId) return;
+      if (id !== requestId || !report) return;
       healthReport = report;
     } catch (error) {
       if (id !== requestId) return;
@@ -749,6 +751,36 @@
     class:fixed-body={mode === "duplicates"}
   >
     {#if mode === "health"}
+      <div class="library-tool-card library-tool-hero">
+        <span class="library-tool-hero-icon">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M14.5 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V7.5L14.5 2z"
+            />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="12" y1="18" x2="12" y2="12" />
+            <line x1="9" y1="15" x2="15" y2="15" />
+          </svg>
+        </span>
+        <div>
+          <p class="library-tool-hero-title">
+            {t("dialogs.dialog.properties.health.title")}
+          </p>
+          <p class="library-tool-hero-sub">
+            {t("dialogs.dialog.properties.health.description")}
+          </p>
+        </div>
+      </div>
+
       {#if healthLoading}
         <div class="library-tool-loading">
           <span class="library-tool-scan-icon" aria-hidden="true">
@@ -936,8 +968,8 @@
             {t("dialogs.dialog.properties.tools.error")}
           </p>
         </div>
-      {:else if duplicateGroups.length === 0}
-        <div class="library-tool-card library-tool-hero good">
+      {:else}
+        <div class="library-tool-card library-tool-hero blue">
           <span class="library-tool-hero-icon">
             <svg
               width="18"
@@ -949,107 +981,141 @@
               stroke-linecap="round"
               stroke-linejoin="round"
             >
-              <path d="M20 6L9 17l-5-5" />
+              <rect x="9" y="9" width="12" height="12" rx="2" />
+              <path d="M5 15V5a2 2 0 012-2h10" />
             </svg>
           </span>
           <div>
             <p class="library-tool-hero-title">
-              {t("dialogs.dialog.properties.duplicates.noneTitle")}
+              {t("dialogs.dialog.properties.duplicates.title")}
             </p>
             <p class="library-tool-hero-sub">
+              {t("dialogs.dialog.properties.duplicates.description")}
+            </p>
+          </div>
+        </div>
+
+        {#if duplicateGroups.length === 0}
+          <div class="library-tool-empty">
+            <span class="library-tool-empty-icon">
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20 6L9 17l-5-5" />
+              </svg>
+            </span>
+            <p class="library-tool-empty-title">
+              {t("dialogs.dialog.properties.duplicates.noneTitle")}
+            </p>
+            <p class="library-tool-empty-sub">
               {t("dialogs.dialog.properties.duplicates.noneSubtitle")}
             </p>
           </div>
-        </div>
-      {:else}
-        <div class="library-tool-card library-dup-groups">
-          <div class="library-tool-scroll library-dup-scroll">
-            {#each duplicateGroups as group (group.hash)}
-              <div class="library-dup-group">
-                <div class="library-dup-head">
-                  <span class="library-dup-title">
-                    {tp(
-                      "dialogs.dialog.properties.duplicates.copyCount",
-                      group.files.length,
-                      { size: formatByteSize(group.size) },
-                    )}
-                  </span>
-                  <span class="library-dup-reclaim">
-                    {t("dialogs.dialog.properties.duplicates.perGroup", {
-                      size: formatByteSize(
-                        group.size * (group.files.length - 1),
-                      ),
-                    })}
-                  </span>
-                </div>
-                <div class="library-dup-compare">
-                  {#each group.files as file (file.path)}
-                    {@const thumb = getCached(file.path, 160)}
-                    <button
-                      class="library-dup-tile"
-                      class:is-keeper={group.keeper === file.path}
-                      onclick={() => setKeeper(group.hash, file.path)}
-                      aria-pressed={group.keeper === file.path}
-                      title={t("dialogs.dialog.properties.duplicates.keepThis")}
-                    >
-                      <span class="library-dup-thumb">
-                        {#if thumb}
-                          <img src={thumb} alt="" />
-                        {:else}
-                          <span class="library-dup-thumb-empty">
-                            <svg
-                              width="16"
-                              height="16"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="1.7"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <rect x="3" y="3" width="18" height="18" rx="2" />
-                              <circle cx="8.5" cy="8.5" r="1.5" />
-                              <polyline points="21 15 16 10 5 21" />
-                            </svg>
-                          </span>
-                        {/if}
-                        <span class="library-dup-check">
-                          {#if group.keeper === file.path}
-                            <svg
-                              width="10"
-                              height="10"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="3"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                            >
-                              <path d="M20 6L9 17l-5-5" />
-                            </svg>
-                          {:else}
-                            <span class="library-dup-dot"></span>
-                          {/if}
-                        </span>
-                      </span>
-                      <span
-                        class="library-dup-name"
-                        title={library.displayPath(file.path)}
-                      >
-                        {library.displayFileName(file.name)}
-                      </span>
-                      <span class="library-dup-meta">
-                        {shownDate(file.modifiedMs)} · {formatByteSize(
-                          file.size,
+        {:else}
+          <div class="library-tool-card library-dup-groups">
+            <div class="library-tool-scroll library-dup-scroll">
+              {#each duplicateGroups as group (group.hash)}
+                <div class="library-dup-group">
+                  <div class="library-dup-head">
+                    <span class="library-dup-title">
+                      {tp(
+                        "dialogs.dialog.properties.duplicates.copyCount",
+                        group.files.length,
+                        { size: formatByteSize(group.size) },
+                      )}
+                    </span>
+                    <span class="library-dup-reclaim">
+                      {t("dialogs.dialog.properties.duplicates.perGroup", {
+                        size: formatByteSize(
+                          group.size * (group.files.length - 1),
+                        ),
+                      })}
+                    </span>
+                  </div>
+                  <div class="library-dup-compare">
+                    {#each group.files as file (file.path)}
+                      {@const thumb = getCached(file.path, 160)}
+                      <button
+                        class="library-dup-tile"
+                        class:is-keeper={group.keeper === file.path}
+                        onclick={() => setKeeper(group.hash, file.path)}
+                        aria-pressed={group.keeper === file.path}
+                        title={t(
+                          "dialogs.dialog.properties.duplicates.keepThis",
                         )}
-                      </span>
-                    </button>
-                  {/each}
+                      >
+                        <span class="library-dup-thumb">
+                          {#if thumb}
+                            <img src={thumb} alt="" />
+                          {:else}
+                            <span class="library-dup-thumb-empty">
+                              <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.7"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <rect
+                                  x="3"
+                                  y="3"
+                                  width="18"
+                                  height="18"
+                                  rx="2"
+                                />
+                                <circle cx="8.5" cy="8.5" r="1.5" />
+                                <polyline points="21 15 16 10 5 21" />
+                              </svg>
+                            </span>
+                          {/if}
+                          <span class="library-dup-check">
+                            {#if group.keeper === file.path}
+                              <svg
+                                width="10"
+                                height="10"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="3"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              >
+                                <path d="M20 6L9 17l-5-5" />
+                              </svg>
+                            {:else}
+                              <span class="library-dup-dot"></span>
+                            {/if}
+                          </span>
+                        </span>
+                        <span
+                          class="library-dup-name"
+                          title={library.displayPath(file.path)}
+                        >
+                          {library.displayFileName(file.name)}
+                        </span>
+                        <span class="library-dup-meta">
+                          {shownDate(file.modifiedMs)} · {formatByteSize(
+                            file.size,
+                          )}
+                        </span>
+                      </button>
+                    {/each}
+                  </div>
                 </div>
-              </div>
-            {/each}
+              {/each}
+            </div>
           </div>
-        </div>
+        {/if}
       {/if}
     {:else if mode === "collage"}
       {#if collageLoading}

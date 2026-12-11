@@ -185,6 +185,7 @@
   "dialog.properties.fuseDuplicatesTip": "Aynı dosyaların bir kopyasını tut",
   "dialog.properties.gps": "GPS",
   "dialog.properties.health.corrupt": "Bozuk veya okunamıyor",
+  "dialog.properties.health.description": "Bu klasördeki dosyaları bozulma açısından kontrol edin ve onarılabilecekleri onarın.",
   "dialog.properties.health.empty": "Boş dosya",
   "dialog.properties.health.fix": "Onar",
   "dialog.properties.health.fixAll": "Tümünü onar ({count})",

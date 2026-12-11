@@ -184,6 +184,7 @@
   "dialog.properties.fuseDuplicatesTip": "同一ファイルのコピーを1つ残す",
   "dialog.properties.gps": "GPS",
   "dialog.properties.health.corrupt": "破損または読み取り不可",
+  "dialog.properties.health.description": "このフォルダーのファイルを破損がないか確認し、修復できるものを修復します。",
   "dialog.properties.health.empty": "空のファイル",
   "dialog.properties.health.fix": "修復",
   "dialog.properties.health.fixAll": "すべて修復 ({count})",
