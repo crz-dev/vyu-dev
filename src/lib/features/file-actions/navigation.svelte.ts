@@ -916,7 +916,7 @@ export function createNavigation(deps: NavigationDeps) {
     const filePath = deps.getFilePath();
     if (filePath) {
       const folder = getParentFolder(filePath);
-      if (folder) folderWatcher.onFolderChanged(folder, true);
+      if (folder) void folderWatcher.onFolderChanged(folder);
     }
   }
 

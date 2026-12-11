@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { readDir } from "@tauri-apps/plugin-fs";
+import { readDir, watchImmediate } from "@tauri-apps/plugin-fs";
 import {
   ALL_EXTS_SET,
   IMAGE_EXTS,
@@ -301,6 +301,54 @@ export async function rescanFolder(
     .filter((e) => ALL_EXTS_SET.has(getFileExt(e.name ?? "")))
     .map((e) => `${folderPath}${sep}${e.name}`);
   return sortFileList(list, mode, desc);
+}
+
+/**
+ * Watch a folder for entry changes and call `onChange` after `debounceMs`.
+ * Non-recursive, matching the folder listing that callers refresh.
+ * Returns a stop function. A failed watch is logged once and ignored.
+ */
+export function watchFolderChanges(
+  folder: string,
+  onChange: () => void,
+  debounceMs = 300,
+): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let unwatch: (() => void) | null = null;
+
+  function stop() {
+    stopped = true;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    unwatch?.();
+    unwatch = null;
+  }
+
+  watchImmediate(
+    folder,
+    () => {
+      if (stopped) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        if (!stopped) onChange();
+      }, debounceMs);
+    },
+    { recursive: false },
+  )
+    .then((fn) => {
+      if (stopped) fn();
+      else unwatch = fn;
+    })
+    .catch((e) => {
+      if (stopped) return;
+      console.error("Failed to watch folder:", e);
+    });
+
+  return stop;
 }
 
 export function clearFolderCache(folder?: string): void {

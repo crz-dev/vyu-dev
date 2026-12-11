@@ -13,6 +13,7 @@
     getFileName,
     getParentFolder,
     typeRank,
+    watchFolderChanges,
   } from "$lib/services/files";
   import { cubicInOut } from "svelte/easing";
   import { fly } from "svelte/transition";
@@ -2126,6 +2127,34 @@
         library.setViewInfo({ kind: "folder", path, files: [], folders: [] });
       }
     })();
+  });
+
+  // Refresh the visible folder when files change on disk (Explorer copies,
+  // renames, external edits) instead of waiting for a re-open.
+  $effect(() => {
+    const path =
+      library.activeTab === "library"
+        ? libraryDirPath
+        : isViewingCollection
+          ? library.activeCollectionPath
+          : null;
+    if (!path || destroyed) return;
+
+    let cancelled = false;
+    let stop: (() => void) | null = null;
+    void (async () => {
+      await allowMediaPathSafe(path);
+      if (cancelled || destroyed) return;
+      stop = watchFolderChanges(path, () => {
+        if (cancelled || destroyed) return;
+        library.triggerRescan();
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
   });
 
   $effect(() => {
