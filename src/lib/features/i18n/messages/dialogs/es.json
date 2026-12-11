@@ -185,6 +185,7 @@
   "dialog.properties.fuseDuplicatesTip": "Conserva una copia de los archivos idénticos",
   "dialog.properties.gps": "GPS",
   "dialog.properties.health.corrupt": "Dañado o ilegible",
+  "dialog.properties.health.description": "Comprueba si los archivos de esta carpeta están dañados y repara los que sea posible.",
   "dialog.properties.health.empty": "Archivo vacío",
   "dialog.properties.health.fix": "Reparar",
   "dialog.properties.health.fixAll": "Reparar todo ({count})",

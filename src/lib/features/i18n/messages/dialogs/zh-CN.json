@@ -184,6 +184,7 @@
   "dialog.properties.fuseDuplicatesTip": "为相同文件保留一个副本",
   "dialog.properties.gps": "GPS",
   "dialog.properties.health.corrupt": "损坏或无法读取",
+  "dialog.properties.health.description": "检查此文件夹中的文件是否损坏，并修复可以修复的文件。",
   "dialog.properties.health.empty": "空文件",
   "dialog.properties.health.fix": "修复",
   "dialog.properties.health.fixAll": "全部修复 ({count})",

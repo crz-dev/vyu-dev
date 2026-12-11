@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
@@ -11,6 +11,23 @@ use xxhash_rust::xxh3::Xxh3;
 
 use crate::types::MediaKind;
 use crate::util::{ffmpeg_command, ffprobe_command, open_image_auto};
+
+/// Identifies the most recent library scan. Each scan remembers the value it
+/// started with and stops once a newer scan starts or the frontend cancels it.
+static SCAN_TOKEN: AtomicU64 = AtomicU64::new(0);
+
+fn begin_scan() -> u64 {
+    SCAN_TOKEN.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+fn scan_cancelled(token: u64) -> bool {
+    SCAN_TOKEN.load(Ordering::Relaxed) != token
+}
+
+#[tauri::command]
+pub fn cancel_library_scan() {
+    SCAN_TOKEN.fetch_add(1, Ordering::Relaxed);
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -307,7 +324,10 @@ fn health_issue(
 /// Check files with a small worker pool. Corrupt-file detection spends most of
 /// its time inside per-file decoders (image/PDF/ffmpeg), so checking a handful
 /// in parallel is much faster than a serial pass without flooding the machine.
-fn check_files_parallel(files: &[(PathBuf, MediaKind, FolderFileInfo)]) -> Vec<FolderHealthIssue> {
+fn check_files_parallel(
+    files: &[(PathBuf, MediaKind, FolderFileInfo)],
+    token: u64,
+) -> Vec<FolderHealthIssue> {
     if files.is_empty() {
         return Vec::new();
     }
@@ -322,6 +342,9 @@ fn check_files_parallel(files: &[(PathBuf, MediaKind, FolderFileInfo)]) -> Vec<F
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| loop {
+                if scan_cancelled(token) {
+                    break;
+                }
                 let index = next.fetch_add(1, Ordering::Relaxed);
                 if index >= files.len() {
                     break;
@@ -341,19 +364,25 @@ fn check_files_parallel(files: &[(PathBuf, MediaKind, FolderFileInfo)]) -> Vec<F
     issues.into_iter().map(|(_, issue)| issue).collect()
 }
 
-fn health_scan_sync(folder: &str) -> Result<FolderHealthReport, String> {
+fn health_scan_sync(folder: &str, token: u64) -> Result<Option<FolderHealthReport>, String> {
     let files = collect_media_files(folder)?;
+    if scan_cancelled(token) {
+        return Ok(None);
+    }
     let total_size = files.iter().map(|(_, _, info)| info.size).sum();
-    let issues = check_files_parallel(&files);
+    let issues = check_files_parallel(&files, token);
+    if scan_cancelled(token) {
+        return Ok(None);
+    }
     let scanned = files.len() as u64;
     let healthy = scanned.saturating_sub(issues.len() as u64);
 
-    Ok(FolderHealthReport {
+    Ok(Some(FolderHealthReport {
         scanned,
         healthy,
         total_size,
         issues,
-    })
+    }))
 }
 
 fn duplicate_scan_sync(folder: &str) -> Result<DuplicateReport, String> {
@@ -370,8 +399,9 @@ fn duplicate_scan_sync(folder: &str) -> Result<DuplicateReport, String> {
 }
 
 #[tauri::command]
-pub async fn scan_folder_health(folder: String) -> Result<FolderHealthReport, String> {
-    tauri::async_runtime::spawn_blocking(move || health_scan_sync(&folder))
+pub async fn scan_folder_health(folder: String) -> Result<Option<FolderHealthReport>, String> {
+    let token = begin_scan();
+    tauri::async_runtime::spawn_blocking(move || health_scan_sync(&folder, token))
         .await
         .map_err(|e| format!("Thread join error: {e}"))?
 }
@@ -421,7 +451,9 @@ mod tests {
         fs::write(dir.join("empty.jpg"), b"").unwrap();
         fs::write(dir.join("broken.png"), b"not an image").unwrap();
 
-        let report = health_scan_sync(dir.to_string_lossy().as_ref()).unwrap();
+        let report = health_scan_sync(dir.to_string_lossy().as_ref(), begin_scan())
+            .unwrap()
+            .unwrap();
         assert_eq!(report.scanned, 3);
         assert_eq!(report.healthy, 1);
         assert_eq!(report.issues.len(), 2);

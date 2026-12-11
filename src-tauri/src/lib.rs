@@ -172,6 +172,7 @@ pub fn run() {
             get_files_total_size,
             scan_folder_health,
             scan_folder_duplicates,
+            cancel_library_scan,
             start_phone_share,
             stop_phone_share,
             db_get_file_metadata,
