@@ -522,6 +522,7 @@
   .library-mode-stage {
     display: flex;
     flex: 1 1 auto;
+    min-width: 0;
     min-height: 0;
   }
 
@@ -530,6 +531,7 @@
     flex-direction: column;
     flex: 1 1 auto;
     gap: 10px;
+    min-width: 0;
     min-height: 0;
   }
 
