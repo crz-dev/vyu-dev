@@ -1,6 +1,16 @@
-import { watchImmediate } from "@tauri-apps/plugin-fs";
-import { rescanFolder } from "$lib/services/files";
+import { rescanFolder, watchFolderChanges } from "$lib/services/files";
 import type { SortMode } from "$lib/shared/constants";
+
+/** Events this soon after a watch starts are startup noise, not user changes. */
+const WATCH_SETTLE_MS = 1000;
+
+function listsEqual(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
 
 export function createFolderWatcher(opts: {
   getFilePath: () => string;
@@ -15,63 +25,30 @@ export function createFolderWatcher(opts: {
   /** Called when the filesystem reports a real change in the watched folder. */
   onExternalChange?: () => void;
 }) {
-  let unwatchFn: (() => void) | null = null;
-  let watchDebounce: ReturnType<typeof setTimeout> | null = null;
+  let stopWatch: (() => void) | null = null;
   let lastStartedAt = 0;
-  let watchGen = 0;
 
   function stopWatching() {
-    watchGen++;
-    if (watchDebounce) {
-      clearTimeout(watchDebounce);
-      watchDebounce = null;
-    }
-    if (unwatchFn) {
-      unwatchFn();
-      unwatchFn = null;
-    }
+    stopWatch?.();
+    stopWatch = null;
   }
 
   function startWatching(folderPath: string) {
     stopWatching();
-    const gen = ++watchGen;
     lastStartedAt = Date.now();
-    watchImmediate(
-      folderPath,
-      () => {
-        if (gen !== watchGen) return;
-        // Debounce: reset timer on every event
-        if (watchDebounce) clearTimeout(watchDebounce);
-        watchDebounce = setTimeout(() => {
-          watchDebounce = null;
-          if (gen !== watchGen) return;
-          opts.onExternalChange?.();
-          onFolderChanged(folderPath);
-        }, 300);
-      },
-      { recursive: false },
-    )
-      .then((unwatch) => {
-        if (gen !== watchGen) {
-          unwatch();
-          return;
-        }
-        unwatchFn = unwatch;
-      })
-      .catch((e) => {
-        console.error("Failed to start file watcher:", e);
-      });
+    stopWatch = watchFolderChanges(folderPath, () => {
+      // The watcher can report its own startup burst right after the initial
+      // load. Skip cache invalidation for it, but still rescan so a real write
+      // during that window is not lost.
+      if (Date.now() - lastStartedAt >= WATCH_SETTLE_MS) {
+        opts.onExternalChange?.();
+      }
+      void onFolderChanged(folderPath);
+    });
   }
 
-  async function onFolderChanged(folderPath: string, force = false) {
-    // Suppress the initial watchImmediate callback — it fires right after
-    // startWatching but no real filesystem change occurred yet. A 1s window
-    // covers the loadFile + rescan cascade without missing real events.
-    // Manual re-sorting passes force so the guard never drops it.
-    if (!force && Date.now() - lastStartedAt < 1000) return;
-
+  async function onFolderChanged(folderPath: string) {
     const prevPath = opts.getFilePath();
-    const prevList = [...opts.getFileList()];
     const prevIndex = opts.getCurrentIndex();
 
     try {
@@ -83,8 +60,10 @@ export function createFolderWatcher(opts: {
 
       const stillHere = newList.indexOf(prevPath);
       if (stillHere !== -1) {
-        opts.setFileList(newList);
-        opts.setCurrentIndex(stillHere);
+        if (!listsEqual(newList, opts.getFileList())) {
+          opts.setFileList(newList);
+        }
+        if (stillHere !== prevIndex) opts.setCurrentIndex(stillHere);
         return;
       }
 

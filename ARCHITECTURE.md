@@ -137,7 +137,7 @@ Frontend paths are relative to `src/lib/`; Rust paths are relative to `src-tauri
 
 ## Files and lifecycle
 
-- `watchImmediate()` is debounced, and the initial watch event is ignored. Do not rely on the watcher for immediate post-write updates.
+- `watchImmediate()` is debounced in `services/files.ts::watchFolderChanges`. The viewer watches the open file's folder and the library watches the visible folder or collection; a change rescans, re-sorts, and keeps the current file if present. Watcher startup noise is not treated as a user change, and app-initiated writes still call the explicit rescan paths.
 - On external change: rescan, re-sort, keep the current file if present, otherwise load the nearest remaining file or close the viewer.
 - `displayFile` uses a load generation counter; `onBeforeSwitch` saves the current position, and `onReset` resets zoom, editing, and markup for the next file.
 - Cross-volume renames fall back to copy+delete on `ERROR_NOT_SAME_DEVICE` (error 17).
