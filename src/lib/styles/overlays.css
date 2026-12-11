@@ -2957,22 +2957,27 @@ main.fullscreen .pdf-page-panel {
 .library-tool-body.fixed-body {
   overflow: hidden;
 }
-.library-tool-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--bg-border) transparent;
-}
 .library-tool-scroll::-webkit-scrollbar {
-  width: 8px;
+  width: 4px;
 }
 .library-tool-scroll::-webkit-scrollbar-track {
   background: transparent;
+  margin: 3px 0;
 }
 .library-tool-scroll::-webkit-scrollbar-thumb {
-  border-radius: 4px;
-  background: var(--bg-border);
+  border-radius: 2px;
+  background: var(--bg-shimmer);
 }
 .library-tool-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--text-dim);
+}
+.library-tool-scroll::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.library-tool-scroll::-webkit-scrollbar-corner {
+  background: transparent;
 }
 .library-tool-card {
   display: flex;
@@ -3018,10 +3023,6 @@ main.fullscreen .pdf-page-panel {
 .library-tool-hero.good .library-tool-hero-icon {
   background: var(--green-bg-faint);
   color: var(--green-soft);
-}
-.library-tool-hero.blue .library-tool-hero-icon {
-  background: var(--blue-bg-faint);
-  color: var(--blue-light);
 }
 .library-tool-hero.green .library-tool-hero-icon {
   background: var(--green-bg-faint);
@@ -3133,6 +3134,9 @@ main.fullscreen .pdf-page-panel {
   width: 24px;
   height: 24px;
 }
+.library-tool-spinner.blue {
+  border-top-color: var(--blue-light);
+}
 .library-tool-scan-icon {
   display: inline-flex;
   color: var(--red-soft);
@@ -3214,18 +3218,6 @@ main.fullscreen .pdf-page-panel {
   padding: 3px 7px;
   font-size: 11px;
   line-height: 14px;
-}
-.library-dup-overview {
-  gap: 8px;
-}
-.library-dup-headline {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.library-dup-overview .library-tool-hero-icon {
-  background: var(--blue-bg-faint);
-  color: var(--blue-light);
 }
 .library-dup-groups {
   flex: 1 1 auto;
