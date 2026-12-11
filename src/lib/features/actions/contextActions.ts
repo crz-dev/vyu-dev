@@ -125,7 +125,7 @@ export async function ctxCopyImage(opts: {
     await copyImageToClipboard(opts.filePath);
     showToast({
       message: locale.t("shell.actions.copiedImage"),
-      color: "yellow",
+      color: "green",
     });
   } catch {
     showToast({
