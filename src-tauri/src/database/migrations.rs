@@ -18,7 +18,7 @@ pub fn run(conn: &mut Connection) -> Result<(), String> {
             [],
             |row| row.get(0),
         )
-        .unwrap_or(0);
+        .map_err(|e| format!("Failed to read schema version: {e}"))?;
 
     if current < SCHEMA_VERSION {
         let tx = conn

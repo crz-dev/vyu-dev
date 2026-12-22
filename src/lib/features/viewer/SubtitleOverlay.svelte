@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { accessibility } from "$lib/features/menus/accessibility.svelte";
   import { viewer } from "$lib/features/viewer/viewer.svelte";
@@ -116,6 +117,11 @@
   let frameId = 0;
   let lastLayoutKey = "";
   let rectSyncId = 0;
+  let stopActiveDrag: (() => void) | null = null;
+
+  onDestroy(() => {
+    stopActiveDrag?.();
+  });
 
   function clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
@@ -520,6 +526,15 @@
     const startOffsetX = offsetX;
     const startOffsetY = offsetY;
 
+    stopActiveDrag?.();
+
+    function cleanupListeners() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      if (stopActiveDrag === cleanupListeners) stopActiveDrag = null;
+    }
+
     function move(pointerEvent: PointerEvent) {
       const dx = ((pointerEvent.clientX - startX) / rect.width) * 100;
       const dy = ((pointerEvent.clientY - startY) / rect.height) * 100;
@@ -536,11 +551,10 @@
       }
       onOffsetChange(previewOffsetX, previewOffsetY);
       announcePosition(previewOffsetX, previewOffsetY);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
+      cleanupListeners();
     }
 
+    stopActiveDrag = cleanupListeners;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);

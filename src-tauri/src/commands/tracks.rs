@@ -803,6 +803,11 @@ fn chapters_from_probe(value: &Value) -> Vec<MediaChapter> {
     for (i, ch) in chapters.iter().enumerate() {
         let time_base = ch.get("time_base").and_then(Value::as_str).unwrap_or("1/1");
         let (num, den) = parse_time_base(time_base);
+        let scale = if den != 0 {
+            num as f64 / den as f64
+        } else {
+            1.0
+        };
         let start = ch
             .get("start_time")
             .and_then(Value::as_str)
@@ -810,7 +815,7 @@ fn chapters_from_probe(value: &Value) -> Vec<MediaChapter> {
             .or_else(|| {
                 ch.get("start")
                     .and_then(Value::as_i64)
-                    .map(|v| v as f64 / (num as f64 / den as f64).max(f64::EPSILON))
+                    .map(|v| v as f64 * scale)
             })
             .unwrap_or(0.0);
         let end = ch
@@ -820,7 +825,7 @@ fn chapters_from_probe(value: &Value) -> Vec<MediaChapter> {
             .or_else(|| {
                 ch.get("end")
                     .and_then(Value::as_i64)
-                    .map(|v| v as f64 / (num as f64 / den as f64).max(f64::EPSILON))
+                    .map(|v| v as f64 * scale)
             })
             .unwrap_or(start);
         let title = ch
@@ -1018,7 +1023,7 @@ pub async fn get_waveform_peaks(path: String, peak_count: Option<u32>) -> Result
             return Err("Audio file does not exist".into());
         }
 
-        let mut child = ffmpeg_command()
+        let child = ffmpeg_command()
             .args([
                 "-hide_banner",
                 "-loglevel",
@@ -1040,9 +1045,21 @@ pub async fn get_waveform_peaks(path: String, peak_count: Option<u32>) -> Result
             .spawn()
             .map_err(|e| format!("Failed to run ffmpeg for waveform: {e}"))?;
 
-        let stdout = child
-            .stdout
-            .take()
+        struct ChildGuard(Option<std::process::Child>);
+        impl Drop for ChildGuard {
+            fn drop(&mut self) {
+                if let Some(mut child) = self.0.take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+            }
+        }
+
+        let mut guard = ChildGuard(Some(child));
+        let stdout = guard
+            .0
+            .as_mut()
+            .and_then(|child| child.stdout.take())
             .ok_or_else(|| "Failed to read waveform output".to_string())?;
         let mut reader = std::io::BufReader::new(stdout);
         let mut buf = [0u8; 64 * 1024];
@@ -1090,7 +1107,10 @@ pub async fn get_waveform_peaks(path: String, peak_count: Option<u32>) -> Result
         if block_samples > 0 {
             blocks.push(block_max as f32 / 32768.0);
         }
-        let status = child
+        let status = guard
+            .0
+            .take()
+            .ok_or_else(|| "Waveform process unavailable".to_string())?
             .wait()
             .map_err(|e| format!("Failed to finish waveform decode: {e}"))?;
         if blocks.is_empty() {
@@ -1197,8 +1217,8 @@ pub async fn get_audio_loudness(
 #[cfg(test)]
 mod tests {
     use super::{
-        catalog_from_probe, extract_json_object, loudness_from_tags, parse_db_number,
-        read_limited, read_subtitle_text, TEMP_NONCE,
+        catalog_from_probe, chapters_from_probe, extract_json_object, loudness_from_tags,
+        parse_db_number, read_limited, read_subtitle_text, TEMP_NONCE,
     };
     use crate::commands::subtitles;
     use std::sync::atomic::Ordering;
@@ -1342,5 +1362,33 @@ mod tests {
         assert!(!subtitles::is_supported_codec("dvb_teletext"));
         assert!(!subtitles::is_supported_codec("xsub"));
         assert!(subtitles::is_text_codec("ass"));
+    }
+
+    #[test]
+    fn chapters_from_probe_multiplies_by_time_base_fallback() {
+        let probe = serde_json::json!({
+            "chapters": [
+                {
+                    "time_base": "1/1000",
+                    "start": 5000,
+                    "end": 15500,
+                    "tags": { "title": "Intro" }
+                },
+                {
+                    "time_base": "1/0",
+                    "start": 20,
+                    "end": 30
+                }
+            ]
+        });
+
+        let chapters = chapters_from_probe(&probe);
+        assert_eq!(chapters.len(), 2);
+        assert!((chapters[0].start - 5.0).abs() < 1e-6);
+        assert!((chapters[0].end - 15.5).abs() < 1e-6);
+        assert_eq!(chapters[0].title, "Intro");
+        assert!((chapters[1].start - 20.0).abs() < 1e-6);
+        assert!((chapters[1].end - 30.0).abs() < 1e-6);
+        assert_eq!(chapters[1].title, "Chapter 2");
     }
 }

@@ -8,6 +8,7 @@ let bitcrusherRegistration: Promise<void> | null = null;
 class EffectsEngine {
   private ctx: AudioContext | null = null;
   private initialized = false;
+  private initGen = 0;
 
   private inputGain: GainNode | null = null;
   private outputGain: GainNode | null = null;
@@ -63,9 +64,10 @@ class EffectsEngine {
   private savedDistortion = 0;
 
   async init(ctx: AudioContext): Promise<void> {
-    if (this.initialized) {
+    if (this.initialized || this.inputGain) {
       this.disconnect();
     }
+    const gen = ++this.initGen;
 
     this.ctx = ctx;
 
@@ -80,8 +82,10 @@ class EffectsEngine {
     this.buildDistortion(ctx);
 
     await this.ensureWorklet();
+    if (gen !== this.initGen) return;
     if (workletRegistered) {
       const { SoundTouchNode } = await import("@soundtouchjs/audio-worklet");
+      if (gen !== this.initGen) return;
       const stNode = new SoundTouchNode({ context: ctx });
       stNode.playbackRate.value = 1.0;
       stNode.pitchSemitones.value = this.lastPitch;
@@ -328,6 +332,7 @@ class EffectsEngine {
 
   setFilter(preset: string | null): void {
     this.lastFilter = preset;
+    const hadActiveFilter = this.activeFilter !== null;
 
     this.clearFilterNodes();
 
@@ -344,21 +349,39 @@ class EffectsEngine {
         this.arpInterval = null;
       }
       this.reconnectDirectPath();
-      this.reverbWetGain!.gain.value = this.savedReverb;
-      this.reverbDryGain!.gain.value = 1 - this.savedReverb;
-      this.chorusWetGain!.gain.value = this.savedChorus;
-      this.chorusDryGain!.gain.value = 1 - this.savedChorus;
-      this.chorusLFOGain!.gain.value = this.savedChorus * 0.012;
-      this.distWetGain!.gain.value = this.savedDistortion;
-      this.distDryGain!.gain.value = 1 - this.savedDistortion;
+      if (
+        hadActiveFilter &&
+        this.reverbWetGain &&
+        this.reverbDryGain &&
+        this.chorusWetGain &&
+        this.chorusDryGain &&
+        this.chorusLFOGain &&
+        this.distWetGain &&
+        this.distDryGain
+      ) {
+        this.reverbWetGain.gain.value = this.savedReverb;
+        this.reverbDryGain.gain.value = 1 - this.savedReverb;
+        this.chorusWetGain.gain.value = this.savedChorus;
+        this.chorusDryGain.gain.value = 1 - this.savedChorus;
+        this.chorusLFOGain.gain.value = this.savedChorus * 0.012;
+        this.distWetGain.gain.value = this.savedDistortion;
+        this.distDryGain.gain.value = 1 - this.savedDistortion;
+      }
       return;
     }
 
-    if (preset === "nightcore") {
-      this.savedReverb = this.reverbWetGain!.gain.value;
-      this.savedChorus = this.chorusWetGain!.gain.value;
-      this.savedDistortion = this.distWetGain!.gain.value;
+    if (
+      !hadActiveFilter &&
+      this.reverbWetGain &&
+      this.chorusWetGain &&
+      this.distWetGain
+    ) {
+      this.savedReverb = this.reverbWetGain.gain.value;
+      this.savedChorus = this.chorusWetGain.gain.value;
+      this.savedDistortion = this.distWetGain.gain.value;
+    }
 
+    if (preset === "nightcore") {
       if (this.pitchNode) {
         this.pitchNode.parameters.get("pitchSemitones")!.value = 4;
       }
@@ -389,7 +412,6 @@ class EffectsEngine {
     if (!this.ctx || !this.outputGain) return;
 
     if (preset === "eightBit") {
-      this.savedReverb = this.reverbWetGain!.gain.value;
       this.reverbWetGain!.gain.value = 0.08;
       this.reverbDryGain!.gain.value = 0.92;
     }
@@ -513,10 +535,6 @@ class EffectsEngine {
     let lastNode: AudioNode;
 
     if (preset === "lofi") {
-      this.savedReverb = this.reverbWetGain!.gain.value;
-      this.savedChorus = this.chorusWetGain!.gain.value;
-      this.savedDistortion = this.distWetGain!.gain.value;
-
       this.reverbWetGain!.gain.value = 0.2;
       this.reverbDryGain!.gain.value = 0.8;
       this.distWetGain!.gain.value = 0.08;
@@ -638,6 +656,7 @@ class EffectsEngine {
   }
 
   disconnect(): void {
+    this.initGen++;
     this.cancelPendingCleanup();
 
     if (this.outputGain && this.ctx) {
@@ -753,6 +772,7 @@ class EffectsEngine {
   }
 
   destroy(): void {
+    this.initGen++;
     this.cancelPendingCleanup();
 
     if (this.chorusLFO) {

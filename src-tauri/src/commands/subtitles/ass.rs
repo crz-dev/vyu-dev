@@ -130,14 +130,14 @@ pub fn parse(text: &str) -> AssDocument {
                 let value = value.trim();
                 if key.eq_ignore_ascii_case("PlayResX") {
                     if let Ok(value) = value.parse::<f32>() {
-                        if value > 0.0 {
+                        if value.is_finite() && value > 0.0 {
                             play_x = value;
                             has_play_res = true;
                         }
                     }
                 } else if key.eq_ignore_ascii_case("PlayResY") {
                     if let Ok(value) = value.parse::<f32>() {
-                        if value > 0.0 {
+                        if value.is_finite() && value > 0.0 {
                             play_y = value;
                             has_play_res = true;
                         }
@@ -180,10 +180,10 @@ pub fn parse(text: &str) -> AssDocument {
         }
     }
 
-    if play_x <= 0.0 {
+    if !play_x.is_finite() || play_x <= 0.0 {
         play_x = if is_v4 { 384.0 } else { DEFAULT_PLAY_RES_X };
     }
-    if play_y <= 0.0 {
+    if !play_y.is_finite() || play_y <= 0.0 {
         play_y = if is_v4 { 288.0 } else { DEFAULT_PLAY_RES_Y };
     }
     cues.sort_by(|a, b| a.start.total_cmp(&b.start));

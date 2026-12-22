@@ -10,6 +10,7 @@ import { getFileName } from "$lib/services/files";
 function createStreamRecording() {
   let active = $state(false);
   let starting = $state(false);
+  let stopping = false;
   let sourceUrl = $state("");
 
   async function start(url: string, suggestedName: string) {
@@ -51,7 +52,8 @@ function createStreamRecording() {
   }
 
   async function stop(silent = false) {
-    if (!active) return;
+    if (!active || stopping) return;
+    stopping = true;
     try {
       await stopNetworkRecording();
       if (!silent) {
@@ -71,6 +73,7 @@ function createStreamRecording() {
     } finally {
       active = false;
       sourceUrl = "";
+      stopping = false;
     }
   }
 

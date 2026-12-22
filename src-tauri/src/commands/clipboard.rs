@@ -10,7 +10,7 @@ pub fn copy_file_to_clipboard(path: String) -> Result<(), String> {
     {
         use std::os::windows::ffi::OsStrExt;
         use windows::core::BOOL;
-        use windows::Win32::Foundation::{HANDLE, POINT};
+        use windows::Win32::Foundation::{GlobalFree, HANDLE, POINT};
         use windows::Win32::System::DataExchange::{
             CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
         };
@@ -34,6 +34,7 @@ pub fn copy_file_to_clipboard(path: String) -> Result<(), String> {
                 .map_err(|e| format!("Could not allocate clipboard data: {e}"))?;
             let pointer = GlobalLock(memory);
             if pointer.is_null() {
+                let _ = GlobalFree(Some(memory));
                 return Err("Could not lock clipboard data".into());
             }
 
@@ -51,7 +52,10 @@ pub fn copy_file_to_clipboard(path: String) -> Result<(), String> {
             );
             let _ = GlobalUnlock(memory);
 
-            OpenClipboard(None).map_err(|e| format!("Could not open clipboard: {e}"))?;
+            if let Err(e) = OpenClipboard(None) {
+                let _ = GlobalFree(Some(memory));
+                return Err(format!("Could not open clipboard: {e}"));
+            }
             let result = (|| -> Result<(), String> {
                 EmptyClipboard().map_err(|e| format!("Could not clear clipboard: {e}"))?;
                 SetClipboardData(CF_HDROP.0 as u32, Some(HANDLE(memory.0)))
@@ -59,6 +63,9 @@ pub fn copy_file_to_clipboard(path: String) -> Result<(), String> {
                 Ok(())
             })();
             let _ = CloseClipboard();
+            if result.is_err() {
+                let _ = GlobalFree(Some(memory));
+            }
             result
         }
     }

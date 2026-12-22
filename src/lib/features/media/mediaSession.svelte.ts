@@ -42,6 +42,7 @@ function createMediaSession(deps: MediaSessionDeps) {
   const sessionId = Date.now() * 1000 + Math.floor(Math.random() * 1000);
   let started = false;
   let active = false;
+  let startGen = 0;
   let generation = 0;
   let lastPayloadKey = "";
   let lastPath = "";
@@ -191,6 +192,7 @@ function createMediaSession(deps: MediaSessionDeps) {
     if (started) return;
     started = true;
     active = true;
+    const gen = ++startGen;
 
     const listeners = Promise.all([
       listen<SmtcCommand>("media:smtc-command", (event) =>
@@ -203,7 +205,7 @@ function createMediaSession(deps: MediaSessionDeps) {
 
     listeners
       .then((fns) => {
-        if (!started) {
+        if (gen !== startGen || !started) {
           for (const unlisten of fns) unlisten();
           return;
         }
@@ -221,6 +223,7 @@ function createMediaSession(deps: MediaSessionDeps) {
     if (!started) return;
     started = false;
     active = false;
+    startGen += 1;
     if (interval) {
       clearInterval(interval);
       interval = null;

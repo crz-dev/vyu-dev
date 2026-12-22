@@ -37,10 +37,13 @@ let nextId = 0;
 function createToastStore() {
   const toasts = $state<ToastItem[]>([]);
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
+  const exitTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
   function removeFromDom(id: number) {
     clearTimeout(timers.get(id));
     timers.delete(id);
+    clearTimeout(exitTimers.get(id));
+    exitTimers.delete(id);
     const idx = toasts.findIndex((t) => t.id === id);
     if (idx !== -1) toasts.splice(idx, 1);
   }
@@ -48,9 +51,14 @@ function createToastStore() {
   function animateOut(id: number, up = false) {
     const toast = toasts.find((t) => t.id === id);
     if (!toast || toast.exiting) return;
+    clearTimeout(timers.get(id));
+    timers.delete(id);
     toast.exiting = true;
     toast.exitingUp = up;
-    setTimeout(() => removeFromDom(id), EXIT_MS);
+    exitTimers.set(
+      id,
+      setTimeout(() => removeFromDom(id), EXIT_MS),
+    );
   }
 
   // The oldest toasts sit at the top of the stack; drop them once over the cap.
@@ -109,7 +117,10 @@ function createToastStore() {
       toast.duration = changes.duration;
       toast.exiting = false;
       toast.exitingUp = false;
+      clearTimeout(exitTimers.get(id));
+      exitTimers.delete(id);
       clearTimeout(timers.get(id));
+      timers.delete(id);
       if (changes.duration > 0) {
         timers.set(
           id,

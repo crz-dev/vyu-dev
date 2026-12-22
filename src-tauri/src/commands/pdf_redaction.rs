@@ -1,12 +1,16 @@
 // PDF redaction — replace affected pages with flattened images so hidden text,
 // annotations, and form data cannot be recovered.
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 
 use crate::types::RedactPdfRequest;
+
+static REDACT_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[tauri::command]
 pub async fn redact_pdf(request: RedactPdfRequest) -> Result<(), String> {
@@ -32,7 +36,6 @@ fn redact_pdf_sync(request: RedactPdfRequest) -> Result<(), String> {
     if !source.is_file() {
         return Err("Source file does not exist".into());
     }
-    crate::util::backup_original(&source)?;
 
     let prepared: Vec<PreparedPage> = request
         .pages
@@ -55,12 +58,24 @@ fn redact_pdf_sync(request: RedactPdfRequest) -> Result<(), String> {
     let mut doc = Document::load(&source).map_err(|e| format!("Failed to open PDF: {e}"))?;
     apply_redaction(&mut doc, &prepared, request.clear_metadata)?;
 
-    let temp_path = source.with_extension("pdf_redact_tmp");
+    let parent = source
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let counter = REDACT_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let temp_path = parent.join(format!(
+        ".vyu-redact-{}-{nanos}-{counter}.tmp",
+        std::process::id()
+    ));
     if let Err(e) = doc.save(&temp_path) {
         let _ = std::fs::remove_file(&temp_path);
         return Err(format!("Failed to save redacted PDF: {e}"));
     }
-    if let Err(e) = std::fs::rename(&temp_path, &source) {
+    if let Err(e) = crate::util::replace_with_temp(&temp_path, &source) {
         let _ = std::fs::remove_file(&temp_path);
         return Err(format!("Failed to replace PDF: {e}"));
     }
@@ -166,6 +181,11 @@ fn apply_redaction(
     // Forms and XFA can carry the redacted content outside the page stream.
     prune_acroform_fields(doc, &redacted_page_ids, &redacted_widgets)?;
     if let Ok(catalog) = doc.catalog_mut() {
+        catalog.remove(b"StructTreeRoot");
+        catalog.remove(b"MarkInfo");
+        catalog.remove(b"AF");
+        catalog.remove(b"Threads");
+        catalog.remove(b"OCProperties");
         if clear_metadata {
             catalog.remove(b"Metadata");
             catalog.remove(b"Outlines");
@@ -512,5 +532,43 @@ mod tests {
             }
         }
         assert!(doc.catalog().unwrap().get(b"AcroForm").is_err());
+    }
+
+    #[test]
+    fn redaction_removes_structure_and_layer_catalog_keys() {
+        let (mut doc, _) = build_doc();
+        {
+            let catalog = doc.catalog_mut().unwrap();
+            catalog.set("StructTreeRoot", Dictionary::new());
+            catalog.set("MarkInfo", Dictionary::new());
+            catalog.set("AF", Object::Array(vec![]));
+            catalog.set("Threads", Object::Array(vec![]));
+            catalog.set("OCProperties", Dictionary::new());
+        }
+        let pages = vec![PreparedPage {
+            page_num: 1,
+            bytes: vec![0xFF, 0xD8, 0xFF, 0xD9],
+            width: 8,
+            height: 8,
+            width_pt: 595.0,
+            height_pt: 842.0,
+        }];
+
+        apply_redaction(&mut doc, &pages, false).unwrap();
+
+        let catalog = doc.catalog().unwrap();
+        for key in [
+            b"StructTreeRoot".as_slice(),
+            b"MarkInfo",
+            b"AF",
+            b"Threads",
+            b"OCProperties",
+        ] {
+            assert!(
+                catalog.get(key).is_err(),
+                "{} should be removed",
+                String::from_utf8_lossy(key)
+            );
+        }
     }
 }

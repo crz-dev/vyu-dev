@@ -162,6 +162,7 @@ export function createMedia(
   onSourceReady: (path: string) => void = () => {},
 ) {
   let loadingTimer: ReturnType<typeof setTimeout> | undefined;
+  let loadingFadeTimer: ReturnType<typeof setTimeout> | undefined;
   let finishLoadingCalled = false;
   let loadGen = 0;
   // Whether the file currently on screen is an image. Used to avoid blanking
@@ -192,13 +193,22 @@ export function createMedia(
     }
   }
 
+  function clearLoadingTimers(): void {
+    clearTimeout(loadingTimer);
+    clearTimeout(loadingFadeTimer);
+    loadingTimer = undefined;
+    loadingFadeTimer = undefined;
+  }
+
   function finishLoading(set: (data: Partial<MediaState>) => void): void {
     if (finishLoadingCalled) return;
     finishLoadingCalled = true;
-    clearTimeout(loadingTimer);
+    clearLoadingTimers();
     loadingTimer = setTimeout(() => {
+      loadingTimer = undefined;
       set({ loadingFadingOut: true });
-      setTimeout(() => {
+      loadingFadeTimer = setTimeout(() => {
+        loadingFadeTimer = undefined;
         set({ isLoadingFile: false, loadingFadingOut: false });
       }, 400);
     }, 400);
@@ -511,7 +521,7 @@ export function createMedia(
     const isImage = !isVideo && !isAudio && !isPdf && !isComic;
     if (isDisc) {
       finishLoadingCalled = false;
-      clearTimeout(loadingTimer);
+      clearLoadingTimers();
     }
     // Keep the previous image on screen until the next one is ready. Only
     // applies to image -> image switches; media kind changes still clear it.
@@ -717,7 +727,7 @@ export function createMedia(
       await allowMediaPathSafe(url);
       if (gen !== loadGen) return false;
     }
-    clearTimeout(loadingTimer);
+    clearLoadingTimers();
     finishLoadingCalled = false;
 
     onBeforeSwitch("");
@@ -776,7 +786,7 @@ export function createMedia(
     sortDesc = false,
     refresh = false,
   ): Promise<void> {
-    clearTimeout(loadingTimer);
+    clearLoadingTimers();
     finishLoadingCalled = false;
     set({ isLoadingFile: true, loadingFadingOut: false });
     if (isDiscPath(path)) {
@@ -826,7 +836,7 @@ export function createMedia(
   function closeFile(set: (data: Partial<MediaState>) => void): void {
     onBeforeSwitch("");
     loadGen++;
-    clearTimeout(loadingTimer);
+    clearLoadingTimers();
     finishLoadingCalled = false;
     previousWasImage = false;
     clearPreloadedImages();

@@ -12,8 +12,18 @@
   let overlayEl = $state<HTMLDivElement | null>(null);
   let expandTimer: ReturnType<typeof setTimeout> | null = null;
   let fadeTimer: ReturnType<typeof setTimeout> | null = null;
+  let raf1: number | null = null;
+  let raf2: number | null = null;
 
   function clearTimers() {
+    if (raf1 !== null) {
+      cancelAnimationFrame(raf1);
+      raf1 = null;
+    }
+    if (raf2 !== null) {
+      cancelAnimationFrame(raf2);
+      raf2 = null;
+    }
     if (expandTimer) {
       clearTimeout(expandTimer);
       expandTimer = null;
@@ -51,9 +61,15 @@
         syncOverlayVars(el);
         void el.offsetWidth;
         el.classList.add("animating");
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (theme.transition.id !== id) return;
+        raf1 = requestAnimationFrame(() => {
+          raf1 = null;
+          raf2 = requestAnimationFrame(() => {
+            raf2 = null;
+            if (
+              theme.transition.id !== id ||
+              theme.transition.phase !== "expanding"
+            )
+              return;
             el.classList.add("expanding");
           });
         });

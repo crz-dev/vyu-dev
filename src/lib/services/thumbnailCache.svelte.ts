@@ -59,8 +59,13 @@ const queued = new Set<string>();
 const attempts = new Map<string, number>();
 const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const active = new Set<string>();
+const pathEpochs = new Map<string, number>();
 let inflight = 0;
 let pending = $state(0);
+
+function getPathEpoch(path: string): number {
+  return pathEpochs.get(path) ?? 0;
+}
 
 let documentRenderer: DocumentThumbnailRenderer | null = null;
 
@@ -80,6 +85,8 @@ function markUnsupported(path: string, size: number): void {
   const key = keyFor(path, size);
   if (entries[key]?.status === "ready") return;
   entries[key] = { status: "error", dataUrl: "", at: Date.now() };
+  touch(key);
+  trimCache();
 }
 
 /** Terminal failure: no retry, so the cell stops shimmering immediately. */
@@ -88,6 +95,8 @@ function failTerminal(key: string): void {
   clearRetry(key);
   attempts.delete(key);
   entries[key] = { status: "error", dataUrl: "", at: Date.now() };
+  touch(key);
+  trimCache();
 }
 
 /** Password-protected documents get a lock badge and are never retried. */
@@ -95,6 +104,8 @@ function markLocked(key: string): void {
   clearRetry(key);
   attempts.delete(key);
   entries[key] = { status: "locked", dataUrl: "", at: Date.now() };
+  touch(key);
+  trimCache();
 }
 
 /** SVG previews are browser-native; the asset URL is the thumbnail. */
@@ -162,12 +173,15 @@ function complete(key: string, dataUrl: string): void {
 }
 
 function fail(key: string): void {
-  if (entries[key]?.status === "ready") return;
+  const status = entries[key]?.status;
+  if (status === "ready" || status === "error" || status === "locked") return;
   const count = (attempts.get(key) ?? 0) + 1;
   if (count >= MAX_ATTEMPTS) {
     // Terminal: the UI renders a static placeholder instead of a shimmer.
     attempts.delete(key);
     entries[key] = { status: "error", dataUrl: "", at: Date.now() };
+    touch(key);
+    trimCache();
     return;
   }
   attempts.set(key, count);
@@ -232,6 +246,8 @@ function pump(): void {
 }
 
 async function runBatch(paths: string[], size: number): Promise<void> {
+  const batchEpochs = new Map<string, number>();
+  for (const path of paths) batchEpochs.set(path, getPathEpoch(path));
   inflight++;
   try {
     const backendPaths: string[] = [];
@@ -247,6 +263,7 @@ async function runBatch(paths: string[], size: number): Promise<void> {
         BATCH_TIMEOUT_MS,
       );
       for (const path of backendPaths) {
+        if (getPathEpoch(path) !== batchEpochs.get(path)) continue;
         const key = keyFor(path, size);
         const dataUrl = results[path];
         // The backend reports a missing thumbnail as an empty string. That is
@@ -260,29 +277,45 @@ async function runBatch(paths: string[], size: number): Promise<void> {
     if (documentPaths.length > 0) {
       const renderer = documentRenderer;
       if (!renderer) {
-        for (const path of documentPaths) failTerminal(keyFor(path, size));
+        for (const path of documentPaths) {
+          if (getPathEpoch(path) === batchEpochs.get(path)) {
+            failTerminal(keyFor(path, size));
+          }
+        }
       } else {
         await Promise.all(
           documentPaths.map(async (path) => {
             const key = keyFor(path, size);
-            const result = await renderer(path, size);
-            if (result.kind === "ready" && result.dataUrl) {
-              complete(key, result.dataUrl);
-            } else if (result.kind === "locked") {
-              markLocked(key);
-            } else {
-              failTerminal(key);
+            const epoch = batchEpochs.get(path);
+            try {
+              const result = await renderer(path, size);
+              if (getPathEpoch(path) !== epoch) return;
+              if (result.kind === "ready" && result.dataUrl) {
+                complete(key, result.dataUrl);
+              } else if (result.kind === "locked") {
+                markLocked(key);
+              } else {
+                failTerminal(key);
+              }
+            } catch {
+              if (getPathEpoch(path) === epoch) failTerminal(key);
             }
           }),
         );
       }
     }
   } catch {
-    for (const path of paths) fail(keyFor(path, size));
+    for (const path of paths) {
+      if (getPathEpoch(path) === batchEpochs.get(path)) {
+        fail(keyFor(path, size));
+      }
+    }
   } finally {
     inflight--;
     for (const path of paths) {
-      active.delete(keyFor(path, size));
+      if (getPathEpoch(path) === batchEpochs.get(path)) {
+        active.delete(keyFor(path, size));
+      }
       pending = Math.max(0, pending - 1);
     }
     pump();
@@ -317,18 +350,32 @@ export function isThumbnailLocked(path: string, size: number = 120): boolean {
  */
 export function invalidatePath(path: string): void {
   const prefix = `${path}\0`;
+  pathEpochs.set(path, getPathEpoch(path) + 1);
   for (const key of Object.keys(entries)) {
     if (!key.startsWith(prefix)) continue;
-    clearRetry(key);
-    attempts.delete(key);
-    queued.delete(key);
-    const index = queue.indexOf(key);
-    if (index >= 0) {
-      queue.splice(index, 1);
-      pending = Math.max(0, pending - 1);
-    }
     lru.delete(key);
     delete entries[key];
+  }
+  for (const key of [...retryTimers.keys()]) {
+    if (!key.startsWith(prefix)) continue;
+    clearRetry(key);
+  }
+  for (const key of [...attempts.keys()]) {
+    if (!key.startsWith(prefix)) continue;
+    attempts.delete(key);
+  }
+  for (const key of [...queued]) {
+    if (!key.startsWith(prefix)) continue;
+    queued.delete(key);
+  }
+  for (let i = queue.length - 1; i >= 0; i--) {
+    if (!queue[i].startsWith(prefix)) continue;
+    queue.splice(i, 1);
+    pending = Math.max(0, pending - 1);
+  }
+  for (const key of [...active]) {
+    if (!key.startsWith(prefix)) continue;
+    active.delete(key);
   }
 }
 
@@ -366,6 +413,7 @@ function requestPath(path: string, size: number): string {
   if (entry?.status === "error") {
     // A later visit to the same cells may retry, but never in a tight loop.
     if (Date.now() - entry.at >= ERROR_RETRY_COOLDOWN_MS) {
+      lru.delete(key);
       delete entries[key];
       attempts.delete(key);
       enqueue(key);
@@ -396,9 +444,22 @@ export function requestThumbnails(
   });
 }
 
+/** Read the current invalidation epoch for a path. */
+export function getThumbnailEpoch(path: string): number {
+  return getPathEpoch(path);
+}
+
 /** Store a thumbnail produced elsewhere (PDF.js render). */
-export function setCached(path: string, size: number, dataUrl: string): void {
+export function setCached(
+  path: string,
+  size: number,
+  dataUrl: string,
+  expectedEpoch?: number,
+): void {
   if (!dataUrl) return;
+  if (expectedEpoch !== undefined && getPathEpoch(path) !== expectedEpoch) {
+    return;
+  }
   complete(keyFor(path, size), dataUrl);
 }
 

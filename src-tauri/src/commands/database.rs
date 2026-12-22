@@ -1,5 +1,6 @@
 use rusqlite::params;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -57,7 +58,11 @@ pub fn database_status(app: AppHandle) -> DatabaseStatus {
 /// Retry a failed database init. A successful connection makes this a no-op.
 #[tauri::command]
 pub async fn retry_database_init(app: AppHandle) -> DatabaseStatus {
+    static RETRY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = RETRY_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let _ = crate::database::connection::init_with_status(&app);
         app.try_state::<DatabaseStatusState>()
             .map(|state| state.snapshot())
@@ -253,59 +258,80 @@ pub async fn db_migrate_file_path(
     .await
 }
 
+fn migrate_folder_paths_in_conn(
+    conn: &mut rusqlite::Connection,
+    old_folder: &str,
+    new_folder: &str,
+) -> Result<u64, String> {
+    let old_root = old_folder.trim_end_matches(['\\', '/']);
+    let new_root = new_folder.trim_end_matches(['\\', '/']);
+    if old_root == new_root {
+        return Ok(0);
+    }
+
+    let mut paths: Vec<String> = {
+        let mut stmt = conn
+            .prepare("SELECT path FROM file_metadata")
+            .map_err(|e| format!("Failed to prepare query: {e}"))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| format!("Failed to read metadata paths: {e}"))?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| format!("Failed to read metadata paths: {e}"))?
+    };
+
+    if new_root.len() >= old_root.len() {
+        paths.sort_by_key(|p| std::cmp::Reverse(p.len()));
+    } else {
+        paths.sort_by_key(|p| p.len());
+    }
+
+    let tx = conn
+        .transaction()
+        .map_err(|e| format!("Failed to begin transaction: {e}"))?;
+    let mut changed = 0u64;
+    let mut written = HashSet::new();
+    {
+        let mut delete_stmt = tx
+            .prepare_cached("DELETE FROM file_metadata WHERE path = ?1")
+            .map_err(|e| format!("Failed to prepare destination cleanup: {e}"))?;
+        let mut update_stmt = tx
+            .prepare_cached("UPDATE file_metadata SET path = ?1 WHERE path = ?2")
+            .map_err(|e| format!("Failed to prepare path migration: {e}"))?;
+        for path in paths {
+            let Some(suffix) = folder_suffix(&path, old_root) else {
+                continue;
+            };
+            if suffix.is_empty() {
+                continue;
+            }
+            let new_path = format!("{new_root}{suffix}");
+            if new_path == path || written.contains(&path) || written.contains(&new_path) {
+                continue;
+            }
+            delete_stmt
+                .execute(params![&new_path])
+                .map_err(|e| format!("Failed to clear destination metadata: {e}"))?;
+            changed += update_stmt
+                .execute(params![&new_path, &path])
+                .map_err(|e| format!("Failed to migrate folder metadata: {e}"))?
+                as u64;
+            written.insert(new_path);
+        }
+    }
+    tx.commit()
+        .map_err(|e| format!("Failed to commit metadata migration: {e}"))?;
+    Ok(changed)
+}
+
 #[tauri::command]
 pub async fn db_migrate_folder_paths(
     app: AppHandle,
     old_folder: String,
     new_folder: String,
 ) -> Result<u64, String> {
-    if old_folder == new_folder {
-        return Ok(0);
-    }
     with_db(app, move |conn| {
-        let paths: Vec<String> = {
-            let mut stmt = conn
-                .prepare("SELECT path FROM file_metadata")
-                .map_err(|e| format!("Failed to prepare query: {e}"))?;
-            let rows = stmt
-                .query_map([], |row| row.get::<_, String>(0))
-                .map_err(|e| format!("Failed to read metadata paths: {e}"))?;
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(|e| format!("Failed to read metadata paths: {e}"))?
-        };
-
-        let new_root = new_folder.trim_end_matches(['\\', '/']).to_string();
-        let tx = conn
-            .transaction()
-            .map_err(|e| format!("Failed to begin transaction: {e}"))?;
-        let mut changed = 0u64;
-        {
-            let mut delete_stmt = tx
-                .prepare_cached("DELETE FROM file_metadata WHERE path = ?1")
-                .map_err(|e| format!("Failed to prepare destination cleanup: {e}"))?;
-            let mut update_stmt = tx
-                .prepare_cached("UPDATE file_metadata SET path = ?1 WHERE path = ?2")
-                .map_err(|e| format!("Failed to prepare path migration: {e}"))?;
-            for path in paths {
-                let Some(suffix) = folder_suffix(&path, &old_folder) else {
-                    continue;
-                };
-                if suffix.is_empty() {
-                    continue;
-                }
-                let new_path = format!("{new_root}{suffix}");
-                delete_stmt
-                    .execute(params![&new_path])
-                    .map_err(|e| format!("Failed to clear destination metadata: {e}"))?;
-                changed += update_stmt
-                    .execute(params![&new_path, &path])
-                    .map_err(|e| format!("Failed to migrate folder metadata: {e}"))?
-                    as u64;
-            }
-        }
-        tx.commit()
-            .map_err(|e| format!("Failed to commit metadata migration: {e}"))?;
-        Ok(changed)
+        migrate_folder_paths_in_conn(conn, &old_folder, &new_folder)
     })
     .await
 }
@@ -363,13 +389,13 @@ pub async fn db_batch_upsert_file_metadata(
                  subtitle_data, cd_color, last_viewed, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(path) DO UPDATE SET
-                last_position = COALESCE(?2, file_metadata.last_position),
-                timestamp_data = COALESCE(?3, file_metadata.timestamp_data),
-                clips_data = COALESCE(?4, file_metadata.clips_data),
-                eq_data = COALESCE(?5, file_metadata.eq_data),
-                subtitle_data = COALESCE(?6, file_metadata.subtitle_data),
-                cd_color = COALESCE(?7, file_metadata.cd_color),
-                last_viewed = COALESCE(?8, file_metadata.last_viewed),
+                last_position = COALESCE(file_metadata.last_position, ?2),
+                timestamp_data = COALESCE(file_metadata.timestamp_data, ?3),
+                clips_data = COALESCE(file_metadata.clips_data, ?4),
+                eq_data = COALESCE(file_metadata.eq_data, ?5),
+                subtitle_data = COALESCE(file_metadata.subtitle_data, ?6),
+                cd_color = COALESCE(file_metadata.cd_color, ?7),
+                last_viewed = COALESCE(file_metadata.last_viewed, ?8),
                 updated_at = ?9",
                 )
                 .map_err(|e| format!("Failed to prepare batch upsert: {e}"))?;
@@ -542,6 +568,7 @@ fn read_database_stats(app: &AppHandle) -> Result<DatabaseStats, String> {
 
 #[tauri::command]
 pub async fn get_database_stats(app: AppHandle) -> Result<DatabaseStats, String> {
+    let _order = db_order().lock().await;
     tauri::async_runtime::spawn_blocking(move || read_database_stats(&app))
         .await
         .map_err(|e| format!("Database task failed: {e}"))?
@@ -581,27 +608,28 @@ pub async fn clear_all_markers(app: AppHandle, mode: String) -> Result<u64, Stri
 
 #[tauri::command]
 pub async fn factory_reset_database(app: AppHandle) -> Result<u64, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let db = app
-            .try_state::<DbConnection>()
-            .ok_or_else(unavailable_error)?;
-        let conn =
-            db.0.lock()
-                .map_err(|e| format!("Failed to lock database: {e}"))?;
-        let deleted =
-            conn.execute("DELETE FROM file_metadata", [])
-                .map_err(|e| format!("Failed to clear file metadata: {e}"))? as u64;
-        conn.execute("DELETE FROM settings", [])
+    with_db(app, |conn| {
+        let tx = conn
+            .transaction()
+            .map_err(|e| format!("Failed to begin database reset transaction: {e}"))?;
+        let deleted = tx
+            .execute("DELETE FROM file_metadata", [])
+            .map_err(|e| format!("Failed to clear file metadata: {e}"))? as u64;
+        tx.execute("DELETE FROM settings", [])
             .map_err(|e| format!("Failed to clear database settings: {e}"))?;
+        tx.execute("DELETE FROM audio_loudness", [])
+            .map_err(|e| format!("Failed to clear audio loudness cache: {e}"))?;
+        tx.commit()
+            .map_err(|e| format!("Failed to commit database reset: {e}"))?;
         let _ = conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
         Ok(deleted)
     })
     .await
-    .map_err(|e| format!("Database reset task failed: {e}"))?
 }
 
 #[tauri::command]
 pub async fn vacuum_database(app: AppHandle) -> Result<u64, String> {
+    let _order = db_order().lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         let (path, wal) = database_paths(&app)?;
         let before = file_size(&path) + file_size(&wal);
@@ -734,5 +762,102 @@ mod tests {
         assert!(timestamps.is_none());
         assert!(clips.is_none());
         assert!(cut.is_none());
+    }
+
+    #[test]
+    fn migrate_folder_paths_handles_trailing_slash_and_case_rename() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE file_metadata (
+                path TEXT PRIMARY KEY,
+                timestamp_data TEXT
+            );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO file_metadata VALUES
+                ('C:\\Photos\\a.jpg', 'alpha'),
+                ('C:\\Photos\\b.jpg', 'beta')",
+            [],
+        )
+        .unwrap();
+
+        // Trailing slash difference alone is a no-op.
+        let noop = migrate_folder_paths_in_conn(&mut conn, "C:\\Photos", "C:\\Photos\\").unwrap();
+        assert_eq!(noop, 0);
+
+        // Case rename updates paths cleanly without deleting written rows.
+        let changed = migrate_folder_paths_in_conn(&mut conn, "C:\\Photos", "C:\\photos").unwrap();
+        assert_eq!(changed, 2);
+
+        let a: String = conn
+            .query_row(
+                "SELECT timestamp_data FROM file_metadata WHERE path = 'C:\\photos\\a.jpg'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(a, "alpha");
+
+        // Overlapping rename where a row already matches the target keeps the migrated row.
+        conn.execute(
+            "INSERT INTO file_metadata VALUES ('C:\\Photos\\a.jpg', 'new_alpha')",
+            [],
+        )
+        .unwrap();
+        let changed = migrate_folder_paths_in_conn(&mut conn, "C:\\Photos", "C:\\photos").unwrap();
+        assert_eq!(changed, 1);
+
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM file_metadata", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 2);
+        let a_after: String = conn
+            .query_row(
+                "SELECT timestamp_data FROM file_metadata WHERE path = 'C:\\photos\\a.jpg'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(a_after, "new_alpha");
+    }
+
+    #[test]
+    fn migrate_folder_paths_handles_nested_overlap() {
+        let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE file_metadata (
+                path TEXT PRIMARY KEY,
+                timestamp_data TEXT
+            );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO file_metadata VALUES
+                ('C:\\a\\1.jpg', 'outer'),
+                ('C:\\a\\b\\1.jpg', 'inner')",
+            [],
+        )
+        .unwrap();
+
+        let changed = migrate_folder_paths_in_conn(&mut conn, "C:\\a", "C:\\a\\b").unwrap();
+        assert_eq!(changed, 2);
+
+        let outer: String = conn
+            .query_row(
+                "SELECT timestamp_data FROM file_metadata WHERE path = 'C:\\a\\b\\1.jpg'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let inner: String = conn
+            .query_row(
+                "SELECT timestamp_data FROM file_metadata WHERE path = 'C:\\a\\b\\b\\1.jpg'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(outer, "outer");
+        assert_eq!(inner, "inner");
     }
 }

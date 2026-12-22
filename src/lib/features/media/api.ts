@@ -47,7 +47,10 @@ async function loadImageAsElement(filePath: string): Promise<LoadedImage> {
   img.src = url;
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
-    img.onerror = () => reject(new Error("Failed to load image"));
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Failed to load image"));
+    };
   });
   return { img, url };
 }
@@ -512,98 +515,101 @@ export async function exportEditedImage(
   quality?: number,
 ) {
   const { img, url } = await loadImageAsElement(filePath);
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-
-  const isQuarterTurn = Math.abs(snapshot.rotation % 180) === 90;
-  let b = snapshot.cropBounds;
-
-  // Crop bounds are set relative to the displayed (rotated) image.
-  // For quarter-turn rotations, swap the bounds to match natural coordinates.
-  if (isQuarterTurn) {
-    const normRot = ((snapshot.rotation % 360) + 360) % 360;
-    if (normRot === 90) {
-      // 90° CW: displayed width = natural height, displayed height = natural width
-      b = {
-        left: snapshot.cropBounds.top,
-        top: snapshot.cropBounds.right,
-        right: snapshot.cropBounds.bottom,
-        bottom: snapshot.cropBounds.left,
-      };
-    } else {
-      // 270° CW (= -90°): displayed width = natural height, displayed height = natural width
-      b = {
-        left: snapshot.cropBounds.bottom,
-        top: snapshot.cropBounds.left,
-        right: snapshot.cropBounds.top,
-        bottom: snapshot.cropBounds.right,
-      };
-    }
-  }
-
-  const cropW = Math.round(w * (1 - b.left - b.right));
-  const cropH = Math.round(h * (1 - b.top - b.bottom));
-  const cropX = Math.round(b.left * w);
-  const cropY = Math.round(b.top * h);
-
   const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not create canvas context");
+  try {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
 
-  if (isQuarterTurn) {
-    canvas.width = Math.max(1, cropH);
-    canvas.height = Math.max(1, cropW);
-  } else if (snapshot.rotation !== 0) {
-    // Arbitrary rotation — expand canvas to fit the full rotated image
-    const cos = Math.abs(Math.cos((snapshot.rotation * Math.PI) / 180));
-    const sin = Math.abs(Math.sin((snapshot.rotation * Math.PI) / 180));
-    canvas.width = Math.max(1, Math.round(cropW * cos + cropH * sin));
-    canvas.height = Math.max(1, Math.round(cropW * sin + cropH * cos));
-  } else {
-    canvas.width = Math.max(1, cropW);
-    canvas.height = Math.max(1, cropH);
+    const isQuarterTurn = Math.abs(snapshot.rotation % 180) === 90;
+    let b = snapshot.cropBounds;
+
+    // Crop bounds are set relative to the displayed (rotated) image.
+    // For quarter-turn rotations, swap the bounds to match natural coordinates.
+    if (isQuarterTurn) {
+      const normRot = ((snapshot.rotation % 360) + 360) % 360;
+      if (normRot === 90) {
+        // 90° CW: displayed width = natural height, displayed height = natural width
+        b = {
+          left: snapshot.cropBounds.top,
+          top: snapshot.cropBounds.right,
+          right: snapshot.cropBounds.bottom,
+          bottom: snapshot.cropBounds.left,
+        };
+      } else {
+        // 270° CW (= -90°): displayed width = natural height, displayed height = natural width
+        b = {
+          left: snapshot.cropBounds.bottom,
+          top: snapshot.cropBounds.left,
+          right: snapshot.cropBounds.top,
+          bottom: snapshot.cropBounds.right,
+        };
+      }
+    }
+
+    const cropW = Math.round(w * (1 - b.left - b.right));
+    const cropH = Math.round(h * (1 - b.top - b.bottom));
+    const cropX = Math.round(b.left * w);
+    const cropY = Math.round(b.top * h);
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not create canvas context");
+
+    if (isQuarterTurn) {
+      canvas.width = Math.max(1, cropH);
+      canvas.height = Math.max(1, cropW);
+    } else if (snapshot.rotation !== 0) {
+      // Arbitrary rotation — expand canvas to fit the full rotated image
+      const cos = Math.abs(Math.cos((snapshot.rotation * Math.PI) / 180));
+      const sin = Math.abs(Math.sin((snapshot.rotation * Math.PI) / 180));
+      canvas.width = Math.max(1, Math.round(cropW * cos + cropH * sin));
+      canvas.height = Math.max(1, Math.round(cropW * sin + cropH * cos));
+    } else {
+      canvas.width = Math.max(1, cropW);
+      canvas.height = Math.max(1, cropH);
+    }
+
+    // Ensure the expanded canvas is transparent, not black
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const filterParts: string[] = [];
+    if (snapshot.brightness !== 1)
+      filterParts.push(`brightness(${snapshot.brightness})`);
+    if (snapshot.contrast !== 1)
+      filterParts.push(`contrast(${snapshot.contrast})`);
+    if (snapshot.saturation !== 1)
+      filterParts.push(`saturate(${snapshot.saturation})`);
+    if (snapshot.hue !== 0) filterParts.push(`hue-rotate(${snapshot.hue}deg)`);
+    if (filterParts.length > 0) {
+      ctx.filter = filterParts.join(" ");
+    }
+
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+
+    if (snapshot.rotation !== 0) {
+      ctx.rotate((snapshot.rotation * Math.PI) / 180);
+    }
+
+    if (snapshot.flipped || snapshot.flippedVertical) {
+      ctx.scale(snapshot.flipped ? -1 : 1, snapshot.flippedVertical ? -1 : 1);
+    }
+
+    ctx.drawImage(
+      img,
+      cropX,
+      cropY,
+      cropW,
+      cropH,
+      -cropW / 2,
+      -cropH / 2,
+      cropW,
+      cropH,
+    );
+
+    ctx.restore();
+  } finally {
+    URL.revokeObjectURL(url);
   }
-
-  // Ensure the expanded canvas is transparent, not black
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-  const filterParts: string[] = [];
-  if (snapshot.brightness !== 1)
-    filterParts.push(`brightness(${snapshot.brightness})`);
-  if (snapshot.contrast !== 1)
-    filterParts.push(`contrast(${snapshot.contrast})`);
-  if (snapshot.saturation !== 1)
-    filterParts.push(`saturate(${snapshot.saturation})`);
-  if (snapshot.hue !== 0) filterParts.push(`hue-rotate(${snapshot.hue}deg)`);
-  if (filterParts.length > 0) {
-    ctx.filter = filterParts.join(" ");
-  }
-
-  ctx.save();
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-
-  if (snapshot.rotation !== 0) {
-    ctx.rotate((snapshot.rotation * Math.PI) / 180);
-  }
-
-  if (snapshot.flipped || snapshot.flippedVertical) {
-    ctx.scale(snapshot.flipped ? -1 : 1, snapshot.flippedVertical ? -1 : 1);
-  }
-
-  ctx.drawImage(
-    img,
-    cropX,
-    cropY,
-    cropW,
-    cropH,
-    -cropW / 2,
-    -cropH / 2,
-    cropW,
-    cropH,
-  );
-
-  ctx.restore();
-  URL.revokeObjectURL(url);
 
   await saveCanvasToFile(canvas, outputPath, quality);
 }
@@ -616,22 +622,29 @@ export async function renderMarkupOnImage(
   displayHeight: number,
 ) {
   const { img, url } = await loadImageAsElement(filePath);
-
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  const scale =
-    displayWidth > 0 && displayHeight > 0
-      ? Math.min(w / displayWidth, h / displayHeight)
-      : 1;
-
+  let w: number;
+  let h: number;
+  let scale: number;
   const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not create canvas context");
+  let ctx: CanvasRenderingContext2D;
+  try {
+    w = img.naturalWidth;
+    h = img.naturalHeight;
+    scale =
+      displayWidth > 0 && displayHeight > 0
+        ? Math.min(w / displayWidth, h / displayHeight)
+        : 1;
 
-  ctx.drawImage(img, 0, 0, w, h);
-  URL.revokeObjectURL(url);
+    canvas.width = w;
+    canvas.height = h;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not create canvas context");
+    ctx = context;
+
+    ctx.drawImage(img, 0, 0, w, h);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 
   for (const stroke of strokes) {
     if (stroke.type === "freehand") {

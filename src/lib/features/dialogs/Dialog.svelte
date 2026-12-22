@@ -59,6 +59,7 @@
   import { invokeOpenDefaultAppsSettings } from "$lib/features/system/api";
   import { listen } from "@tauri-apps/api/event";
   import { open } from "@tauri-apps/plugin-dialog";
+  import { openUrl } from "@tauri-apps/plugin-opener";
   import { showToast } from "$lib/components/toast.svelte";
   import {
     hideFloatingTooltip,
@@ -1508,7 +1509,7 @@
         : typeof e === "string"
           ? e
           : t("dialogs.dialog.toast.actionFailed");
-    const appNotFoundMatch = msg.match(/^APP_NOT_FOUND:(.+?):(https?:\/\/.+)$/);
+    const appNotFoundMatch = msg.match(/^APP_NOT_FOUND:(.+?):(https:\/\/.+)$/);
     if (msg.startsWith("NO_DEFAULT_APP")) {
       showToast({
         message: t("dialogs.dialog.toast.noDefaultApp"),
@@ -1550,7 +1551,11 @@
           {
             label: t("dialogs.dialog.toast.install"),
             variant: "accent",
-            onClick: () => window.open(installUrl, "_blank"),
+            onClick: () => {
+              if (installUrl.startsWith("https://")) {
+                void openUrl(installUrl).catch(() => {});
+              }
+            },
           },
         ],
       });

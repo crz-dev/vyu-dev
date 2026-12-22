@@ -36,6 +36,7 @@ function createDeleteStore() {
     },
     set deleteConfirm(v: boolean) {
       deleteConfirm = v;
+      deletePermanently = false;
     },
     get deletePermanently() {
       return deletePermanently;
@@ -54,6 +55,7 @@ function createDeleteStore() {
     },
     set multiDeleteConfirm(v: boolean) {
       multiDeleteConfirm = v;
+      multiDeletePermanently = false;
     },
     get multiDeletePermanently() {
       return multiDeletePermanently;
@@ -81,55 +83,65 @@ export const deleteStore = createDeleteStore();
 export async function performMultiDelete(deps: MultiDeleteActionsDeps) {
   const paths = [...deleteStore.multiDeletePaths];
   if (paths.length === 0) return;
+  const permanently =
+    deleteStore.multiDeleteConfirm && deleteStore.multiDeletePermanently;
   deleteStore.multiDeleteConfirm = false;
+  deleteStore.multiDeletePermanently = false;
   if (deleteStore.multiDeleteNoAsk) saveSkipDeleteConfirmation();
-  const deleteFn = deleteStore.multiDeletePermanently
-    ? invokeDeleteFile
-    : invokeTrashFile;
-  const results = await Promise.allSettled(paths.map((path) => deleteFn(path)));
-  let successCount = 0;
-  let failCount = 0;
-  for (let i = 0; i < results.length; i++) {
-    if (results[i].status === "fulfilled") {
-      successCount++;
-      queue.remove(paths[i]);
-      library.removeRecent(paths[i]);
-    } else {
-      failCount++;
+  try {
+    const deleteFn = permanently ? invokeDeleteFile : invokeTrashFile;
+    const results = await Promise.allSettled(
+      paths.map((path) => deleteFn(path)),
+    );
+    let successCount = 0;
+    let failCount = 0;
+    for (let i = 0; i < results.length; i++) {
+      if (results[i].status === "fulfilled") {
+        successCount++;
+        queue.remove(paths[i]);
+        library.removeRecent(paths[i]);
+      } else {
+        failCount++;
+      }
     }
+    if (successCount > 0) {
+      showToast({
+        message: locale.tp("shell.files.deleted", successCount),
+        color: "red",
+      });
+      deps.refreshView();
+    }
+    if (failCount > 0) {
+      showToast({
+        message: locale.tp("shell.files.deleteFailedCount", failCount),
+        color: "red",
+      });
+    }
+  } finally {
+    deleteStore.multiDeletePermanently = false;
+    deleteStore.multiDeletePaths = [];
   }
-  if (successCount > 0) {
-    showToast({
-      message: locale.tp("shell.files.deleted", successCount),
-      color: "red",
-    });
-    deps.refreshView();
-  }
-  if (failCount > 0) {
-    showToast({
-      message: locale.tp("shell.files.deleteFailedCount", failCount),
-      color: "red",
-    });
-  }
-  deleteStore.multiDeletePaths = [];
 }
 
 export function createDeleteActions(deps: DeleteActionsDeps) {
   async function performDelete() {
     const pathToDelete = deps.getFilePath();
     if (!pathToDelete) return;
+    const permanently =
+      deleteStore.deleteConfirm && deleteStore.deletePermanently;
     deleteStore.deleteConfirm = false;
+    deleteStore.deletePermanently = false;
     if (deleteStore.deleteNoAsk) saveSkipDeleteConfirmation();
     const prevList = [...deps.getFileList()];
     const prevIndex = deps.getCurrentIndex();
     deps.closeFile();
     try {
-      if (deleteStore.deletePermanently) await invokeDeleteFile(pathToDelete);
+      if (permanently) await invokeDeleteFile(pathToDelete);
       else await invokeTrashFile(pathToDelete);
       queue.remove(pathToDelete);
       library.removeRecent(pathToDelete);
       showToast({
-        message: deleteStore.deletePermanently
+        message: permanently
           ? locale.t("shell.files.deletedPermanently")
           : locale.t("shell.files.movedToTrash"),
         color: "red",
@@ -141,6 +153,8 @@ export function createDeleteActions(deps: DeleteActionsDeps) {
       });
       if (pathToDelete) await deps.loadFile(pathToDelete);
       return;
+    } finally {
+      deleteStore.deletePermanently = false;
     }
     const remaining = prevList.filter((p) => p !== pathToDelete);
     if (remaining.length > 0)
@@ -150,6 +164,7 @@ export function createDeleteActions(deps: DeleteActionsDeps) {
   function ctxDelete(closeContextMenu: () => void) {
     closeContextMenu();
     if (!deps.getFilePath()) return;
+    deleteStore.deletePermanently = false;
     if (loadSkipDeleteConfirmation()) void performDelete();
     else deleteStore.deleteConfirm = true;
   }

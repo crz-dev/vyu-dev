@@ -1,0 +1,3 @@
+# Strip absolute local build paths from PE debug metadata in Windows releases.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "link-arg=/PDBALTPATH:%_PDB%"]

@@ -60,8 +60,8 @@ pub fn hash_path_xxh3(path: &str) -> String {
     format!("{:016x}", xxh3_64(path.as_bytes()))
 }
 
-const IMAGE_MAX_DIMENSION: u32 = 32_768;
-const IMAGE_MAX_ALLOC: u64 = 512 * 1024 * 1024;
+pub const IMAGE_MAX_DIMENSION: u32 = 32_768;
+pub const IMAGE_MAX_ALLOC: u64 = 512 * 1024 * 1024;
 
 /// Decode limits shared by every image-crate decode path. A malformed header
 /// cannot request a multi-gigabyte allocation before the decoder is rejected.
@@ -246,9 +246,10 @@ pub fn unique_path(path: PathBuf) -> Result<PathBuf, String> {
 
     // Exponential probe (1, 2, 4, 8…) finds upper bound, then binary search narrows to first gap
     // Avoids O(n) scan when many numbered suffixes already exist
+    let mut prev_existing = 0u64;
     let mut i = 1u64;
     let mut high: Option<u64> = None;
-    while i <= 10000 {
+    loop {
         let name = if ext.is_empty() {
             format!("{stem}({i})")
         } else {
@@ -258,12 +259,16 @@ pub fn unique_path(path: PathBuf) -> Result<PathBuf, String> {
             high = Some(i);
             break;
         }
-        i <<= 1;
+        if i == 10000 {
+            break;
+        }
+        prev_existing = i;
+        i = (i << 1).min(10000);
     }
 
     let candidate = match high {
         Some(h) => {
-            let mut lo = h >> 1;
+            let mut lo = prev_existing + 1;
             let mut hi = h;
             while lo < hi {
                 let mid = lo + (hi - lo) / 2;
@@ -462,6 +467,8 @@ pub fn run_ffmpeg(
                 }
             }
             Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
                 let _ = fs::remove_file(output_path);
                 return Err(format!("ffmpeg error: {e}"));
             }
@@ -511,6 +518,16 @@ pub fn cleanup_vyu_temp() {
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
 
+/// Check whether a file starts with the JPEG SOI + marker prefix (`FF D8 FF`).
+pub(crate) fn is_jpeg_file(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    let mut magic = [0u8; 3];
+    file.read_exact(&mut magic).is_ok() && magic == [0xff, 0xd8, 0xff]
+}
+
 /// Extract video segment
 pub fn ffmpeg_extract_segment(
     input: &Path,
@@ -518,6 +535,7 @@ pub fn ffmpeg_extract_segment(
     start: f64,
     end: f64,
 ) -> Result<(), String> {
+    ensure_safe_ffmpeg_output(output)?;
     let fast_err = match ffmpeg_command()
         .args([
             "-y",
@@ -670,6 +688,48 @@ mod tests {
         assert!(ensure_safe_ffmpeg_output(Path::new("-output.mp4")).is_err());
         assert!(ensure_safe_ffmpeg_output(Path::new("C:\\Media\\output.mp4")).is_ok());
         assert!(ensure_safe_ffmpeg_output(Path::new("output.mp4")).is_ok());
+    }
+
+    #[test]
+    fn unique_path_picks_first_available_index() {
+        let dir = std::env::temp_dir().join(format!("vyu-unique-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let base = dir.join("clip.mp4");
+        assert_eq!(unique_path(base.clone()).unwrap(), base);
+
+        fs::write(base.clone(), b"").unwrap();
+        assert_eq!(unique_path(base.clone()).unwrap(), dir.join("clip(1).mp4"));
+
+        fs::write(dir.join("clip(1).mp4"), b"").unwrap();
+        assert_eq!(unique_path(base.clone()).unwrap(), dir.join("clip(2).mp4"));
+
+        fs::write(dir.join("clip(2).mp4"), b"").unwrap();
+        assert_eq!(unique_path(base.clone()).unwrap(), dir.join("clip(3).mp4"));
+
+        fs::write(dir.join("clip(3).mp4"), b"").unwrap();
+        assert_eq!(unique_path(base).unwrap(), dir.join("clip(4).mp4"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unique_path_reaches_indices_above_8192() {
+        let dir = std::env::temp_dir().join(format!("vyu-unique-high-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let base = dir.join("item.txt");
+        fs::write(&base, b"").unwrap();
+        for exp in 0..=13 {
+            let idx = 1u64 << exp; // 1, 2, 4, ..., 8192
+            fs::write(dir.join(format!("item({idx}).txt")), b"").unwrap();
+        }
+        // Binary search probes midpoint of [8193, 10000]; none exist so it lands on 8193.
+        assert_eq!(unique_path(base).unwrap(), dir.join("item(8193).txt"));
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

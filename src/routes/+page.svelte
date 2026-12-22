@@ -555,9 +555,12 @@
 
   function handleToggleFullscreen() {
     if (pip.state.active) {
-      void pip.exit().then(() => {
-        if (!pip.state.active) toggleFullscreen();
-      });
+      void pip
+        .exit()
+        .then(() => {
+          if (!pip.state.active) toggleFullscreen();
+        })
+        .catch(() => {});
       return;
     }
     toggleFullscreen();
@@ -909,6 +912,7 @@
       cutPreviewRaf = null;
     }
   }
+  $effect(() => stopCutPreview);
 
   function previewCut() {
     const el = isVideo ? videoEl : isAudio ? audioEl : null;
@@ -997,6 +1001,11 @@
     await writeClipBoundaries(target, remapped.boundaries);
     await deleteCutMarkers(target);
 
+    if (result.replaced) {
+      void dbDeleteResumePoint(sourcePath);
+      lsDeleteResumePoint(sourcePath);
+    }
+
     // The user may have navigated away while FFmpeg was running. Metadata is
     // written for the cut target, but never touch the now-current file.
     if (filePath !== sourcePath) return;
@@ -1005,8 +1014,10 @@
     if (result.replaced) {
       clearLoopMarkers();
       markerStore.resumePoint = null;
-      void dbDeleteResumePoint(sourcePath);
       await loadFile(sourcePath, true);
+      if (filePath === sourcePath && isVideo && !isGifVideo && !isRemote) {
+        void trackSelection.loadFile(sourcePath);
+      }
       showToast({ message: t("media.cut.replaced"), color: "green" });
     } else {
       showToast({ message: t("media.cut.saved"), color: "green" });
@@ -1312,14 +1323,18 @@
     if (audioEl) audioEl.loop = shouldLoop;
   });
 
+  let pdfResumeRequest = 0;
   $effect(() => {
     try {
       // `fileSrc` carries a cache-busting nonce, so reloading the same path
       // after a form or redaction write re-opens the PDF document too.
       const src = fileSrc;
+      pdfResumeRequest++;
       if (filePath && isPdf && pdfContainerEl) {
         if (!src) return;
-        pdf.loadFile(filePath);
+        void pdf.loadFile(filePath).catch((e) => {
+          console.error("Failed to load PDF:", e);
+        });
         pdf.setContainer(pdfContainerEl);
       } else {
         pdf.cleanup();
@@ -1368,6 +1383,7 @@
 
   async function applyPdfResume() {
     const path = filePath;
+    const request = ++pdfResumeRequest;
     if (!path || !isPdf) return;
     if (playbackPrefs.resumeMode === "off") {
       pdf.state.resumePage = null;
@@ -1378,7 +1394,7 @@
       Promise.resolve(lsLoadResumePoint(path)),
     ]);
     const page = dbPage ?? lsPage;
-    if (filePath !== path) return;
+    if (request !== pdfResumeRequest || filePath !== path) return;
     if (
       page === null ||
       !Number.isFinite(page) ||
@@ -2567,7 +2583,9 @@
         : "system";
     if (mode === keepAwakeMode) return;
     keepAwakeMode = mode;
-    void invokeSetKeepAwake(mode);
+    void invokeSetKeepAwake(mode).catch((e) => {
+      console.error("Failed to update keep-awake mode:", e);
+    });
   });
 
   $effect(() => {
@@ -2758,13 +2776,17 @@
       // EQ bypass running against the next file. Keep these out of the
       // effect's dependency graph: hideTsTooltip reads and writes marker state.
       untrack(() => {
+        stopCutPreview();
         scrubbing.cleanupWindowListeners();
         isScrubbing = false;
         markerActions.cleanupWindowListeners();
         markerActions.hideTsTooltip();
       });
     }
-    if (!path) return;
+    if (!path) {
+      lastLoadedPath = "";
+      return;
+    }
 
     if (path !== lastLoadedPath) {
       lastLoadedPath = path;

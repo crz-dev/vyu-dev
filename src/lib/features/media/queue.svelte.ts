@@ -90,15 +90,22 @@ function createQueue() {
 
   function replacePrefix(oldPrefix: string, newPrefix: string) {
     if (!oldPrefix || !newPrefix || oldPrefix === newPrefix) return;
-    const normalized =
-      oldPrefix.endsWith("\\") || oldPrefix.endsWith("/")
-        ? oldPrefix
-        : `${oldPrefix}\\`;
+    const oldClean = oldPrefix.replace(/[\\/]+$/, "");
+    const newClean = newPrefix.replace(/[\\/]+$/, "");
+    const oldLower = oldClean.toLowerCase();
+    const oldRawLower = oldPrefix.toLowerCase();
     setItems(
       items.map((item) => {
-        if (item === oldPrefix) return newPrefix;
-        if (item.startsWith(normalized)) {
-          return `${newPrefix}${item.slice(oldPrefix.length)}`;
+        const itemLower = item.toLowerCase();
+        if (itemLower === oldRawLower || itemLower === oldLower) {
+          return newPrefix;
+        }
+        if (
+          oldClean.length > 0 &&
+          itemLower.startsWith(oldLower) &&
+          (item[oldClean.length] === "\\" || item[oldClean.length] === "/")
+        ) {
+          return `${newClean}${item.slice(oldClean.length)}`;
         }
         return item;
       }),
@@ -151,16 +158,16 @@ function createQueue() {
     if (advancing) return false;
     advancing = true;
     try {
+      const current = getCurrentPath();
       while (history.length > 0) {
         const path = history[history.length - 1];
         history = history.slice(0, -1);
         if (!path) continue;
-        const current = getCurrentPath();
-        if (current && current !== path && !items.includes(current)) {
-          setItems([current, ...items]);
-        }
         try {
           await player(path, opts);
+          if (current && current !== path && !items.includes(current)) {
+            setItems([current, ...items]);
+          }
           return true;
         } catch {
           // Skipped or deleted history entries should not block the rest.

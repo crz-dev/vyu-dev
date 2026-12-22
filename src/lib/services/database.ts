@@ -69,6 +69,15 @@ export interface SubtitleState {
 
 const metaCache = new Map<string, FileMetadata>();
 const META_CACHE_MAX = 200;
+const cacheEpoch = new Map<string, number>();
+
+function getCacheEpoch(path: string): number {
+  return cacheEpoch.get(path) ?? 0;
+}
+
+function bumpCacheEpoch(path: string): void {
+  cacheEpoch.set(path, getCacheEpoch(path) + 1);
+}
 
 function touchMetaCache(path: string) {
   const val = metaCache.get(path);
@@ -102,11 +111,12 @@ async function getMeta(path: string): Promise<FileMetadata | null> {
     touchMetaCache(path);
     return cached;
   }
+  const epoch = getCacheEpoch(path);
   try {
     const result = await invoke<FileMetadata | null>("db_get_file_metadata", {
       path,
     });
-    if (result) setMetaCache(path, result);
+    if (result && getCacheEpoch(path) === epoch) setMetaCache(path, result);
     return result;
   } catch {
     return null;
@@ -144,12 +154,13 @@ export async function getFileMetadataPosition(
   if (!path) return null;
   const cached = positionCache.get(path);
   if (cached) return cached;
+  const epoch = getCacheEpoch(path);
   try {
     const result = await invoke<FileMetadataPosition | null>(
       "db_get_file_metadata_position",
       { path },
     );
-    if (result) {
+    if (result && getCacheEpoch(path) === epoch) {
       positionCache.set(path, result);
       if (positionCache.size > POSITION_CACHE_MAX) {
         const first = positionCache.keys().next().value;
@@ -177,6 +188,7 @@ async function saveMeta(
   }>,
 ): Promise<void> {
   if (!path) return;
+  bumpCacheEpoch(path);
   invalidateMetaCache(path);
   positionCache.delete(path);
   try {
@@ -198,17 +210,26 @@ async function saveMeta(
     });
   } catch (e) {
     console.error("Failed to save file metadata:", e);
+  } finally {
+    bumpCacheEpoch(path);
+    invalidateMetaCache(path);
+    positionCache.delete(path);
   }
 }
 
 async function clearField(path: string, field: string): Promise<void> {
   if (!path) return;
+  bumpCacheEpoch(path);
   invalidateMetaCache(path);
   positionCache.delete(path);
   try {
     await invoke("db_clear_file_metadata_field", { path, field });
   } catch (e) {
     console.error(`Failed to clear field ${field}:`, e);
+  } finally {
+    bumpCacheEpoch(path);
+    invalidateMetaCache(path);
+    positionCache.delete(path);
   }
 }
 
@@ -450,7 +471,7 @@ export async function saveEqSettings(
 
 // Migration from localStorage
 
-export async function migrateFromLocalStorage(): Promise<void> {
+export async function migrateFromLocalStorage(): Promise<boolean> {
   const PREFIXES = [
     "vyu-ts-",
     "vyu-clips-",
@@ -482,7 +503,7 @@ export async function migrateFromLocalStorage(): Promise<void> {
     entries.push({ key, path: key.slice(prefix.length), type: prefix, value });
   }
 
-  if (entries.length === 0) return;
+  if (entries.length === 0) return true;
 
   // Group by file path
   const byPath = new Map<string, LocalEntry[]>();
@@ -536,11 +557,16 @@ export async function migrateFromLocalStorage(): Promise<void> {
   try {
     await invoke("db_batch_upsert_file_metadata", { entries: batch });
 
-    // Only remove localStorage keys after successful persistence
+    // Only remove localStorage keys after successful persistence and only if
+    // the value has not been overwritten while the IPC was in flight.
     for (const entry of entries) {
-      localStorage.removeItem(entry.key);
+      if (localStorage.getItem(entry.key) === entry.value) {
+        localStorage.removeItem(entry.key);
+      }
     }
+    return true;
   } catch (e) {
     console.error("Failed to migrate localStorage entries to SQLite:", e);
+    return false;
   }
 }

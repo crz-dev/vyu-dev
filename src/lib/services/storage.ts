@@ -5,6 +5,7 @@ import type {
   SubtitleStyleSettings,
 } from "$lib/shared/types";
 import {
+  LOOP_MODES,
   RESUME_MIN_SECONDS,
   SORT_MODES,
   type LoopMode,
@@ -109,7 +110,11 @@ export function cleanupStaleStorageEntries(): void {
 
 export function loadVolume(): number {
   const saved = localStorage.getItem("vyu-volume");
-  return saved !== null ? parseFloat(saved) : loadDefaultVolume();
+  if (saved !== null) {
+    const v = parseFloat(saved);
+    if (Number.isFinite(v)) return v;
+  }
+  return loadDefaultVolume();
 }
 
 export function saveVolume(volume: number): void {
@@ -118,7 +123,11 @@ export function saveVolume(volume: number): void {
 
 export function loadPlaybackSpeed(): number {
   const saved = localStorage.getItem("vyu-speed");
-  return saved !== null ? parseFloat(saved) : loadDefaultSpeed();
+  if (saved !== null) {
+    const v = parseFloat(saved);
+    if (Number.isFinite(v)) return v;
+  }
+  return loadDefaultSpeed();
 }
 
 export function savePlaybackSpeed(speed: number): void {
@@ -277,18 +286,29 @@ function isPersistedEditSnapshot(
   const bounds = v.cropBounds as Record<string, unknown> | null;
   return (
     typeof v.rotation === "number" &&
+    Number.isFinite(v.rotation) &&
     typeof v.flipped === "boolean" &&
     typeof v.flippedVertical === "boolean" &&
     typeof v.brightness === "number" &&
+    Number.isFinite(v.brightness) &&
     typeof v.contrast === "number" &&
+    Number.isFinite(v.contrast) &&
     typeof v.saturation === "number" &&
+    Number.isFinite(v.saturation) &&
     typeof v.hue === "number" &&
+    Number.isFinite(v.hue) &&
     !!bounds &&
     typeof bounds.left === "number" &&
+    Number.isFinite(bounds.left) &&
     typeof bounds.top === "number" &&
+    Number.isFinite(bounds.top) &&
     typeof bounds.right === "number" &&
+    Number.isFinite(bounds.right) &&
     typeof bounds.bottom === "number" &&
-    (v.cropAspectRatio === null || typeof v.cropAspectRatio === "number")
+    Number.isFinite(bounds.bottom) &&
+    (v.cropAspectRatio === null ||
+      (typeof v.cropAspectRatio === "number" &&
+        Number.isFinite(v.cropAspectRatio)))
   );
 }
 
@@ -485,7 +505,8 @@ export function saveSleepTimerCloseApp(value: boolean): void {
 }
 
 export function loadLoopMode(): LoopMode {
-  return (localStorage.getItem("vyu-loop-mode") as LoopMode) ?? "loop";
+  const value = localStorage.getItem("vyu-loop-mode");
+  return LOOP_MODES.includes(value as LoopMode) ? (value as LoopMode) : "loop";
 }
 
 export function saveLoopMode(mode: LoopMode): void {
@@ -505,7 +526,12 @@ export function saveTheme(t: "dark" | "light" | "system"): void {
 export function loadSliderMode(): { volume?: boolean; speed?: boolean } {
   try {
     const raw = localStorage.getItem("vyu-slider-mode");
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as { volume?: boolean; speed?: boolean };
+    }
+    return {};
   } catch {
     return {};
   }
@@ -1285,7 +1311,17 @@ export function loadRecentFiles(limit = 20): RecentFileItem[] {
         saveRecentFiles(migrated, limit);
         return migrated.slice(0, limit);
       }
-      return parsed.slice(0, limit);
+      return parsed
+        .filter(
+          (item: unknown): item is RecentFileItem =>
+            typeof item === "object" &&
+            item !== null &&
+            !Array.isArray(item) &&
+            typeof (item as Record<string, unknown>).path === "string" &&
+            typeof (item as Record<string, unknown>).openedAt === "number" &&
+            Number.isFinite((item as Record<string, unknown>).openedAt),
+        )
+        .slice(0, limit);
     }
   } catch {
     // corrupted — clear
@@ -2423,22 +2459,55 @@ export function replaceProfileSettings(
   settings: Record<string, string>,
   libraryIsolation: boolean,
   universalAccessibility = false,
-): void {
-  const keys: string[] = [];
+): boolean {
+  const snapshot = new Map<string, string>();
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (
       key &&
       isProfileSettingsKey(key, libraryIsolation, universalAccessibility)
     ) {
-      keys.push(key);
+      const value = localStorage.getItem(key);
+      if (value !== null) snapshot.set(key, value);
     }
   }
-  for (const key of keys) localStorage.removeItem(key);
-  for (const [key, value] of Object.entries(settings)) {
-    if (isProfileSettingsKey(key, libraryIsolation, universalAccessibility)) {
-      localStorage.setItem(key, value);
+  try {
+    for (const key of snapshot.keys()) localStorage.removeItem(key);
+    for (const [key, value] of Object.entries(settings)) {
+      if (isProfileSettingsKey(key, libraryIsolation, universalAccessibility)) {
+        localStorage.setItem(key, value);
+      }
     }
+    return true;
+  } catch (error) {
+    console.error("Failed to replace profile settings:", error);
+    // Clear keys written before the failure first so restoring the snapshot
+    // has the freed quota available.
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (
+        key &&
+        isProfileSettingsKey(key, libraryIsolation, universalAccessibility)
+      ) {
+        toRemove.push(key);
+      }
+    }
+    for (const key of toRemove) {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // Best-effort rollback.
+      }
+    }
+    for (const [key, value] of snapshot) {
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        // Best-effort rollback.
+      }
+    }
+    return false;
   }
 }
 
@@ -2459,6 +2528,9 @@ export function applyStartupProfilePreference(): ProfileRegistry {
   const active = registry.profiles.find(
     (profile) => profile.id === registry.activeId,
   );
+  const previousActiveId = registry.activeId;
+  const previousSettings = active ? { ...active.settings } : undefined;
+  const previousUpdatedAt = active?.updatedAt;
   if (active) {
     active.settings = collectProfileSettings(
       registry.preferences.libraryIsolation,
@@ -2467,12 +2539,33 @@ export function applyStartupProfilePreference(): ProfileRegistry {
     active.updatedAt = Date.now();
   }
 
-  replaceProfileSettings(
-    target.settings,
-    registry.preferences.libraryIsolation,
-    registry.preferences.universalAccessibility,
-  );
+  const restoreRegistry = () => {
+    registry.activeId = previousActiveId;
+    if (
+      active &&
+      previousSettings !== undefined &&
+      previousUpdatedAt !== undefined
+    ) {
+      active.settings = previousSettings;
+      active.updatedAt = previousUpdatedAt;
+    }
+  };
+
   registry.activeId = target.id;
-  saveProfileRegistry(registry);
+  if (!saveProfileRegistry(registry)) {
+    restoreRegistry();
+    return registry;
+  }
+
+  if (
+    !replaceProfileSettings(
+      target.settings,
+      registry.preferences.libraryIsolation,
+      registry.preferences.universalAccessibility,
+    )
+  ) {
+    restoreRegistry();
+    saveProfileRegistry(registry);
+  }
   return registry;
 }

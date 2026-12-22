@@ -207,14 +207,26 @@ pub async fn apply_markup_to_pdf(request: ApplyMarkupRequest) -> Result<(), Stri
         );
 
         // Save to temp file then rename for atomicity
-        let temp_path = source.with_extension("pdf_tmp_apply");
+        static PDF_TEMP_NONCE: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(0);
+        let nonce = PDF_TEMP_NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let temp_name = format!(
+            "{}.pdf_tmp_{}_{}",
+            source
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("output"),
+            std::process::id(),
+            nonce
+        );
+        let temp_path = source.with_file_name(temp_name);
         if let Err(e) = doc.save(&temp_path) {
             let _ = std::fs::remove_file(&temp_path);
             return Err(format!("Failed to save PDF: {e}"));
         }
-        if let Err(e) = std::fs::rename(&temp_path, &source) {
+        if let Err(e) = crate::util::replace_with_temp(&temp_path, &source) {
             let _ = std::fs::remove_file(&temp_path);
-            return Err(format!("Failed to replace PDF: {e}"));
+            return Err(e);
         }
 
         Ok(())
@@ -559,31 +571,46 @@ fn line_to_annot(
 
 // ── Text → FreeText annotation ──
 
+fn pdf_font_name(family: &str, bold: bool, italic: bool) -> &'static str {
+    match (map_font(family), bold, italic) {
+        ("Times-Roman", true, true) => "Times-BoldItalic",
+        ("Times-Roman", true, false) => "Times-Bold",
+        ("Times-Roman", false, true) => "Times-Italic",
+        ("Times-Roman", false, false) => "Times-Roman",
+        ("Courier", true, true) => "Courier-BoldOblique",
+        ("Courier", true, false) => "Courier-Bold",
+        ("Courier", false, true) => "Courier-Oblique",
+        ("Courier", false, false) => "Courier",
+        (_, true, true) => "Helvetica-BoldOblique",
+        (_, true, false) => "Helvetica-Bold",
+        (_, false, true) => "Helvetica-Oblique",
+        (_, false, false) => "Helvetica",
+    }
+}
+
 fn text_to_freetext(
     s: &crate::types::TextStrokeData,
     geo: PageGeometry,
 ) -> Result<Dictionary, String> {
-    let color = color_obj(&s.color)?;
+    let [r, g, b] = parse_hex_color(&s.color)?;
+    let color = vec![
+        Object::Real(r as f32),
+        Object::Real(g as f32),
+        Object::Real(b as f32),
+    ];
 
     // Estimate text box dimensions from font size (approximate)
-    let est_text_width = (s.text.len() as f64 * s.font_size * 0.55 + s.box_extra_width) / geo.width;
+    let est_text_width =
+        (s.text.chars().count() as f64 * s.font_size * 0.55 + s.box_extra_width) / geo.width;
     let est_text_height = (s.font_size * 1.4) / geo.height;
 
     let half_w = est_text_width / 2.0;
     let half_h = est_text_height / 2.0;
     let rect = bbox_to_rect(geo, s.x - half_w, s.y - half_h, s.x + half_w, s.y + half_h);
 
-    let font_base = map_font(&s.font_family);
-    let font_name = if s.bold {
-        format!("{}-Bold", font_base)
-    } else if s.italic {
-        format!("{}-Oblique", font_base)
-    } else {
-        font_base.to_string()
-    };
+    let font_name = pdf_font_name(&s.font_family, s.bold, s.italic);
     let da = format!(
-        "/{fn} {fs} Tf 0 0 0 rg",
-        fn = font_name,
+        "/{font_name} {fs} Tf {r:.3} {g:.3} {b:.3} rg",
         fs = s.font_size,
     );
 
@@ -633,6 +660,18 @@ mod tests {
         assert!(parse_hex_color("#ééé").is_err());
         assert!(parse_hex_color("#ff00").is_err());
         assert!(parse_hex_color("#ff0000").is_ok());
+    }
+
+    #[test]
+    fn maps_pdf_base14_font_variants() {
+        assert_eq!(pdf_font_name("Times New Roman", false, false), "Times-Roman");
+        assert_eq!(pdf_font_name("Times New Roman", true, false), "Times-Bold");
+        assert_eq!(pdf_font_name("Times New Roman", false, true), "Times-Italic");
+        assert_eq!(pdf_font_name("Times New Roman", true, true), "Times-BoldItalic");
+        assert_eq!(pdf_font_name("Arial", false, false), "Helvetica");
+        assert_eq!(pdf_font_name("Arial", true, true), "Helvetica-BoldOblique");
+        assert_eq!(pdf_font_name("Courier New", false, true), "Courier-Oblique");
+        assert_eq!(pdf_font_name("Courier New", true, true), "Courier-BoldOblique");
     }
 
     #[test]

@@ -70,7 +70,10 @@ pub fn load_window_state(app: &tauri::AppHandle) -> Option<SavedWindowState> {
 }
 
 pub fn persist_window_state(window: &tauri::WebviewWindow, skip: &Arc<AtomicBool>) {
-    if skip.load(Ordering::Relaxed) || is_pip_active(&window.app_handle()) {
+    if skip.load(Ordering::Relaxed)
+        || is_pip_active(&window.app_handle())
+        || window.is_minimized().unwrap_or(false)
+    {
         return;
     }
 

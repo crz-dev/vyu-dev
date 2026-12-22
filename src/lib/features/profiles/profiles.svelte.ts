@@ -159,6 +159,10 @@ function createProfiles() {
     );
     if (!ok) return null;
 
+    const prevProfiles = registry.profiles;
+    const prevActiveId = registry.activeId;
+    const prevStartupId = registry.preferences.startupProfileId;
+
     const wasActive = registry.activeId === id;
     registry.profiles = registry.profiles.filter((item) => item.id !== id);
     if (registry.preferences.startupProfileId === id) {
@@ -166,7 +170,12 @@ function createProfiles() {
     }
 
     if (!wasActive) {
-      if (!persist()) return locale.t("settings.profiles.error.saveProfiles");
+      if (!persist()) {
+        registry.profiles = prevProfiles;
+        registry.activeId = prevActiveId;
+        registry.preferences.startupProfileId = prevStartupId;
+        return locale.t("settings.profiles.error.saveProfiles");
+      }
       showToast({
         message: locale.t("settings.profiles.toast.deleted", {
           name: profile.name,
@@ -180,7 +189,12 @@ function createProfiles() {
       registry.profiles.find((item) => item.id === "default") ??
       registry.profiles[0];
     registry.activeId = fallback.id;
-    if (!persist()) return locale.t("settings.profiles.error.saveProfiles");
+    if (!persist()) {
+      registry.profiles = prevProfiles;
+      registry.activeId = prevActiveId;
+      registry.preferences.startupProfileId = prevStartupId;
+      return locale.t("settings.profiles.error.saveProfiles");
+    }
 
     replaceProfileSettings(
       fallback.settings,

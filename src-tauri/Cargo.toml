@@ -77,5 +77,6 @@ kamadak-exif = "0.6"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+debug = false
 strip = "symbols"
 opt-level = 3

@@ -21,7 +21,7 @@ export function createPlaybackPoller(deps: PlaybackPollerDeps) {
         : null;
     if (!mediaEl) return;
 
-    let rafId: number;
+    let rafId = 0;
     let wasScrubbing = false;
     let lastUpdate = 0;
     let lastRawTick = -1;
@@ -65,11 +65,15 @@ export function createPlaybackPoller(deps: PlaybackPollerDeps) {
 
     function onPlay() {
       deps.setPlaying(true);
+      if (rafId) return;
       rafId = requestAnimationFrame(poll);
     }
 
     function onPause() {
-      cancelAnimationFrame(rafId);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       deps.setPlaying(false);
     }
 
@@ -77,12 +81,15 @@ export function createPlaybackPoller(deps: PlaybackPollerDeps) {
     mediaEl.addEventListener("pause", onPause);
 
     // If already playing (e.g. autoplay), start RAF loop immediately
-    if (!mediaEl.paused) {
+    if (!mediaEl.paused && !rafId) {
       rafId = requestAnimationFrame(poll);
     }
 
     return () => {
-      cancelAnimationFrame(rafId);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       mediaEl.removeEventListener("play", onPlay);
       mediaEl.removeEventListener("pause", onPause);
     };

@@ -728,6 +728,7 @@ fn spawn_restart(app: AppHandle, safe_mode: Option<bool>) -> Result<(), String> 
         let skip_save = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         crate::state::window::persist_window_state(&window, &skip_save);
     }
+    crate::commands::network::shutdown(&app);
     crate::util::cleanup_vyu_temp();
 
     let exe =
@@ -843,6 +844,7 @@ fn fetch_latest_release(current_version: &str) -> UpdateCheckResult {
             let release_url = value
                 .get("html_url")
                 .and_then(|v| v.as_str())
+                .filter(|url| url.starts_with("https://github.com/crz-dev/vyu-dev/"))
                 .unwrap_or(fallback_url)
                 .to_string();
             if tag.is_empty() {
@@ -1023,7 +1025,7 @@ fn read_reg_string(subkey: &str, value: &str) -> Option<String> {
     if status.0 != 0 || size == 0 {
         return None;
     }
-    let mut buffer = vec![0u16; (size as usize / 2).max(1)];
+    let mut buffer = vec![0u16; (size as usize).div_ceil(2).max(1)];
     let status = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,

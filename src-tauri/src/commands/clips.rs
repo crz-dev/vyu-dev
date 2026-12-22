@@ -39,7 +39,7 @@ pub async fn process_video_clips(
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("mp4")
-            .to_string();
+            .to_ascii_lowercase();
         if REMUX_VIDEO_EXTS_RUST.contains(&ext.as_str()) {
             ext = "mp4".to_string();
         }
@@ -117,6 +117,7 @@ pub async fn process_video_clips(
                         .map_err(|e| format!("Failed writing concat list: {e}"))?;
                     let merged_name = format!("{}_clips_merged.{}", base_name, ext);
                     let merged_output = unique_path(out_dir.join(merged_name))?;
+                    crate::util::ensure_safe_ffmpeg_output(&merged_output)?;
                     let merge_out = ffmpeg_command()
                         .args([
                             "-y",
@@ -134,8 +135,12 @@ pub async fn process_video_clips(
                             &merged_output.to_string_lossy(),
                         ])
                         .output()
-                        .map_err(|e| format!("Failed to run ffmpeg merge: {e}"))?;
+                        .map_err(|e| {
+                            let _ = fs::remove_file(&merged_output);
+                            format!("Failed to run ffmpeg merge: {e}")
+                        })?;
                     if !merge_out.status.success() {
+                        let _ = fs::remove_file(&merged_output);
                         return Err(String::from_utf8_lossy(&merge_out.stderr)
                             .trim()
                             .to_string());
@@ -152,6 +157,17 @@ pub async fn process_video_clips(
 
         let mut deleted_original = false;
         if delete_original {
+            let all_valid = !outputs.is_empty()
+                && outputs.iter().all(|p| {
+                    fs::metadata(p)
+                        .map(|m| m.is_file() && m.len() > 0)
+                        .unwrap_or(false)
+                });
+            if !all_valid {
+                return Err(
+                    "Refusing to delete original because an output clip is missing or empty".into(),
+                );
+            }
             fs::remove_file(&input)
                 .map_err(|e| format!("Clips were created, but deleting original failed: {e}"))?;
             deleted_original = true;
@@ -225,7 +241,7 @@ pub async fn cut_media(
             });
         }
 
-        let out_ext = if REMUX_VIDEO_EXTS_RUST.contains(&ext.as_str()) {
+        let out_ext = if REMUX_VIDEO_EXTS_RUST.contains(&ext.to_ascii_lowercase().as_str()) {
             "mp4".to_string()
         } else {
             ext

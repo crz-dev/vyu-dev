@@ -189,18 +189,29 @@ export function setupInit(s: InitState) {
         });
     }
 
+    let disposed = false;
+    let idleHandle: number | null = null;
+    let idleTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    const runMigration = () => {
+      void migrateFromLocalStorage().then((ok) => {
+        if (disposed || !ok) return;
+        cleanupStaleStorageEntries();
+      });
+    };
+
     if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(
+      idleHandle = requestIdleCallback(
         () => {
-          migrateFromLocalStorage();
-          cleanupStaleStorageEntries();
+          idleHandle = null;
+          runMigration();
         },
         { timeout: 3000 },
       );
     } else {
-      setTimeout(() => {
-        migrateFromLocalStorage();
-        cleanupStaleStorageEntries();
+      idleTimeout = setTimeout(() => {
+        idleTimeout = null;
+        runMigration();
       }, 1500);
     }
 
@@ -256,7 +267,8 @@ export function setupInit(s: InitState) {
         s.setDragDropActive(true);
       })
       .then((fn) => {
-        unlistenDragDrop = fn;
+        if (disposed) fn();
+        else unlistenDragDrop = fn;
       })
       .catch((e) => {
         console.error("Failed to register drag-drop listener:", e);
@@ -267,7 +279,8 @@ export function setupInit(s: InitState) {
       void s.loadFile(event.payload);
     })
       .then((fn) => {
-        unlistenOpenFile = fn;
+        if (disposed) fn();
+        else unlistenOpenFile = fn;
       })
       .catch((e) => {
         console.error("Failed to register second-instance listener:", e);
@@ -280,7 +293,8 @@ export function setupInit(s: InitState) {
         s.setDragDropActive(false);
       })
       .then((fn) => {
-        unlistenFocus = fn;
+        if (disposed) fn();
+        else unlistenFocus = fn;
       })
       .catch((e) => {
         console.error("Failed to register focus listener:", e);
@@ -336,7 +350,8 @@ export function setupInit(s: InitState) {
         await shutdown();
       })
       .then((fn) => {
-        unlistenClose = fn;
+        if (disposed) fn();
+        else unlistenClose = fn;
       })
       .catch((e) => {
         console.error("Failed to register close listener:", e);
@@ -349,13 +364,23 @@ export function setupInit(s: InitState) {
       });
     })
       .then((fn) => {
-        unlistenQuit = fn;
+        if (disposed) fn();
+        else unlistenQuit = fn;
       })
       .catch((e) => {
         console.error("Failed to register tray quit listener:", e);
       });
 
     return () => {
+      disposed = true;
+      if (idleHandle !== null && typeof cancelIdleCallback === "function") {
+        cancelIdleCallback(idleHandle);
+        idleHandle = null;
+      }
+      if (idleTimeout !== null) {
+        clearTimeout(idleTimeout);
+        idleTimeout = null;
+      }
       window.removeEventListener("keydown", s.handleKeydown);
       window.removeEventListener("keyup", s.handleKeyup);
       window.removeEventListener("mousedown", s.handleGlobalMouseDown);

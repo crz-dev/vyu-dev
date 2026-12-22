@@ -39,9 +39,42 @@ windows::core::link!(
     ) -> u32
 );
 
-use crate::constants::CREATE_NO_WINDOW;
+use crate::constants::{
+    AUDIO_EXTS_RUST, COMIC_EXTS_RUST, CREATE_NO_WINDOW, DOCUMENT_EXTS_RUST, IMAGE_EXTS_RUST,
+    VIDEO_EXTS_RUST,
+};
 use crate::util::{canonicalize_path, ffprobe_command};
-use crate::constants::IMAGE_EXTS_RUST;
+
+fn ensure_allowed_external_extension(path: &Path) -> Result<(), String> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let allowed = ext == "svg"
+        || IMAGE_EXTS_RUST.contains(&ext.as_str())
+        || VIDEO_EXTS_RUST.contains(&ext.as_str())
+        || AUDIO_EXTS_RUST.contains(&ext.as_str())
+        || DOCUMENT_EXTS_RUST.contains(&ext.as_str())
+        || COMIC_EXTS_RUST.contains(&ext.as_str())
+        || matches!(ext.as_str(), "m3u" | "m3u8" | "pls");
+    if !allowed {
+        return Err("FILE_TYPE_NOT_ALLOWED".into());
+    }
+    Ok(())
+}
+
+fn ensure_audio_extension(path: &Path) -> Result<(), String> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !AUDIO_EXTS_RUST.contains(&ext.as_str()) {
+        return Err("FILE_TYPE_NOT_ALLOWED".into());
+    }
+    Ok(())
+}
 
 #[cfg(target_os = "windows")]
 thread_local! {
@@ -153,6 +186,7 @@ pub fn print_file(path: String) -> Result<(), String> {
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_allowed_external_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         use windows::Win32::System::Com::{
@@ -193,6 +227,7 @@ pub fn open_in_default_app(path: String) -> Result<(), String> {
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_allowed_external_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         let wide_path = windows::core::HSTRING::from(&path);
@@ -651,6 +686,7 @@ pub fn open_in_photos(path: String) -> Result<(), String> {
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_allowed_external_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         let wide_path = windows::core::HSTRING::from(&path);
@@ -663,7 +699,7 @@ pub fn open_in_photos(path: String) -> Result<(), String> {
                 None,
                 windows::Win32::UI::WindowsAndMessaging::SW_SHOWDEFAULT,
             );
-            if hinst.is_invalid() {
+            if hinst.is_invalid() || (hinst.0 as isize) <= 32 {
                 return Err(
                     "APP_NOT_FOUND:Photos:https://apps.microsoft.com/store/apps/microsoft-photos/9WZDNCRFJBH4"
                         .into(),
@@ -684,6 +720,7 @@ pub fn open_in_paint(path: String, executable: Option<String>) -> Result<(), Str
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_allowed_external_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         let custom = executable
@@ -729,6 +766,7 @@ pub fn open_in_vlc(path: String, executable: Option<String>) -> Result<(), Strin
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_allowed_external_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         let custom = executable
@@ -743,14 +781,17 @@ pub fn open_in_vlc(path: String, executable: Option<String>) -> Result<(), Strin
             vlc_path = Some(exe.to_string());
         }
         if vlc_path.is_none() {
-            let local_app = std::env::var("LOCALAPPDATA").unwrap_or_default();
-            let known_paths = [
-                format!("{local_app}\\VideoLAN\\VLC\\vlc.exe"),
-                "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe".to_string(),
-                "C:\\Program Files (x86)\\VideoLAN\\VLC\\vlc.exe".to_string(),
-            ];
+            let mut known_paths = Vec::new();
+            if let Some(local_app) = std::env::var("LOCALAPPDATA")
+                .ok()
+                .filter(|v| !v.is_empty())
+            {
+                known_paths.push(format!("{local_app}\\VideoLAN\\VLC\\vlc.exe"));
+            }
+            known_paths.push("C:\\Program Files\\VideoLAN\\VLC\\vlc.exe".to_string());
+            known_paths.push("C:\\Program Files (x86)\\VideoLAN\\VLC\\vlc.exe".to_string());
             for kp in &known_paths {
-                if Path::new(kp).exists() {
+                if Path::new(kp).is_file() {
                     vlc_path = Some(kp.clone());
                     break;
                 }
@@ -759,9 +800,13 @@ pub fn open_in_vlc(path: String, executable: Option<String>) -> Result<(), Strin
         if vlc_path.is_none() {
             let path_var = std::env::var("PATH").unwrap_or_default();
             for dir in path_var.split(';') {
-                let candidate = format!("{dir}\\vlc.exe");
-                if Path::new(&candidate).exists() {
-                    vlc_path = Some(candidate);
+                let dir = dir.trim();
+                if dir.is_empty() || !Path::new(dir).is_absolute() {
+                    continue;
+                }
+                let candidate = Path::new(dir).join("vlc.exe");
+                if candidate.is_file() {
+                    vlc_path = Some(candidate.to_string_lossy().into_owned());
                     break;
                 }
             }
@@ -799,6 +844,7 @@ fn open_in_spotify_sync(path: String, executable: Option<String>) -> Result<(), 
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_audio_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         let user_profile = std::env::var("USERPROFILE").unwrap_or_default();
@@ -924,8 +970,11 @@ fn find_executable(candidates: Vec<String>, exe_name: &str) -> Option<String> {
     let path_var = std::env::var("PATH").unwrap_or_default();
     path_var
         .split(';')
-        .map(|dir| format!("{dir}\\{exe_name}"))
-        .find(|candidate| Path::new(candidate).is_file())
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty() && Path::new(dir).is_absolute())
+        .map(|dir| Path::new(dir).join(exe_name))
+        .find(|candidate| candidate.is_file())
+        .map(|candidate| candidate.to_string_lossy().into_owned())
 }
 
 #[cfg(target_os = "windows")]
@@ -1711,6 +1760,7 @@ pub fn open_in_document_app(path: String, app: String) -> Result<(), String> {
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_allowed_external_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         match app.as_str() {
@@ -1770,6 +1820,7 @@ pub fn open_in_custom_app(path: String, executable: String) -> Result<(), String
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_allowed_external_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         let exe = PathBuf::from(&executable);
@@ -1798,6 +1849,7 @@ pub fn open_with_dialog(path: String) -> Result<(), String> {
     if !p.exists() {
         return Err("File does not exist".into());
     }
+    ensure_allowed_external_extension(&p)?;
     #[cfg(target_os = "windows")]
     {
         Command::new("rundll32.exe")
@@ -2077,4 +2129,55 @@ pub fn open_devtools(window: tauri::WebviewWindow) {
     window.open_devtools();
     #[cfg(not(debug_assertions))]
     let _ = window;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ensure_allowed_external_extension, ensure_audio_extension};
+    use std::path::Path;
+
+    #[test]
+    fn external_allowlist_permits_media_docs_comics_and_playlists() {
+        for name in [
+            "photo.jpg",
+            "vector.svg",
+            "clip.mp4",
+            "song.flac",
+            "doc.pdf",
+            "issue.cbz",
+            "queue.m3u8",
+        ] {
+            assert!(
+                ensure_allowed_external_extension(Path::new(name)).is_ok(),
+                "{name} should be allowed"
+            );
+        }
+    }
+
+    #[test]
+    fn external_allowlist_rejects_executables_and_scripts() {
+        for name in [
+            "run.exe",
+            "run.bat",
+            "run.cmd",
+            "run.ps1",
+            "link.lnk",
+            "script.vbs",
+            "page.html",
+            "noext",
+        ] {
+            assert!(
+                ensure_allowed_external_extension(Path::new(name)).is_err(),
+                "{name} should be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn spotify_check_allows_audio_only() {
+        assert!(ensure_audio_extension(Path::new("track.mp3")).is_ok());
+        assert!(ensure_audio_extension(Path::new("track.FLAC")).is_ok());
+        assert!(ensure_audio_extension(Path::new("movie.mp4")).is_err());
+        assert!(ensure_audio_extension(Path::new("run.exe")).is_err());
+    }
 }

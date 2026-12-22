@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::process::Command;
 
-use crate::constants::{BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, BROWSER_UNSUPPORTED_VIDEO_EXTS_RUST};
+use crate::constants::{
+    AUDIO_EXTS_RUST, BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, BROWSER_UNSUPPORTED_VIDEO_EXTS_RUST,
+    DOCUMENT_EXTS_RUST, IMAGE_EXTS_RUST, VIDEO_EXTS_RUST,
+};
 use crate::util::{
     ensure_safe_ffmpeg_output, ffmpeg_binary_path, ffmpeg_command, ffmpeg_version,
     ffprobe_binary_path, ffprobe_command, ffprobe_version, hardware_h264_encoders, hash_path_xxh3,
@@ -192,7 +195,8 @@ fn subtitle_filter(path: &Path) -> String {
     let normalized = path.to_string_lossy().replace('\\', "/");
     let escaped = normalized
         .replace(':', "\\:")
-        .replace('\'', "\\'")
+        .replace('\'', "'\\''")
+        .replace(';', "\\;")
         .replace(',', "\\,")
         .replace('[', "\\[")
         .replace(']', "\\]");
@@ -535,6 +539,20 @@ fn convert_audio_to_waveform_video_sync(
     );
     if custom_output.is_none() && !overwrite {
         output_path = unique_path(output_path)?;
+    } else {
+        if output_path == input {
+            return Err("Output path matches the source file".into());
+        }
+        if output_path.exists() {
+            if let (Ok(source), Ok(target)) = (
+                std::fs::canonicalize(&input),
+                std::fs::canonicalize(&output_path),
+            ) {
+                if source == target {
+                    return Err("Output path matches the source file".into());
+                }
+            }
+        }
     }
     ensure_safe_ffmpeg_output(&output_path)?;
 
@@ -591,8 +609,8 @@ fn convert_audio_to_waveform_video_sync(
         }
     }
 
-    // Step 2: Probe audio duration
-    let duration_ms: f64 = ffprobe_command()
+    // Step 2: Probe audio duration (FFmpeg out_time_ms is in microseconds)
+    let duration_us: f64 = ffprobe_command()
         .args([
             "-v",
             "error",
@@ -611,7 +629,7 @@ fn convert_audio_to_waveform_video_sync(
                     .trim()
                     .parse::<f64>()
                     .ok()
-                    .map(|s| s * 1000.0)
+                    .map(|s| s * 1_000_000.0)
             } else {
                 None
             }
@@ -671,22 +689,26 @@ fn convert_audio_to_waveform_video_sync(
             format!("Failed to start ffmpeg: {e}")
         })?;
 
-    let stderr_handle = child.stderr.take();
+    let stderr_thread = child.stderr.take().map(|mut s| {
+        std::thread::spawn(move || {
+            let mut buf = String::new();
+            let _ = std::io::Read::read_to_string(&mut s, &mut buf);
+            buf
+        })
+    });
 
     if let Some(stdout) = child.stdout.take() {
         let reader = std::io::BufReader::new(stdout);
         for line in reader.lines() {
             if let Ok(line) = line {
-                if line.starts_with("out_time_ms=") {
-                    if let Some(ms_str) = line.strip_prefix("out_time_ms=") {
-                        if let Ok(current_ms) = ms_str.trim().parse::<f64>() {
-                            let pct = if duration_ms > 0.0 {
-                                ((current_ms / duration_ms) * 100.0).min(99.0) as u32
-                            } else {
-                                0
-                            };
-                            let _ = app.emit("conversion-progress", pct);
-                        }
+                if let Some(us_str) = line.strip_prefix("out_time_ms=") {
+                    if let Ok(current_us) = us_str.trim().parse::<f64>() {
+                        let pct = if duration_us > 0.0 {
+                            ((current_us / duration_us) * 100.0).clamp(0.0, 99.0) as u32
+                        } else {
+                            0
+                        };
+                        let _ = app.emit("conversion-progress", pct);
                     }
                 }
             }
@@ -697,6 +719,9 @@ fn convert_audio_to_waveform_video_sync(
         let _ = fs::remove_file(&temp_image);
         format!("Failed to wait for ffmpeg: {e}")
     })?;
+    let stderr_output = stderr_thread
+        .and_then(|handle| handle.join().ok())
+        .unwrap_or_default();
 
     let _ = fs::remove_file(&temp_image);
 
@@ -704,15 +729,12 @@ fn convert_audio_to_waveform_video_sync(
         let _ = app.emit("conversion-progress", 100u32);
         Ok(output_path.to_string_lossy().to_string())
     } else {
-        let err_msg = stderr_handle
-            .and_then(|mut s| {
-                let mut buf = String::new();
-                let _ = std::io::Read::read_to_string(&mut s, &mut buf);
-                Some(buf)
-            })
-            .filter(|s: &String| !s.trim().is_empty())
-            .unwrap_or_else(|| "Conversion failed".to_string());
-        Err(err_msg.trim().to_string())
+        let err_msg = if stderr_output.trim().is_empty() {
+            "Conversion failed".to_string()
+        } else {
+            stderr_output.trim().to_string()
+        };
+        Err(err_msg)
     }
 }
 
@@ -864,7 +886,7 @@ fn read_registry_string(
     if status.0 != 0 || size == 0 {
         return None;
     }
-    let mut buffer = vec![0u16; (size as usize / 2).max(1)];
+    let mut buffer = vec![0u16; (size as usize).div_ceil(2).max(1)];
     let status = unsafe {
         RegGetValueW(
             hkey,
@@ -976,12 +998,42 @@ pub fn open_default_browser() -> Result<(), String> {
     }
 }
 
+fn browser_open_allowed(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    IMAGE_EXTS_RUST.contains(&ext.as_str())
+        || VIDEO_EXTS_RUST.contains(&ext.as_str())
+        || AUDIO_EXTS_RUST.contains(&ext.as_str())
+        || DOCUMENT_EXTS_RUST.contains(&ext.as_str())
+}
+
+#[cfg(target_os = "windows")]
+fn path_to_file_url(path: &str) -> String {
+    let encoded = path
+        .replace('%', "%25")
+        .replace('\\', "/")
+        .replace(' ', "%20")
+        .replace('#', "%23")
+        .replace('?', "%3F");
+    if let Some(unc) = encoded.strip_prefix("//") {
+        format!("file://{unc}")
+    } else {
+        format!("file:///{encoded}")
+    }
+}
+
 /// Open in browser
 #[tauri::command]
 pub async fn open_in_browser(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
     if !p.exists() {
         return Err("File does not exist".into());
+    }
+    if !browser_open_allowed(&p) {
+        return Err("FILE_TYPE_NOT_ALLOWED".into());
     }
 
     #[cfg(target_os = "windows")]
@@ -990,20 +1042,11 @@ pub async fn open_in_browser(path: String) -> Result<(), String> {
     let path_clone = path.clone();
     let converted = tauri::async_runtime::spawn_blocking(move || convert_for_browser(&path_clone))
         .await
-        .map_err(|e| format!("Thread join error: {e}"))?;
-    let open_path = match converted {
-        Ok(Some(ref c)) => c.as_str(),
-        _ => &path,
-    };
+        .map_err(|e| format!("Thread join error: {e}"))??;
+    let open_path = converted.as_deref().unwrap_or(&path);
     #[cfg(target_os = "windows")]
     {
-        let web_path = open_path
-            .replace('%', "%25")
-            .replace('\\', "/")
-            .replace(' ', "%20")
-            .replace('#', "%23")
-            .replace('?', "%3F");
-        let url = format!("file:///{}", web_path);
+        let url = path_to_file_url(open_path);
         Command::new(browser)
             .arg(url)
             .spawn()
@@ -1026,8 +1069,43 @@ pub async fn open_in_browser(path: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::build_convert_args;
+    use super::{browser_open_allowed, build_convert_args, subtitle_filter};
     use std::path::Path;
+
+    #[test]
+    fn subtitle_filter_escapes_apostrophes_and_semicolons() {
+        let path = Path::new(r"C:\subs\it's;test.srt");
+        assert_eq!(
+            subtitle_filter(path),
+            "subtitles='C\\:/subs/it'\\''s\\;test.srt'"
+        );
+    }
+
+    #[test]
+    fn browser_open_allowlist_blocks_active_documents_and_executables() {
+        assert!(browser_open_allowed(Path::new("photo.png")));
+        assert!(browser_open_allowed(Path::new("book.pdf")));
+        assert!(browser_open_allowed(Path::new("clip.mp4")));
+        assert!(browser_open_allowed(Path::new("song.mp3")));
+        assert!(!browser_open_allowed(Path::new("page.html")));
+        assert!(!browser_open_allowed(Path::new("page.htm")));
+        assert!(!browser_open_allowed(Path::new("vector.svg")));
+        assert!(!browser_open_allowed(Path::new("page.xhtml")));
+        assert!(!browser_open_allowed(Path::new("run.exe")));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn path_to_file_url_handles_drive_and_unc_paths() {
+        assert_eq!(
+            super::path_to_file_url(r"C:\Media\my file.pdf"),
+            "file:///C:/Media/my%20file.pdf"
+        );
+        assert_eq!(
+            super::path_to_file_url(r"\\server\share\my file.pdf"),
+            "file://server/share/my%20file.pdf"
+        );
+    }
 
     #[test]
     fn gif_conversion_is_capped_at_30s_15fps_720p() {

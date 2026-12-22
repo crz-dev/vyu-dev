@@ -27,14 +27,17 @@ export function createFolderWatcher(opts: {
 }) {
   let stopWatch: (() => void) | null = null;
   let lastStartedAt = 0;
+  let watchGen = 0;
 
   function stopWatching() {
+    watchGen++;
     stopWatch?.();
     stopWatch = null;
   }
 
   function startWatching(folderPath: string) {
     stopWatching();
+    watchGen++;
     lastStartedAt = Date.now();
     stopWatch = watchFolderChanges(folderPath, () => {
       // The watcher can report its own startup burst right after the initial
@@ -48,6 +51,7 @@ export function createFolderWatcher(opts: {
   }
 
   async function onFolderChanged(folderPath: string) {
+    const gen = watchGen;
     const prevPath = opts.getFilePath();
     const prevIndex = opts.getCurrentIndex();
 
@@ -57,6 +61,7 @@ export function createFolderWatcher(opts: {
         opts.getSortMode(),
         opts.getSortDesc(),
       );
+      if (gen !== watchGen || opts.getFilePath() !== prevPath) return;
 
       const stillHere = newList.indexOf(prevPath);
       if (stillHere !== -1) {

@@ -1,17 +1,31 @@
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::types::{FixResult, MediaKind};
-use crate::util::{ffmpeg_command, hash_path_xxh3, open_image_auto, unique_path};
+use crate::util::{
+    ensure_safe_ffmpeg_output, ffmpeg_command, hash_path_xxh3, open_image_auto, replace_with_temp,
+    unique_path,
+};
 
 fn fix_image(input: &Path, output: &Path) -> Result<(), String> {
     let img = open_image_auto(input).map_err(|e| format!("Failed to open image: {e}"))?;
-    img.save(output)
-        .map_err(|e| format!("Failed to save fixed image: {e}"))
+    let ext = output
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let result = if ext == "jfif" {
+        img.save_with_format(output, image::ImageFormat::Jpeg)
+    } else {
+        img.save(output)
+    };
+    result.map_err(|e| format!("Failed to save fixed image: {e}"))
 }
 
 fn fix_video_audio(input: &Path, output: &Path) -> Result<(), String> {
+    ensure_safe_ffmpeg_output(output)?;
     let remux = ffmpeg_command()
         .args([
             "-y",
@@ -57,11 +71,14 @@ fn fix_video_audio(input: &Path, output: &Path) -> Result<(), String> {
 }
 
 fn fix_document(input: &Path, output: &Path) -> Result<(), String> {
-    let bytes = fs::read(input).map_err(|e| format!("Failed to read document: {e}"))?;
-    if bytes.len() < 5 || &bytes[0..5] != b"%PDF-" {
+    let mut file = fs::File::open(input).map_err(|e| format!("Failed to read document: {e}"))?;
+    let mut header = [0u8; 5];
+    if file.read_exact(&mut header).is_err() || &header != b"%PDF-" {
         return Err("Not a valid PDF file (missing %PDF- header)".into());
     }
-    fs::write(output, &bytes).map_err(|e| format!("Failed to write fixed document: {e}"))
+    fs::copy(input, output)
+        .map(|_| ())
+        .map_err(|e| format!("Failed to write fixed document: {e}"))
 }
 
 #[tauri::command]
@@ -110,13 +127,7 @@ fn fix_media_sync(path: String, mode: String) -> Result<FixResult, String> {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
-        let tmp = std::env::temp_dir()
-            .join("Vyu-temp")
-            .join(format!("fix-{hash}.{ext}"));
-        if let Some(p) = tmp.parent() {
-            let _ = fs::create_dir_all(p);
-        }
-        tmp
+        parent.join(format!(".vyu-fix-{hash}.{ext}"))
     };
 
     let fix_result: Result<(), String> = if kind.is_image && !kind.is_ffmpeg_image && !kind.is_raw {
@@ -132,31 +143,14 @@ fn fix_media_sync(path: String, mode: String) -> Result<FixResult, String> {
     match fix_result {
         Ok(()) => {
             if mode == "replace" {
-                // Backup before replace
-                let stem = input.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
-                let backup = unique_path(
-                    input
-                        .parent()
-                        .unwrap_or_else(|| Path::new("."))
-                        .join(format!(".{stem}.bak")),
-                )?;
-                if let Err(e) = fs::rename(&input, &backup) {
+                if let Err(e) = replace_with_temp(&output_path, &input) {
                     let _ = fs::remove_file(&output_path);
                     return Ok(FixResult {
                         success: false,
                         output_path: String::new(),
-                        error: format!("Failed to backup original: {e}"),
+                        error: e,
                     });
                 }
-                if let Err(e) = fs::rename(&output_path, &input) {
-                    let _ = fs::rename(&backup, &input);
-                    return Ok(FixResult {
-                        success: false,
-                        output_path: String::new(),
-                        error: format!("Failed to replace original: {e}"),
-                    });
-                }
-                let _ = fs::remove_file(&backup);
                 Ok(FixResult {
                     success: true,
                     output_path: input.to_string_lossy().to_string(),

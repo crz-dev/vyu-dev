@@ -105,9 +105,11 @@ export function installSliderAnimations(): () => void {
   }
 
   function animateInput(input: HTMLInputElement, target: number) {
-    const start = input.valueAsNumber;
     const min = numberAttr(input.min, 0);
     const max = numberAttr(input.max, 100);
+    const start = Number.isFinite(input.valueAsNumber)
+      ? input.valueAsNumber
+      : min;
     const span = Math.max(1, max - min);
     const duration = 140 + Math.min(1, Math.abs(target - start) / span) * 120;
     let startedAt: number | null = null;

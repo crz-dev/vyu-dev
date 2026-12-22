@@ -120,28 +120,36 @@ pub fn clear_media_session(
 }
 
 fn run(app: AppHandle, hwnd: Option<isize>, rx: Receiver<SessionCommand>) {
+    const MAX_CREATE_ATTEMPTS: u32 = 5;
     let initialized = unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok();
     let mut session: Option<Session> = None;
-    let mut failed = false;
+    let mut create_failures = 0u32;
 
     while let Ok(command) = rx.recv() {
         match command {
             SessionCommand::Update(update) => {
-                if session.is_none() && !failed {
+                if session.is_none() && create_failures < MAX_CREATE_ATTEMPTS {
                     let hwnd = hwnd.or_else(|| {
                         app.get_webview_window("main")
                             .and_then(|window| window.hwnd().ok())
                             .map(|hwnd| hwnd.0 as isize)
                     });
                     match hwnd.map(|hwnd| create_session(&app, hwnd)) {
-                        Some(Ok(created)) => session = Some(created),
+                        Some(Ok(created)) => {
+                            session = Some(created);
+                            create_failures = 0;
+                        }
                         Some(Err(e)) => {
-                            failed = true;
-                            eprintln!("Media session unavailable: {e}");
+                            create_failures += 1;
+                            if create_failures == 1 || create_failures == MAX_CREATE_ATTEMPTS {
+                                eprintln!("Media session unavailable: {e}");
+                            }
                         }
                         None => {
-                            failed = true;
-                            eprintln!("Media session unavailable: no main window handle");
+                            create_failures += 1;
+                            if create_failures == 1 || create_failures == MAX_CREATE_ATTEMPTS {
+                                eprintln!("Media session unavailable: no main window handle");
+                            }
                         }
                     }
                 }
@@ -296,31 +304,25 @@ fn apply_update(session: &mut Session, update: &MediaSessionUpdate) -> windows::
         let _ = updater.ClearAll();
     }
 
-    if update.media_type == "video" {
-        updater.SetType(MediaPlaybackType::Video)?;
-        let properties = updater.VideoProperties()?;
-        properties.SetTitle(&HSTRING::from(update.title.as_str()))?;
-        if !update.artist.is_empty() {
-            properties.SetSubtitle(&HSTRING::from(update.artist.as_str()))?;
-        }
-    } else {
-        updater.SetType(MediaPlaybackType::Music)?;
-        let properties = updater.MusicProperties()?;
-        properties.SetTitle(&HSTRING::from(update.title.as_str()))?;
-        if !update.artist.is_empty() {
-            properties.SetArtist(&HSTRING::from(update.artist.as_str()))?;
-        }
-        if !update.album.is_empty() {
-            properties.SetAlbumTitle(&HSTRING::from(update.album.as_str()))?;
-        }
-    }
+    write_metadata(&updater, update)?;
 
     if let Some(path) = next_thumbnail {
         if thumbnail_changed {
-            let _ = apply_thumbnail(&updater, path);
+            match apply_thumbnail(&updater, path) {
+                Ok(()) => {
+                    session.thumbnail_path = Some(path.to_string());
+                }
+                Err(_) => {
+                    // Clear stale artwork from the previous track and re-apply metadata.
+                    let _ = updater.ClearAll();
+                    write_metadata(&updater, update)?;
+                    session.thumbnail_path = None;
+                }
+            }
         }
+    } else {
+        session.thumbnail_path = None;
     }
-    session.thumbnail_path = update.thumbnail_path.clone();
 
     updater.Update()?;
 
@@ -342,6 +344,31 @@ fn apply_update(session: &mut Session, update: &MediaSessionUpdate) -> windows::
     timeline.SetPosition(ticks(position))?;
     controls.UpdateTimelineProperties(&timeline)?;
 
+    Ok(())
+}
+
+fn write_metadata(
+    updater: &windows::Media::SystemMediaTransportControlsDisplayUpdater,
+    update: &MediaSessionUpdate,
+) -> windows::core::Result<()> {
+    if update.media_type == "video" {
+        updater.SetType(MediaPlaybackType::Video)?;
+        let properties = updater.VideoProperties()?;
+        properties.SetTitle(&HSTRING::from(update.title.as_str()))?;
+        if !update.artist.is_empty() {
+            properties.SetSubtitle(&HSTRING::from(update.artist.as_str()))?;
+        }
+    } else {
+        updater.SetType(MediaPlaybackType::Music)?;
+        let properties = updater.MusicProperties()?;
+        properties.SetTitle(&HSTRING::from(update.title.as_str()))?;
+        if !update.artist.is_empty() {
+            properties.SetArtist(&HSTRING::from(update.artist.as_str()))?;
+        }
+        if !update.album.is_empty() {
+            properties.SetAlbumTitle(&HSTRING::from(update.album.as_str()))?;
+        }
+    }
     Ok(())
 }
 

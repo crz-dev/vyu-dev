@@ -509,7 +509,8 @@ pub(crate) fn write_cdda_wav_range(
     length: u64,
     out: &mut impl Write,
 ) -> io::Result<()> {
-    let data_len = (track.sectors as u64 * CD_SECTOR_BYTES) as u32;
+    let data_len = u32::try_from(track.sectors as u64 * CD_SECTOR_BYTES)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "CDDA track exceeds WAV size limit"))?;
     let header = wav_header(data_len);
     let mut remaining = length;
     let mut offset = start;
@@ -647,12 +648,14 @@ fn parse_mpls(data: &[u8]) -> Option<Vec<PlayItem>> {
         Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
     };
     let playlist_start = read_u32(8)? as usize;
-    if playlist_start + 10 > data.len() {
+    let Some(mut offset) = playlist_start.checked_add(10) else {
+        return None;
+    };
+    if offset > data.len() {
         return None;
     }
     let item_count =
         u16::from_be_bytes([data[playlist_start + 6], data[playlist_start + 7]]) as usize;
-    let mut offset = playlist_start + 10;
     let mut items = Vec::new();
     for _ in 0..item_count {
         if offset + 2 > data.len() {
@@ -1052,7 +1055,7 @@ fn probe_codecs(path: &Path) -> CodecInfo {
 fn escape_concat_path(path: &Path) -> String {
     path.to_string_lossy()
         .replace('\\', "/")
-        .replace('\'', "\\'")
+        .replace('\'', "'\\''")
 }
 
 fn title_fingerprint(letter: char, disc: &DiscPath, files: &[PathBuf]) -> String {
@@ -1439,7 +1442,7 @@ mod tests {
     fn escapes_concat_paths() {
         assert_eq!(
             escape_concat_path(Path::new("C:\\Movies\\It's Here\\VTS_01_1.VOB")),
-            "C:/Movies/It\\'s Here/VTS_01_1.VOB"
+            "C:/Movies/It'\\''s Here/VTS_01_1.VOB"
         );
     }
 }

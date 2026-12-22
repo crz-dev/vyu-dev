@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -28,6 +28,11 @@ const FTP_IO_TIMEOUT: Duration = Duration::from_secs(20);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const RELAY_START_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_DIRECTORY_ENTRIES: usize = 5000;
+const MAX_FTP_LINE_BYTES: usize = 16 * 1024;
+const MAX_FTP_MULTILINE_LINES: usize = 256;
+const MAX_FTP_LIST_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_HTTP_LINE_BYTES: usize = 8 * 1024;
+const MAX_HTTP_HEADERS: usize = 64;
 /// The loopback server only feeds one app, so a small fixed pool is enough.
 /// Excess connections are closed instead of spawning unbounded threads.
 const MAX_CONCURRENT_CONNECTIONS: usize = 8;
@@ -113,8 +118,23 @@ struct StreamSession {
     dir: PathBuf,
 }
 
+impl Drop for StreamSession {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
 struct RecordingSession {
     child: Child,
+}
+
+impl Drop for RecordingSession {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 #[derive(Clone)]
@@ -412,17 +432,125 @@ fn parse_smb(url: &NetworkUrl) -> Result<SmbLocation, String> {
     parse_smb_with(url, None)
 }
 
+fn is_safe_smb_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment != "."
+        && segment != ".."
+        && !segment.contains(['\\', '/', '\0'])
+}
+
+fn is_safe_hls_filename(file: &str) -> bool {
+    !file.is_empty()
+        && file != "."
+        && file != ".."
+        && file
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+fn validate_recording_url(raw: &str) -> Result<(), String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.starts_with('-') {
+        return Err("Invalid recording stream URL".to_string());
+    }
+    if trimmed.bytes().any(|b| b == 0 || b == b'\r' || b == b'\n') {
+        return Err("Invalid recording stream URL".to_string());
+    }
+    let parsed = split_network_url(trimmed)?;
+    if !matches!(
+        parsed.scheme.as_str(),
+        "rtsp" | "rtsps" | "rtmp" | "rtmps" | "udp" | "rtp" | "http" | "https"
+    ) {
+        return Err(format!("Unsupported recording protocol: {}", parsed.scheme));
+    }
+    Ok(())
+}
+
+fn read_line_capped(reader: &mut impl BufRead, max_bytes: usize) -> io::Result<Option<String>> {
+    let mut buf = Vec::new();
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            return Ok(Some(String::from_utf8_lossy(&buf).into_owned()));
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            let take = pos + 1;
+            if buf.len().saturating_add(take) > max_bytes {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "line exceeds maximum allowed length",
+                ));
+            }
+            buf.extend_from_slice(&available[..take]);
+            reader.consume(take);
+            return Ok(Some(String::from_utf8_lossy(&buf).into_owned()));
+        }
+        let len = available.len();
+        if buf.len().saturating_add(len) > max_bytes {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "line exceeds maximum allowed length",
+            ));
+        }
+        buf.extend_from_slice(available);
+        reader.consume(len);
+    }
+}
+
+fn parse_pasv_endpoint(text: &str) -> Result<(Ipv4Addr, u16), String> {
+    let start = text
+        .find('(')
+        .ok_or_else(|| "FTP server sent an invalid passive response".to_string())?;
+    let end = text
+        .rfind(')')
+        .ok_or_else(|| "FTP server sent an invalid passive response".to_string())?;
+    if end <= start + 1 {
+        return Err("FTP server sent an invalid passive response".to_string());
+    }
+    let parts: Vec<u8> = text[start + 1..end]
+        .split(',')
+        .map(|part| part.trim().parse::<u8>())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "FTP server sent an invalid passive address".to_string())?;
+    if parts.len() != 6 {
+        return Err("FTP server sent an invalid passive address".to_string());
+    }
+    let ip = Ipv4Addr::new(parts[0], parts[1], parts[2], parts[3]);
+    let port = (parts[4] as u16) * 256 + (parts[5] as u16);
+    if port == 0 {
+        return Err("FTP server sent an invalid passive port".to_string());
+    }
+    Ok((ip, port))
+}
+
+fn validate_pasv_peer(data_ip: Ipv4Addr, control_ip: IpAddr) -> Result<(), String> {
+    match control_ip {
+        IpAddr::V4(ctrl) if data_ip == ctrl => Ok(()),
+        IpAddr::V6(ctrl) if ctrl.to_ipv4_mapped() == Some(data_ip) => Ok(()),
+        _ => Err("FTP server passive address does not match control host".to_string()),
+    }
+}
+
 fn parse_smb_with(
     url: &NetworkUrl,
     stored: Option<&(String, String)>,
 ) -> Result<SmbLocation, String> {
     let (credentials, host, _) = split_authority(&url.authority);
+    if !is_safe_smb_segment(&host) {
+        return Err("SMB address contains an invalid server name".to_string());
+    }
     let segments: Vec<String> = url
         .path
         .split('/')
         .filter(|segment| !segment.is_empty())
         .map(percent_decode)
         .collect();
+    if segments.iter().any(|segment| !is_safe_smb_segment(segment)) {
+        return Err("SMB address contains an invalid path segment".to_string());
+    }
     let share = segments
         .first()
         .cloned()
@@ -597,34 +725,43 @@ impl FtpClient {
     }
 
     fn read_response(&mut self) -> Result<(u16, String), String> {
-        let mut line = String::new();
-        self.reader
-            .read_line(&mut line)
-            .map_err(|error| format!("FTP read failed: {error}"))?;
-        if line.len() < 3 {
+        let line = read_line_capped(&mut self.reader, MAX_FTP_LINE_BYTES)
+            .map_err(|error| format!("FTP read failed: {error}"))?
+            .ok_or_else(|| "FTP server sent an empty response".to_string())?;
+        let bytes = line.as_bytes();
+        if bytes.len() < 3 {
             return Err("FTP server sent an empty response".to_string());
         }
-        let code = line[..3]
-            .parse::<u16>()
-            .map_err(|_| "FTP server sent an invalid response".to_string())?;
+        let code_bytes = [bytes[0], bytes[1], bytes[2]];
+        if !code_bytes.iter().all(|b| b.is_ascii_digit()) {
+            return Err("FTP server sent an invalid response".to_string());
+        }
+        let code = ((code_bytes[0] - b'0') as u16) * 100
+            + ((code_bytes[1] - b'0') as u16) * 10
+            + (code_bytes[2] - b'0') as u16;
         let mut text = line.get(4..).unwrap_or("").trim_end().to_string();
-        let multiline = line.as_bytes().get(3) == Some(&b'-');
+        let multiline = bytes.get(3) == Some(&b'-');
         if multiline {
-            loop {
-                let mut next = String::new();
-                self.reader
-                    .read_line(&mut next)
-                    .map_err(|error| format!("FTP read failed: {error}"))?;
-                if next.is_empty() {
+            let mut terminated = false;
+            for _ in 0..MAX_FTP_MULTILINE_LINES {
+                let Some(next) = read_line_capped(&mut self.reader, MAX_FTP_LINE_BYTES)
+                    .map_err(|error| format!("FTP read failed: {error}"))?
+                else {
+                    terminated = true;
                     break;
-                }
-                if next.len() >= 4
-                    && next.as_bytes().get(3) == Some(&b' ')
-                    && next[..3] == line[..3]
+                };
+                let next_bytes = next.as_bytes();
+                if next_bytes.len() >= 4
+                    && next_bytes[3] == b' '
+                    && next_bytes[..3] == code_bytes[..]
                 {
                     text = next.get(4..).unwrap_or("").trim_end().to_string();
+                    terminated = true;
                     break;
                 }
+            }
+            if !terminated {
+                return Err("FTP server sent too many response lines".to_string());
             }
         }
         Ok((code, text))
@@ -635,29 +772,15 @@ impl FtpClient {
         if code != 227 {
             return Err(format!("FTP server rejected passive mode ({code})"));
         }
-        let start = text
-            .find('(')
-            .ok_or_else(|| "FTP server sent an invalid passive response".to_string())?;
-        let end = text
-            .rfind(')')
-            .ok_or_else(|| "FTP server sent an invalid passive response".to_string())?;
-        let numbers: Vec<u16> = text[start + 1..end]
-            .split(',')
-            .filter_map(|part| part.trim().parse::<u16>().ok())
-            .collect();
-        if numbers.len() != 6 {
-            return Err("FTP server sent an invalid passive address".to_string());
-        }
-        let host = format!(
-            "{}.{}.{}.{}",
-            numbers[0], numbers[1], numbers[2], numbers[3]
-        );
-        let port = numbers[4] * 256 + numbers[5];
-        let address = (host.as_str(), port)
-            .to_socket_addrs()
-            .map_err(|error| format!("Could not resolve FTP data host: {error}"))?
-            .next()
-            .ok_or_else(|| "Could not resolve FTP data host".to_string())?;
+        let (ip, port) = parse_pasv_endpoint(&text)?;
+        let peer_ip = self
+            .reader
+            .get_ref()
+            .peer_addr()
+            .map_err(|error| format!("Could not inspect FTP control connection: {error}"))?
+            .ip();
+        validate_pasv_peer(ip, peer_ip)?;
+        let address = SocketAddr::from((ip, port));
         let stream = TcpStream::connect_timeout(&address, FTP_CONNECT_TIMEOUT)
             .map_err(|error| format!("Could not connect to FTP data channel: {error}"))?;
         let _ = stream.set_read_timeout(Some(FTP_IO_TIMEOUT));
@@ -665,7 +788,7 @@ impl FtpClient {
     }
 
     fn list_once(&mut self, path: &str) -> Result<Vec<FtpEntry>, String> {
-        let mut data = self.passive()?;
+        let data = self.passive()?;
         let command = if path.is_empty() {
             "LIST".to_string()
         } else {
@@ -676,9 +799,9 @@ impl FtpClient {
             return Err(format!("FTP listing failed ({code})"));
         }
         let mut raw = Vec::new();
-        data.read_to_end(&mut raw)
+        data.take(MAX_FTP_LIST_BYTES)
+            .read_to_end(&mut raw)
             .map_err(|error| format!("FTP listing read failed: {error}"))?;
-        drop(data);
         let _ = self.read_response();
         let text = String::from_utf8_lossy(&raw);
         Ok(text
@@ -939,6 +1062,7 @@ fn resolve_source(inner: &Arc<Mutex<NetworkInner>>, raw: &str) -> Result<Network
         }
         "ftps" | "sftp" | "sftps" => Err("Encrypted FTP (FTPS/SFTP) is not supported".to_string()),
         "rtsp" | "rtsps" | "rtmp" | "rtmps" | "udp" | "rtp" => {
+            validate_recording_url(raw)?;
             let codecs = probe_stream(raw)?;
             if !codecs.has_video && !codecs.has_audio {
                 return Err("The stream has no audio or video".to_string());
@@ -1193,6 +1317,8 @@ fn start_relay(
         }
     }
     if !ready {
+        let _ = child.kill();
+        let _ = child.wait();
         let detail = fs::read_to_string(&log_path).unwrap_or_default();
         let _ = fs::remove_dir_all(&dir);
         let detail = detail.trim();
@@ -1208,9 +1334,11 @@ fn start_relay(
         child,
         dir: dir.clone(),
     };
-    if let Ok(mut guard) = inner.lock() {
-        guard.streams.insert(session_id.clone(), session);
-    }
+    let mut guard = inner
+        .lock()
+        .map_err(|_| "Network state is unavailable".to_string())?;
+    guard.streams.insert(session_id.clone(), session);
+    drop(guard);
     let playback_url = format!("http://127.0.0.1:{port}/hls/{session_id}/index.m3u8");
     Ok((session_id, playback_url))
 }
@@ -1257,6 +1385,9 @@ fn start_recording(
     url: &str,
     output: &Path,
 ) -> Result<(), String> {
+    validate_recording_url(url)?;
+    crate::util::ensure_safe_ffmpeg_output(output)?;
+
     let busy = inner
         .lock()
         .map_err(|_| "Network state is unavailable".to_string())?
@@ -1298,9 +1429,14 @@ fn start_recording(
         return Err("Could not record the stream".to_string());
     }
 
-    let mut guard = inner
-        .lock()
-        .map_err(|_| "Network state is unavailable".to_string())?;
+    let mut guard = match inner.lock() {
+        Ok(guard) => guard,
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Network state is unavailable".to_string());
+        }
+    };
     if guard.recording.is_some() {
         let _ = child.kill();
         let _ = child.wait();
@@ -1428,19 +1564,25 @@ fn serve_connection(mut stream: TcpStream, inner: &Arc<Mutex<NetworkInner>>) -> 
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(60)));
     let mut reader = BufReader::new(stream.try_clone()?);
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line)? == 0 {
+    let Some(request_line) = read_line_capped(&mut reader, MAX_HTTP_LINE_BYTES)? else {
         return Ok(());
-    }
+    };
     let mut headers = HashMap::new();
+    let mut header_count = 0usize;
     loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line)? == 0 {
+        let Some(line) = read_line_capped(&mut reader, MAX_HTTP_LINE_BYTES)? else {
             break;
-        }
+        };
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
             break;
+        }
+        header_count += 1;
+        if header_count > MAX_HTTP_HEADERS {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "too many HTTP headers",
+            ));
         }
         if let Some((key, value)) = trimmed.split_once(':') {
             headers.insert(key.trim().to_ascii_lowercase(), value.trim().to_string());
@@ -1478,7 +1620,7 @@ fn serve_connection(mut stream: TcpStream, inner: &Arc<Mutex<NetworkInner>>) -> 
             let Some(dir) = dir else {
                 return write_head(&mut stream, &request, 404, "text/plain", 0, &[]);
             };
-            if file.contains("..") || file.contains('\\') || file.contains('/') {
+            if !is_safe_hls_filename(file) {
                 return write_head(&mut stream, &request, 400, "text/plain", 0, &[]);
             }
             let path = dir.join(file);
@@ -1623,6 +1765,14 @@ fn serve_ftp(stream: &mut TcpStream, request: &Request, location: &FtpLocation) 
     if range.is_some() {
         extra.push(("Content-Range", content_range.as_str()));
     }
+    let client = if request.method != "HEAD" && body_length > 0 {
+        match FtpClient::connect(location) {
+            Ok(client) => Some(client),
+            Err(_) => return write_head(stream, request, 502, "text/plain", 0, &[]),
+        }
+    } else {
+        None
+    };
     write_head(
         stream,
         request,
@@ -1631,19 +1781,14 @@ fn serve_ftp(stream: &mut TcpStream, request: &Request, location: &FtpLocation) 
         body_length,
         &extra,
     )?;
-    if request.method == "HEAD" || body_length == 0 {
-        return Ok(());
-    }
-    let client = FtpClient::connect(location);
-    let Ok(mut client) = client else {
-        return Ok(());
-    };
-    if client
-        .retrieve(&location.path, start, body_length, stream)
-        .is_err()
-    {
-        // Headers are already on the wire; closing the socket is the only
-        // signal left for a mid-stream failure.
+    if let Some(mut client) = client {
+        if client
+            .retrieve(&location.path, start, body_length, stream)
+            .is_err()
+        {
+            // Headers are already on the wire; closing the socket is the only
+            // signal left for a mid-stream failure.
+        }
     }
     Ok(())
 }
@@ -1753,11 +1898,15 @@ fn write_head(
         403 => "Forbidden",
         404 => "Not Found",
         416 => "Range Not Satisfiable",
+        502 => "Bad Gateway",
         _ => "Error",
     };
     let mut head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {content_length}\r\nConnection: close\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\nAccept-Ranges: bytes\r\n"
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {content_length}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\nAccept-Ranges: bytes\r\n"
     );
+    if content_type == "image/svg+xml" {
+        head.push_str("Content-Security-Policy: sandbox\r\n");
+    }
     if let Some(origin) = &request.allow_origin {
         head.push_str(&format!(
             "Access-Control-Allow-Origin: {origin}\r\nVary: Origin\r\n"
@@ -2064,6 +2213,110 @@ mod tests {
         let url = split_network_url("smb://nas/media/Movies/Clip.mkv").unwrap();
         let location = parse_smb(&url).unwrap();
         assert_eq!(location.unc(), "\\\\nas\\media\\Movies\\Clip.mkv");
+    }
+
+    #[test]
+    fn smb_rejects_traversal_and_invalid_segments() {
+        for bad in [
+            "smb://nas/../secret/a.mkv",
+            "smb://nas/share/../secret.mkv",
+            "smb://nas/share/%2e%2e/secret.mkv",
+            "smb://nas/share/./clip.mkv",
+            "smb://nas/share/a%5cb.mkv",
+            "smb://nas/share/a%2fb.mkv",
+            "smb://nas/share/a%00b.mkv",
+            "smb://../share/clip.mkv",
+            "smb://./share/clip.mkv",
+        ] {
+            let url = split_network_url(bad).unwrap();
+            assert!(parse_smb(&url).is_err(), "{bad} should be rejected");
+        }
+    }
+
+    #[test]
+    fn parses_and_validates_ftp_pasv_endpoints() {
+        assert_eq!(
+            parse_pasv_endpoint("Entering Passive Mode (192,168,1,10,195,149)").unwrap(),
+            (Ipv4Addr::new(192, 168, 1, 10), 195 * 256 + 149)
+        );
+        for bad in [
+            "no parens here",
+            "inverted )( parens",
+            "empty ()",
+            "(1,2,3,4,5)",
+            "(1,2,3,4,5,6,7)",
+            "(256,0,0,1,10,20)",
+            "(127,0,0,1,bad,20)",
+            "(127,0,0,1,0,0)",
+            "(127,bad,0,0,1,10,20)",
+        ] {
+            assert!(parse_pasv_endpoint(bad).is_err(), "{bad} should fail");
+        }
+
+        assert!(validate_pasv_peer(
+            Ipv4Addr::new(192, 168, 1, 10),
+            IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10))
+        )
+        .is_ok());
+        assert!(validate_pasv_peer(
+            Ipv4Addr::new(127, 0, 0, 1),
+            IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))
+        )
+        .is_ok());
+        assert!(validate_pasv_peer(
+            Ipv4Addr::new(127, 0, 0, 1),
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 5))
+        )
+        .is_err());
+        assert!(validate_pasv_peer(
+            Ipv4Addr::new(169, 254, 169, 254),
+            IpAddr::V4(Ipv4Addr::new(203, 0, 113, 5))
+        )
+        .is_err());
+        assert!(validate_pasv_peer(
+            Ipv4Addr::new(192, 168, 1, 10),
+            IpAddr::V6(Ipv4Addr::new(192, 168, 1, 10).to_ipv6_mapped())
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn validates_recording_stream_urls() {
+        for good in [
+            "rtsp://cam.local/stream1",
+            "rtsps://cam.local/live",
+            "rtmp://host/app/key",
+            "rtmps://host/app/key",
+            "udp://239.0.0.1:1234",
+            "rtp://239.0.0.1:5004",
+            "http://example.com/live.m3u8",
+            "https://example.com/live.m3u8",
+        ] {
+            assert!(validate_recording_url(good).is_ok(), "{good} should be allowed");
+        }
+        for bad in [
+            "",
+            "-i file:///etc/passwd",
+            "file:///C:/secret.mp4",
+            "concat:a.mp4|b.mp4",
+            "subfile://C:/secret.mp4",
+            "ftp://nas/movie.mkv",
+            "rtsp://cam.local/a\r\nb",
+        ] {
+            assert!(validate_recording_url(bad).is_err(), "{bad} should be rejected");
+        }
+    }
+
+    #[test]
+    fn hls_filename_rejects_drive_prefix_and_traversal() {
+        assert!(is_safe_hls_filename("index.m3u8"));
+        assert!(is_safe_hls_filename("seg00001.ts"));
+        assert!(!is_safe_hls_filename(""));
+        assert!(!is_safe_hls_filename("."));
+        assert!(!is_safe_hls_filename(".."));
+        assert!(!is_safe_hls_filename("C:evil.ts"));
+        assert!(!is_safe_hls_filename("a/b.ts"));
+        assert!(!is_safe_hls_filename("a\\b.ts"));
     }
 
     #[test]

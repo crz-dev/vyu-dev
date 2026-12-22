@@ -148,10 +148,26 @@ pub async fn batch_stat(paths: Vec<String>) -> Result<Vec<BatchStatItem>, String
     Ok(items)
 }
 
+fn delete_or_trash_target(path: &str) -> Result<PathBuf, String> {
+    let raw = PathBuf::from(path);
+    let meta = fs::symlink_metadata(&raw).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            "File does not exist".to_string()
+        } else {
+            format!("Failed to inspect file: {e}")
+        }
+    })?;
+    if meta.file_type().is_symlink() {
+        Ok(raw)
+    } else {
+        canonicalize_path(path)
+    }
+}
+
 #[tauri::command]
 pub async fn delete_file(path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let p = canonicalize_path(&path)?;
+        let p = delete_or_trash_target(&path)?;
         std::fs::remove_file(&p).map_err(|e| format!("Failed to delete file: {e}"))
     })
     .await
@@ -311,7 +327,7 @@ pub async fn move_file_unique(source: String, output_dir: String) -> Result<Stri
 #[tauri::command]
 pub async fn trash_file(path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let p = canonicalize_path(&path)?;
+        let p = delete_or_trash_target(&path)?;
         trash_file_inner(&p)
     })
     .await
@@ -372,9 +388,9 @@ fn trash_file_inner(_p: &std::path::Path) -> Result<(), String> {
 #[tauri::command]
 pub fn show_in_explorer(path: String) -> Result<(), String> {
     let p = canonicalize_path(&path)?;
-    let path_str = p.to_string_lossy().to_string();
     #[cfg(target_os = "windows")]
     {
+        let path_str = strip_verbatim_prefix(&p).to_string_lossy().to_string();
         std::process::Command::new("explorer")
             .args(["/select,", &path_str])
             .spawn()
@@ -382,6 +398,7 @@ pub fn show_in_explorer(path: String) -> Result<(), String> {
     }
     #[cfg(target_os = "macos")]
     {
+        let path_str = p.to_string_lossy().to_string();
         std::process::Command::new("open")
             .args(["-R", &path_str])
             .spawn()
@@ -408,7 +425,7 @@ pub fn open_directory(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("explorer")
-            .arg(dir)
+            .arg(strip_verbatim_prefix(&dir))
             .spawn()
             .map_err(|e| e.to_string())?;
     }
@@ -576,17 +593,26 @@ pub async fn write_temp_file(data_base64: String, ext: String) -> Result<String,
         .map_err(|e| format!("Thread join error: {e}"))?
 }
 
+const MAX_TEMP_FILE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_TEMP_FILE_BASE64_BYTES: u64 = (MAX_TEMP_FILE_BYTES / 3 + 1) * 4;
+static TEMP_FILE_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn allowed_temp_extension(ext: &str) -> bool {
-    ext == "svg"
-        || IMAGE_EXTS_RUST.contains(&ext)
+    IMAGE_EXTS_RUST.contains(&ext)
         || VIDEO_EXTS_RUST.contains(&ext)
         || AUDIO_EXTS_RUST.contains(&ext)
 }
 
 fn write_temp_file_sync(data_base64: String, ext: String) -> Result<String, String> {
+    if data_base64.len() as u64 > MAX_TEMP_FILE_BASE64_BYTES {
+        return Err("Clipboard file exceeds the maximum allowed size".into());
+    }
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_base64.as_bytes())
         .map_err(|e| format!("Failed to decode clipboard data: {e}"))?;
+    if bytes.len() as u64 > MAX_TEMP_FILE_BYTES {
+        return Err("Clipboard file exceeds the maximum allowed size".into());
+    }
     let clean_ext: String = ext
         .chars()
         .filter(|c| c.is_ascii_alphanumeric())
@@ -607,9 +633,10 @@ fn write_temp_file_sync(data_base64: String, ext: String) -> Result<String, Stri
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
+    let counter = TEMP_FILE_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let name = format!(
-        "vyu-paste-{}.{}",
-        hash_path_xxh3(&format!("{nanos}:{ext}")),
+        "vyu-paste-{}-{counter}.{}",
+        hash_path_xxh3(&format!("{nanos}:{counter}:{ext}")),
         ext
     );
     let path = dir.join(name);
@@ -651,10 +678,10 @@ mod tests {
 
     #[test]
     fn pasted_files_keep_media_extensions_only() {
-        for ext in ["png", "jpg", "webp", "svg", "mp4", "mkv", "mp3", "flac"] {
+        for ext in ["png", "jpg", "webp", "mp4", "mkv", "mp3", "flac"] {
             assert!(allowed_temp_extension(ext), "{ext} should be allowed");
         }
-        for ext in ["exe", "bat", "cmd", "ps1", "scr", "lnk", ""] {
+        for ext in ["svg", "exe", "bat", "cmd", "ps1", "scr", "lnk", ""] {
             assert!(!allowed_temp_extension(ext), "{ext} should be rejected");
         }
     }

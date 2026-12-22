@@ -401,7 +401,12 @@ fn write_image(
     if width == 0 || height == 0 {
         return Ok(None);
     }
-    let expected = width as usize * height as usize * 4;
+    let Some(expected) = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+    else {
+        return Ok(None);
+    };
     if rgba.len() < expected {
         return Ok(None);
     }

@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
@@ -11,15 +11,24 @@ use crate::constants::{
     REMUX_VIDEO_EXTS_RUST,
 };
 use crate::util::{
-    check_cache, ffmpeg_command, flatten_alpha_over_black, hash_path_xxh3, open_image_auto,
+    check_cache, ffmpeg_command, flatten_alpha_over_black, hash_path_xxh3, is_jpeg_file,
+    open_image_auto,
 };
 use crate::types::ThumbState;
 
 const DISPLAY_CACHE_MAX: u64 = 2 * 1024 * 1024 * 1024;
 const EVICTION_MARGIN: u64 = 50 * 1024 * 1024;
-static DISPLAY_CACHE_USED: AtomicU64 = AtomicU64::new(0);
+static DISPLAY_CACHE_USED: AtomicU64 = AtomicU64::new(u64::MAX);
+static DISPLAY_CACHE_EVICTING: AtomicBool = AtomicBool::new(false);
 static PREPARE_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 static PINNED_DISPLAY_FILES: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+
+struct EvictionGuard(&'static AtomicBool);
+impl Drop for EvictionGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 fn pinned_display_files() -> &'static Mutex<HashSet<PathBuf>> {
     PINNED_DISPLAY_FILES.get_or_init(|| Mutex::new(HashSet::new()))
@@ -106,11 +115,30 @@ pub(crate) fn clear_display_caches(app: &tauri::AppHandle) -> u64 {
 }
 
 pub(crate) fn record_display_cache_write(written_bytes: u64, cache_dir: &Path) {
-    let prev = DISPLAY_CACHE_USED.fetch_add(written_bytes, Ordering::AcqRel);
-    let new_val = prev.wrapping_add(written_bytes);
-    if new_val > DISPLAY_CACHE_MAX + EVICTION_MARGIN {
+    let current = DISPLAY_CACHE_USED.load(Ordering::Acquire);
+    let new_val = if current == u64::MAX {
+        let actual = compute_display_cache_size(cache_dir);
+        let _ = DISPLAY_CACHE_USED.compare_exchange(
+            u64::MAX,
+            actual,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+        actual
+    } else {
+        DISPLAY_CACHE_USED
+            .fetch_add(written_bytes, Ordering::AcqRel)
+            .saturating_add(written_bytes)
+    };
+    if new_val > DISPLAY_CACHE_MAX + EVICTION_MARGIN
+        && DISPLAY_CACHE_EVICTING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        let guard = EvictionGuard(&DISPLAY_CACHE_EVICTING);
         let dir = cache_dir.to_path_buf();
-        let _ = std::thread::spawn(move || {
+        let _ = std::thread::Builder::new().spawn(move || {
+            let _guard = guard;
             let actual = compute_display_cache_size(&dir);
             DISPLAY_CACHE_USED.store(actual, Ordering::SeqCst);
             if actual > DISPLAY_CACHE_MAX {
@@ -144,7 +172,7 @@ fn commit_prepared_file(temp: &Path, cached: &Path, cache_dir: &Path) -> Result<
 fn is_display_cache_entry(path: &Path) -> bool {
     matches!(
         path.extension().and_then(|e| e.to_str()).unwrap_or_default(),
-        "jpg" | "mp4" | "webm" | "m4a" | "png" | "vtt" | "json"
+        "jpg" | "mp4" | "webm" | "m4a" | "png" | "vtt" | "ass" | "json"
     )
 }
 
@@ -247,22 +275,31 @@ pub async fn prepare_display_image(
 
     tauri::async_runtime::spawn_blocking(move || {
         if is_ffmpeg {
-            let status = ffmpeg_command()
-                .args([
+            let temp_str = temp_clone.to_string_lossy();
+            let out = crate::util::run_ffmpeg(
+                &[
                     "-y",
                     "-hide_banner",
                     "-loglevel",
                     "error",
                     "-i",
                     &path_clone,
+                    "-frames:v",
+                    "1",
+                    "-c:v",
+                    "mjpeg",
                     "-q:v",
                     "4",
-                    &temp_clone.to_string_lossy(),
-                ])
-                .status()
-                .map_err(|e| format!("Failed to run ffmpeg for {} display: {e}", ext_clone))?;
+                    "-f",
+                    "image2",
+                    &temp_str,
+                ],
+                &temp_clone,
+                std::time::Duration::from_secs(60),
+            )
+            .map_err(|e| format!("Failed to run ffmpeg for {} display: {e}", ext_clone))?;
 
-            if !status.success() {
+            if out.is_none() {
                 let _ = fs::remove_file(&temp_clone);
                 return Err(format!(
                     "ffmpeg failed to convert {} for display",
@@ -424,6 +461,7 @@ pub async fn prepare_video_display(
 #[tauri::command]
 pub async fn prepare_audio_display(
     app: tauri::AppHandle,
+    state: tauri::State<'_, ThumbState>,
     path: String,
 ) -> Result<Option<String>, String> {
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
@@ -444,6 +482,12 @@ pub async fn prepare_audio_display(
 
     let path_clone = path.clone();
     let cached_clone = cached_m4a.clone();
+
+    let _permit = state
+        .audio_sem
+        .acquire()
+        .await
+        .map_err(|e| format!("Semaphore error: {e}"))?;
 
     tauri::async_runtime::spawn_blocking(move || {
         let temp_path = display_dir.join(format!(
@@ -543,6 +587,7 @@ pub async fn extract_cover_art(
 
     let result =
         tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
+            let cached_str = cached_c.to_string_lossy();
             let out = run_ffmpeg(
                 &[
                     "-y",
@@ -554,15 +599,47 @@ pub async fn extract_cover_art(
                     "-an",
                     "-c:v",
                     "copy",
-                    "-q:v",
-                    "4",
-                    &cached_c.to_string_lossy(),
+                    "-frames:v",
+                    "1",
+                    &cached_str,
                 ],
                 &cached_c,
                 FFMPEG_THUMB_TIMEOUT,
             )?;
 
             if out.is_some()
+                && cached_c.exists()
+                && cached_c.metadata().map(|m| m.len()).unwrap_or(0) > 0
+                && is_jpeg_file(&cached_c)
+            {
+                return Ok(Some(cached_c));
+            }
+            let _ = fs::remove_file(&cached_c);
+
+            // Embedded cover may be non-JPEG (e.g. PNG); re-encode so .jpg is valid JPEG.
+            let encoded = run_ffmpeg(
+                &[
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    &path_c,
+                    "-an",
+                    "-frames:v",
+                    "1",
+                    "-c:v",
+                    "mjpeg",
+                    "-q:v",
+                    "4",
+                    "-f",
+                    "image2",
+                    &cached_str,
+                ],
+                &cached_c,
+                FFMPEG_THUMB_TIMEOUT,
+            )?;
+            if encoded.is_some()
                 && cached_c.exists()
                 && cached_c.metadata().map(|m| m.len()).unwrap_or(0) > 0
             {
@@ -580,6 +657,7 @@ pub async fn extract_cover_art(
 /// Save the embedded audio cover as a PNG.
 #[tauri::command]
 pub async fn save_cover_art(path: String, output_path: String) -> Result<(), String> {
+    crate::util::ensure_safe_ffmpeg_output(Path::new(&output_path))?;
     tauri::async_runtime::spawn_blocking(move || {
         let output = ffmpeg_command()
             .args([

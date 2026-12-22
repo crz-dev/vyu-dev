@@ -41,6 +41,12 @@ const FOLDER_CACHE_MAX = 50;
 const folderCache = new Map<string, string[]>();
 const folderCacheOrder: string[] = [];
 const folderPrefixIndex = new Map<string, Set<string>>();
+const folderGeneration = new Map<string, number>();
+let globalFolderGeneration = 0;
+
+function currentFolderGeneration(folder: string): string {
+  return `${globalFolderGeneration}:${folderGeneration.get(folder) ?? 0}`;
+}
 
 function evictOldestFolder() {
   while (folderCacheOrder.length > FOLDER_CACHE_MAX) {
@@ -228,17 +234,21 @@ export async function readMediaFilesInFolder(
   const key = cacheKey(folder, mode, desc);
   const cached = folderCache.get(key);
   if (cached) return cached;
+  const generation = currentFolderGeneration(folder);
   await allowMediaPathSafe(folder);
   const entries = await readDir(folder);
   const list = entries
-    .filter((e) => ALL_EXTS_SET.has(getFileExt(e.name ?? "")))
+    .filter((e) => !e.isDirectory && ALL_EXTS_SET.has(getFileExt(e.name ?? "")))
     .map((e) => `${folder}${sep}${e.name}`);
   const sorted = await sortFileList(list, mode, desc);
-  folderCache.set(key, sorted);
-  folderCacheOrder.push(key);
-  if (!folderPrefixIndex.has(folder)) folderPrefixIndex.set(folder, new Set());
-  folderPrefixIndex.get(folder)!.add(key);
-  evictOldestFolder();
+  if (currentFolderGeneration(folder) === generation) {
+    folderCache.set(key, sorted);
+    folderCacheOrder.push(key);
+    if (!folderPrefixIndex.has(folder))
+      folderPrefixIndex.set(folder, new Set());
+    folderPrefixIndex.get(folder)!.add(key);
+    evictOldestFolder();
+  }
   return sorted;
 }
 
@@ -298,7 +308,7 @@ export async function rescanFolder(
   const entries = await readDir(folderPath);
   const sep = detectSep(folderPath + "\\");
   const list = entries
-    .filter((e) => ALL_EXTS_SET.has(getFileExt(e.name ?? "")))
+    .filter((e) => !e.isDirectory && ALL_EXTS_SET.has(getFileExt(e.name ?? "")))
     .map((e) => `${folderPath}${sep}${e.name}`);
   return sortFileList(list, mode, desc);
 }
@@ -353,6 +363,7 @@ export function watchFolderChanges(
 
 export function clearFolderCache(folder?: string): void {
   if (folder) {
+    folderGeneration.set(folder, (folderGeneration.get(folder) ?? 0) + 1);
     const keys = folderPrefixIndex.get(folder);
     if (keys) {
       for (const key of keys) {
@@ -363,6 +374,8 @@ export function clearFolderCache(folder?: string): void {
       folderPrefixIndex.delete(folder);
     }
   } else {
+    globalFolderGeneration += 1;
+    folderGeneration.clear();
     folderCache.clear();
     folderCacheOrder.length = 0;
     folderPrefixIndex.clear();
@@ -371,9 +384,9 @@ export function clearFolderCache(folder?: string): void {
 
 export function getParentFolder(filePath: string): string {
   const sep = detectSep(filePath);
-  return filePath.includes(sep)
-    ? filePath.substring(0, filePath.lastIndexOf(sep))
-    : "";
+  if (!filePath.includes(sep)) return "";
+  const folder = filePath.substring(0, filePath.lastIndexOf(sep));
+  return /^[A-Za-z]:$/.test(folder) ? `${folder}\\` : folder;
 }
 
 export function joinPath(dir: string, name: string): string {

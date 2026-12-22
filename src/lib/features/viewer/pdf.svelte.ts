@@ -24,6 +24,7 @@ import type {
   PDFDocumentProxy,
   PDFPageProxy,
   RefProxy,
+  RenderTask,
 } from "pdfjs-dist/types/src/display/api";
 import type { PdfDocumentMeta } from "$lib/shared/types";
 
@@ -81,6 +82,7 @@ async function renderPdfThumbnail(
   await acquirePdfSlot();
   let loadingTask: PDFDocumentLoadingTask | null = null;
   let pdfDoc: PDFDocumentProxy | null = null;
+  let renderTask: RenderTask | null = null;
   try {
     const pdfjsLib = await import("pdfjs-dist/build/pdf.mjs");
     const pdfjsWorker = await import("pdfjs-dist/build/pdf.worker.min.mjs");
@@ -106,10 +108,9 @@ async function renderPdfThumbnail(
     const ctx = canvas.getContext("2d");
     if (!ctx) return { kind: "failed" };
 
-    await withTimeout(
-      page.render({ canvasContext: ctx, viewport: renderVp }).promise,
-      PDF_THUMB_TIMEOUT_MS,
-    );
+    renderTask = page.render({ canvasContext: ctx, viewport: renderVp });
+    await withTimeout(renderTask.promise, PDF_THUMB_TIMEOUT_MS);
+    renderTask = null;
     return { kind: "ready", dataUrl: canvas.toDataURL("image/jpeg", 0.7) };
   } catch (err) {
     if (isPdfPasswordError(err)) {
@@ -126,6 +127,14 @@ async function renderPdfThumbnail(
   } finally {
     // Release the slot before cleanup so a slow destroy cannot block others.
     releasePdfSlot();
+    if (renderTask) {
+      try {
+        renderTask.cancel();
+      } catch {
+        // Ignore cancellation errors during teardown.
+      }
+      renderTask = null;
+    }
     if (pdfDoc) {
       void pdfDoc.destroy().catch(() => {});
     } else if (loadingTask) {

@@ -73,6 +73,42 @@ impl Write for LimitedWriter {
     }
 }
 
+/// Discards bytes while enforcing a size cap, so skipping already-cached solid
+/// RAR entries cannot decompress an unbounded payload.
+struct LimitedDiscard {
+    written: u64,
+    limit: u64,
+    exceeded: bool,
+}
+
+impl LimitedDiscard {
+    fn new(limit: u64) -> Self {
+        Self {
+            written: 0,
+            limit,
+            exceeded: false,
+        }
+    }
+}
+
+impl Write for LimitedDiscard {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        if buffer.len() as u64 > self.limit.saturating_sub(self.written) {
+            self.exceeded = true;
+            return Err(io::Error::new(
+                io::ErrorKind::Other,
+                "comic page exceeds the size limit",
+            ));
+        }
+        self.written += buffer.len() as u64;
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ArchiveKind {
     Zip,
@@ -225,7 +261,7 @@ fn list_zip_entries(path: &str) -> Result<Vec<ComicEntry>, String> {
     let mut total_bytes = 0u64;
 
     for index in 0..archive.len() {
-        if entries.len() >= MAX_COMIC_ENTRIES {
+        if index >= MAX_COMIC_ENTRIES {
             break;
         }
         let entry = archive
@@ -263,7 +299,7 @@ fn list_rar_entries(path: &str) -> Result<Vec<ComicEntry>, String> {
     let mut total_bytes = 0u64;
 
     for (index, entry) in archive.entries().iter().enumerate() {
-        if entries.len() >= MAX_COMIC_ENTRIES {
+        if index >= MAX_COMIC_ENTRIES {
             break;
         }
         if !entry.is_file() {
@@ -438,18 +474,32 @@ fn extract_rar_pages(
         .collect::<Vec<_>>();
     order.sort_by_key(|(archive_index, _)| *archive_index);
 
+    let mut total_bytes = 0u64;
     for (archive_index, page_index) in order {
+        let remaining = MAX_TOTAL_PAGE_BYTES.saturating_sub(total_bytes);
+        if remaining == 0 {
+            return Err("Comic archive is too large to open safely".into());
+        }
+        let page_limit = MAX_PAGE_BYTES.min(remaining);
         let cached = comic_page_cache_path(app, path, page_index as u32, None);
         if cached.exists() {
             // Keep the solid decoder aligned even when a page is already cached.
-            let mut sink = std::io::sink();
-            archive
-                .extract(archive_index, &mut sink)
-                .map_err(|e| format!("Failed to extract CBR page: {e}"))?;
+            let mut sink = LimitedDiscard::new(page_limit);
+            if let Err(error) = archive.extract(archive_index, &mut sink) {
+                return Err(if sink.exceeded {
+                    "Comic archive is too large to open safely".into()
+                } else {
+                    format!("Failed to extract CBR page: {error}")
+                });
+            }
+            if sink.exceeded {
+                return Err("Comic archive is too large to open safely".into());
+            }
+            total_bytes = total_bytes.saturating_add(sink.written);
             continue;
         }
 
-        let mut writer = LimitedWriter::new(MAX_PAGE_BYTES);
+        let mut writer = LimitedWriter::new(page_limit);
         if let Err(error) = archive.extract(archive_index, &mut writer) {
             return Err(if writer.exceeded {
                 "Comic page is too large".into()
@@ -461,6 +511,7 @@ fn extract_rar_pages(
             return Err("Comic page is too large".into());
         }
         let bytes = writer.into_inner();
+        total_bytes = total_bytes.saturating_add(bytes.len() as u64);
         let jpeg = normalize_page(&bytes, MAX_DISPLAY_DIMENSION)?;
         fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
         record_display_cache_write(jpeg.len() as u64, &display_cache_dir(app));
@@ -782,6 +833,7 @@ fn export_comic_for_browser_sync(app: &tauri::AppHandle, path: &str) -> Result<S
         .map_err(|e| format!("Failed to create comic browser folder: {e}"))?;
 
     let mut figures = String::new();
+    let mut total_bytes = 0u64;
     for (index, entry) in entries.iter().enumerate() {
         let cached = comic_page_cache_path(app, path, index as u32, None);
         let bytes = if cached.exists() {
@@ -790,6 +842,11 @@ fn export_comic_for_browser_sync(app: &tauri::AppHandle, path: &str) -> Result<S
             let raw = read_entry_bytes(path, kind, entry)?;
             normalize_page(&raw, MAX_DISPLAY_DIMENSION)?
         };
+        total_bytes = total_bytes.saturating_add(bytes.len() as u64);
+        if total_bytes > MAX_TOTAL_PAGE_BYTES {
+            let _ = fs::remove_dir_all(&dir);
+            return Err("Comic archive is too large to export safely".into());
+        }
         let file_name = format!("page-{:04}.jpg", index + 1);
         fs::write(dir.join(&file_name), bytes)
             .map_err(|e| format!("Failed to write comic page: {e}"))?;
@@ -1050,6 +1107,17 @@ mod tests {
         assert!(writer.write_all(b"5").is_err());
         assert!(writer.exceeded);
         assert_eq!(writer.into_inner(), b"1234");
+    }
+
+    #[test]
+    fn limited_discard_stops_before_exceeding_the_cap() {
+        use std::io::Write;
+
+        let mut sink = LimitedDiscard::new(4);
+        assert!(sink.write_all(b"1234").is_ok());
+        assert_eq!(sink.written, 4);
+        assert!(sink.write_all(b"5").is_err());
+        assert!(sink.exceeded);
     }
 
     #[test]

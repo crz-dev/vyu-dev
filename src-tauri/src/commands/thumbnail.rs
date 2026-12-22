@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -18,8 +18,8 @@ use crate::constants::{
 };
 use crate::types::{MediaKind, ThumbState};
 use crate::util::{
-    canonicalize_path, flatten_alpha_over_black, format_data_url, hash_path_xxh3, open_image_auto,
-    run_ffmpeg,
+    canonicalize_path, flatten_alpha_over_black, format_data_url, hash_path_xxh3, is_jpeg_file,
+    open_image_auto, run_ffmpeg, IMAGE_MAX_ALLOC, IMAGE_MAX_DIMENSION,
 };
 
 const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -47,6 +47,14 @@ fn clamp_thumb_size(size: u32) -> u32 {
 static CACHE_LIMIT_BYTES: AtomicU64 = AtomicU64::new(DEFAULT_MAX_CACHE_BYTES);
 /// Total cache size tracker
 static CACHE_USED: AtomicU64 = AtomicU64::new(u64::MAX);
+static CACHE_EVICTING: AtomicBool = AtomicBool::new(false);
+
+struct EvictionGuard(&'static AtomicBool);
+impl Drop for EvictionGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
 
 static CACHED_THUMB_DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -79,6 +87,20 @@ fn open_jpeg_scaled(path: &Path, short_side: u32) -> Result<image::DynamicImage,
 
     let file = fs::File::open(path).map_err(|e| format!("Cannot open JPEG: {e}"))?;
     let mut decoder = jpeg_decoder::Decoder::new(BufReader::new(file));
+
+    decoder
+        .read_info()
+        .map_err(|e| format!("JPEG header read: {e}"))?;
+    if let Some(info) = decoder.info() {
+        let iw = info.width as u32;
+        let ih = info.height as u32;
+        let bpp = info.pixel_format.pixel_bytes() as u64;
+        let estimated_bytes = (iw as u64).saturating_mul(ih as u64).saturating_mul(bpp);
+        if iw > IMAGE_MAX_DIMENSION || ih > IMAGE_MAX_DIMENSION || estimated_bytes > IMAGE_MAX_ALLOC
+        {
+            return Err("JPEG dimensions or memory exceed the safe decode limit".into());
+        }
+    }
 
     // Pick largest IDCT factor (1/8, 1/4, 1/2, 1/1) that yields dimensions >= short_side
     let (w, h) = decoder
@@ -312,6 +334,7 @@ fn generate_ffmpeg_image_frame(
 }
 
 fn try_extract_audio_cover_art(path: &str, thumb_path: &Path) -> Result<Option<String>, String> {
+    let thumb_str = thumb_path.to_string_lossy();
     let result = run_ffmpeg(
         &[
             "-y",
@@ -323,9 +346,9 @@ fn try_extract_audio_cover_art(path: &str, thumb_path: &Path) -> Result<Option<S
             "-an",
             "-c:v",
             "copy",
-            "-q:v",
-            "4",
-            &thumb_path.to_string_lossy(),
+            "-frames:v",
+            "1",
+            &thumb_str,
         ],
         thumb_path,
         FFMPEG_THUMB_TIMEOUT,
@@ -334,8 +357,40 @@ fn try_extract_audio_cover_art(path: &str, thumb_path: &Path) -> Result<Option<S
     if result.is_some()
         && thumb_path.exists()
         && thumb_path.metadata().map(|m| m.len()).unwrap_or(0) > 0
+        && is_jpeg_file(thumb_path)
     {
         return Ok(result);
+    }
+    let _ = fs::remove_file(thumb_path);
+
+    // Embedded cover may be non-JPEG (e.g. PNG); re-encode so .jpg is valid JPEG.
+    let encoded = run_ffmpeg(
+        &[
+            "-y",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            path,
+            "-an",
+            "-frames:v",
+            "1",
+            "-c:v",
+            "mjpeg",
+            "-q:v",
+            "4",
+            "-f",
+            "image2",
+            &thumb_str,
+        ],
+        thumb_path,
+        FFMPEG_THUMB_TIMEOUT,
+    )?;
+    if encoded.is_some()
+        && thumb_path.exists()
+        && thumb_path.metadata().map(|m| m.len()).unwrap_or(0) > 0
+    {
+        return Ok(encoded);
     }
     let _ = fs::remove_file(thumb_path);
     Ok(None)
@@ -587,7 +642,12 @@ async fn thumbnail_for_path(
 
                 // Non-JPEG images > 50MB use FFmpeg to avoid full-resolution memory spike
                 let is_jpeg = matches!(
-                    path_c.rsplit('.').next().unwrap_or(""),
+                    path_c
+                        .rsplit('.')
+                        .next()
+                        .unwrap_or("")
+                        .to_ascii_lowercase()
+                        .as_str(),
                     "jpg" | "jpeg" | "jfif"
                 );
                 let use_ffmpeg_for_large =
@@ -1022,11 +1082,17 @@ fn record_cache_write(written_bytes: u64, cache_dir: &Path) {
         // Don't check eviction here — the next write will.
         return;
     }
-    let new_val = prev.wrapping_add(written_bytes);
+    let new_val = prev.saturating_add(written_bytes);
     let limit = cache_limit_bytes();
-    if new_val > limit + EVICTION_MARGIN {
+    if new_val > limit + EVICTION_MARGIN
+        && CACHE_EVICTING
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        let guard = EvictionGuard(&CACHE_EVICTING);
         let dir = cache_dir.to_path_buf();
-        let _ = std::thread::spawn(move || {
+        let _ = std::thread::Builder::new().spawn(move || {
+            let _guard = guard;
             // Recompute from disk (counter may have drifted).
             let actual = compute_cache_size(&dir);
             CACHE_USED.store(actual, Ordering::SeqCst);
@@ -1092,7 +1158,7 @@ fn try_evict_cache(cache_dir: &Path) -> u64 {
         let src_path = jpg_path.with_extension("src");
         let _ = fs::remove_file(src_path);
     }
-    CACHE_USED.fetch_sub(freed, Ordering::Relaxed);
+    CACHE_USED.store(total.saturating_sub(freed), Ordering::Relaxed);
     freed
 }
 
@@ -1115,6 +1181,27 @@ pub async fn clear_thumbnail_cache(app: tauri::AppHandle) -> Result<u64, String>
     }
     CACHE_USED.store(0, Ordering::Relaxed);
     Ok(freed)
+}
+
+fn strip_dir_prefix<'a>(path: &'a str, dir: &str) -> Option<&'a str> {
+    let dir = dir.trim_end_matches(['\\', '/']);
+    if dir.is_empty() {
+        return None;
+    }
+    let mut chars = path.char_indices();
+    for expected in dir.chars() {
+        let (_, actual) = chars.next()?;
+        if !actual.eq_ignore_ascii_case(&expected) {
+            return None;
+        }
+    }
+    let offset = chars.next().map(|(index, _)| index).unwrap_or(path.len());
+    let rest = &path[offset..];
+    if rest.starts_with('\\') || rest.starts_with('/') {
+        Some(rest.trim_start_matches(['\\', '/']))
+    } else {
+        None
+    }
 }
 
 /// Migrate cache entries
@@ -1145,10 +1232,10 @@ pub async fn migrate_thumbnail_cache(
             };
             let stored_path = src_content.trim();
 
-            if let Some(relative) = stored_path.strip_prefix(&old_dir) {
-                let relative = relative.trim_start_matches('\\').trim_start_matches('/');
+            if let Some(relative) = strip_dir_prefix(stored_path, &old_dir) {
                 let new_path = Path::new(&new_dir).join(relative);
-                let new_hash = hash_path_xxh3(&new_path.to_string_lossy());
+                let new_path_str = new_path.to_string_lossy();
+                let new_hash = hash_path_xxh3(&new_path_str);
 
                 let filename = match path.file_stem().and_then(|s| s.to_str()) {
                     Some(f) => f.to_string(),
@@ -1164,9 +1251,10 @@ pub async fn migrate_thumbnail_cache(
                     let new_src = cache_dir.join(format!("{}.src", new_filename));
 
                     if jpg_path.exists() && !new_jpg.exists() {
-                        let _ = fs::copy(&jpg_path, &new_jpg);
-                        let _ = fs::copy(&path, &new_src);
-                        migrated += 1;
+                        if fs::copy(&jpg_path, &new_jpg).is_ok() {
+                            let _ = fs::write(&new_src, new_path_str.as_bytes());
+                            migrated += 1;
+                        }
                     }
                 }
             }
@@ -1181,6 +1269,20 @@ pub async fn migrate_thumbnail_cache(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strip_dir_prefix_respects_separators_and_case() {
+        assert_eq!(
+            strip_dir_prefix("C:\\Photos\\a.jpg", "C:\\Photos"),
+            Some("a.jpg")
+        );
+        assert_eq!(
+            strip_dir_prefix("c:\\photos\\sub\\a.jpg", "C:\\Photos\\"),
+            Some("sub\\a.jpg")
+        );
+        assert_eq!(strip_dir_prefix("C:\\Photos2\\a.jpg", "C:\\Photos"), None);
+        assert_eq!(strip_dir_prefix("C:\\Photos", "C:\\Photos"), None);
+    }
 
     #[test]
     fn encodes_rgba_thumbnail_as_jpeg() {
