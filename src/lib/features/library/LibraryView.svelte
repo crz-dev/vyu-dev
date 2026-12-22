@@ -284,6 +284,7 @@
   const VIDEO_SET = new Set(VIDEO_EXTS);
   const AUDIO_SET = new Set(AUDIO_EXTS);
   const DOCUMENT_SET = new Set([...DOCUMENT_EXTS, ...COMIC_EXTS]);
+  const nameCollator = new Intl.Collator(undefined, { sensitivity: "base" });
   function isVisibleFile(path: string): boolean {
     const ext = getFileExt(path);
     if (IMAGE_SET.has(ext)) return library.fileFilters.images;
@@ -542,9 +543,7 @@
     sorted.sort((a, b) => {
       let cmp = 0;
       if (mode === "name" || mode === "type") {
-        cmp = getFileName(a).localeCompare(getFileName(b), undefined, {
-          sensitivity: "base",
-        });
+        cmp = nameCollator.compare(getFileName(a), getFileName(b));
       } else if (
         mode === "date-modified" ||
         mode === "date-opened" ||
@@ -667,7 +666,7 @@
     files.sort((a, b) => {
       let cmp = 0;
       if (mode === "name") {
-        cmp = a.localeCompare(b, undefined, { sensitivity: "base" });
+        cmp = nameCollator.compare(a, b);
       } else if (mode === "type") {
         const aExt = getFileExt(a);
         const bExt = getFileExt(b);
@@ -693,7 +692,7 @@
         const bTime = favTs?.[b] ?? 0;
         cmp = aTime - bTime;
       } else {
-        cmp = a.localeCompare(b, undefined, { sensitivity: "base" });
+        cmp = nameCollator.compare(a, b);
       }
       return desc ? -cmp : cmp;
     });
@@ -1812,16 +1811,22 @@
     }
   }
 
-  // Virtualization tracking
+  // Virtualization tracking (rAF-throttled so scroll stays 60-144fps)
+  let _scrollRaf: number | null = null;
   function onScroll() {
-    if (scrollEl) {
-      scrollTop = scrollEl.scrollTop;
+    if (_scrollRaf === null) {
+      _scrollRaf = requestAnimationFrame(() => {
+        if (scrollEl) {
+          scrollTop = scrollEl.scrollTop;
+        }
+        _scrollRaf = null;
+      });
     }
     markScrolling();
   }
 
   function markScrolling() {
-    scrolling = true;
+    if (!scrolling) scrolling = true;
     if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
     scrollIdleTimer = setTimeout(() => {
       scrolling = false;
@@ -1832,6 +1837,10 @@
   $effect(() => {
     return () => {
       if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
+      if (_scrollRaf !== null) {
+        cancelAnimationFrame(_scrollRaf);
+        _scrollRaf = null;
+      }
     };
   });
 
@@ -1984,37 +1993,54 @@
       const lookahead = GRID_THUMB_LOOKAHEAD_ROWS * gridColCount;
       const from = Math.max(0, range.firstIdx - lookahead);
       const to = Math.min(items.length - 1, range.lastIdx + lookahead);
-      for (let i = from; i <= to; i++) {
+      const visiblePaths: string[] = [];
+      const lookaheadPaths: string[] = [];
+      for (let i = range.firstIdx; i <= range.lastIdx; i++) {
         const item = items[i];
         if (item.type === "file" && !item.path.startsWith("__")) {
-          library.requestThumbnail(item.path);
+          visiblePaths.push(item.path);
         }
+      }
+      for (let i = range.lastIdx + 1; i <= to; i++) {
+        const item = items[i];
+        if (item.type === "file" && !item.path.startsWith("__")) {
+          lookaheadPaths.push(item.path);
+        }
+      }
+      for (let i = range.firstIdx - 1; i >= from; i--) {
+        const item = items[i];
+        if (item.type === "file" && !item.path.startsWith("__")) {
+          lookaheadPaths.push(item.path);
+        }
+      }
+      if (visiblePaths.length > 0) {
+        library.requestThumbnails(visiblePaths, "high");
+      }
+      if (lookaheadPaths.length > 0) {
+        library.requestThumbnails(lookaheadPaths, "low");
       }
       return;
     }
 
-    // Other view modes: only ask for thumbnails near the viewport. Requesting
-    // every rendered cell made large folders generate the whole folder at once.
+    // Other view modes: only ask for thumbnails near the viewport, batched in
+    // one call per observer tick instead of one-by-one IPCs.
     void sortedFiles;
-    void gridVirtualRange;
     void library.viewMode;
     void library.activeTab;
     void library.dividersOn;
-    void library.density;
-    void containerWidth;
     const root = scrollEl;
     if (!root) return;
-    const requestIfFile = (path: string | undefined) => {
-      if (path && !path.startsWith("__")) library.requestThumbnail(path);
-    };
     const observer = new IntersectionObserver(
       (entries) => {
+        const batch: string[] = [];
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           const el = entry.target as HTMLElement;
           observer.unobserve(el);
-          requestIfFile(el.dataset.path);
+          const path = el.dataset.path;
+          if (path && !path.startsWith("__")) batch.push(path);
         }
+        if (batch.length > 0) library.requestThumbnails(batch, "high");
       },
       { root, rootMargin: "800px 0px" },
     );
@@ -2236,30 +2262,36 @@
     }
   });
 
+  const pendingCollectionCoverScans = new Set<string>();
+
   $effect(() => {
     void library.thumbnailSize;
     if (library.activeTab !== "collections") return;
     if (!library.showCollectionCovers) {
-      if (Object.keys(collectionFirstFiles).length > 0) {
+      pendingCollectionCoverScans.clear();
+      if (Object.keys(untrack(() => collectionFirstFiles)).length > 0) {
         collectionFirstFiles = {};
       }
       return;
     }
     const cols = library.collections;
+    const known = untrack(() => collectionFirstFiles);
+    const toRequest: string[] = [];
+    let updates: Record<string, string> | null = null;
     for (const col of cols) {
-      const existing = collectionFirstFiles[col.path];
+      const existing = known[col.path];
       if (existing) {
-        library.requestThumbnail(existing);
+        toRequest.push(existing);
         continue;
       }
       if (col.thumbnailPath) {
-        collectionFirstFiles = {
-          ...collectionFirstFiles,
-          [col.path]: col.thumbnailPath,
-        };
-        library.requestThumbnail(col.thumbnailPath);
+        if (!updates) updates = { ...known };
+        updates[col.path] = col.thumbnailPath;
+        toRequest.push(col.thumbnailPath);
         continue;
       }
+      if (pendingCollectionCoverScans.has(col.path)) continue;
+      pendingCollectionCoverScans.add(col.path);
       (async () => {
         try {
           const sep = col.path.includes("\\") ? "\\" : "/";
@@ -2268,19 +2300,23 @@
           const first = entries.find((e) =>
             ALL_EXTS_SET.has(getFileExt(e.name ?? "")),
           );
-          if (first) {
+          if (first && !destroyed) {
             const filePath = `${col.path}${sep}${first.name}`;
             collectionFirstFiles = {
-              ...collectionFirstFiles,
+              ...untrack(() => collectionFirstFiles),
               [col.path]: filePath,
             };
             library.requestThumbnail(filePath);
           }
         } catch {
           // folder may not exist — handled by validateCollections
+        } finally {
+          pendingCollectionCoverScans.delete(col.path);
         }
       })();
     }
+    if (updates) collectionFirstFiles = updates;
+    if (toRequest.length > 0) library.requestThumbnails(toRequest, "high");
   });
 
   // Keep the library selector on the current file when the list changes;

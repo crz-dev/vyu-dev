@@ -7,7 +7,7 @@ use xxhash_rust::xxh3::xxh3_64;
 
 use image::ImageDecoder as _;
 
-use crate::constants::CREATE_NO_WINDOW;
+use crate::constants::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
@@ -339,10 +339,19 @@ pub fn ffmpeg_command() -> Command {
     cmd
 }
 
+/// Spawn FFmpeg at below-normal OS priority so background thumbnail jobs never
+/// throttle the user's PC or compete with foreground playback.
+pub fn ffmpeg_command_low_priority() -> Command {
+    let mut cmd = Command::new(ffmpeg_path());
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    cmd
+}
+
 pub fn ffprobe_command() -> Command {
     let mut cmd = Command::new(ffprobe_path());
     #[cfg(target_os = "windows")]
-    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
     cmd
 }
 
@@ -432,7 +441,29 @@ pub fn run_ffmpeg(
     output_path: &Path,
     timeout: Duration,
 ) -> Result<Option<String>, String> {
-    let mut child = ffmpeg_command()
+    run_ffmpeg_with_cmd(ffmpeg_command(), args, output_path, timeout)
+}
+
+/// Run ffmpeg at below-normal OS priority with suppressed stdio so background
+/// thumbnail fallbacks never throttle the user's PC.
+pub fn run_ffmpeg_low_priority(
+    args: &[&str],
+    output_path: &Path,
+    timeout: Duration,
+) -> Result<Option<String>, String> {
+    let mut cmd = ffmpeg_command_low_priority();
+    cmd.stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    run_ffmpeg_with_cmd(cmd, args, output_path, timeout)
+}
+
+fn run_ffmpeg_with_cmd(
+    mut cmd: Command,
+    args: &[&str],
+    output_path: &Path,
+    timeout: Duration,
+) -> Result<Option<String>, String> {
+    let mut child = cmd
         .args(args)
         .spawn()
         .map_err(|e| format!("Failed to spawn ffmpeg: {e}"))?;

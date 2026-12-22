@@ -41,21 +41,45 @@ export interface SetMediaStateSetters {
 }
 
 export function createSetMediaState(s: SetMediaStateSetters) {
+  let mediaEnrichTimer: ReturnType<typeof setTimeout> | null = null;
+  let mediaEnrichPath = "";
+
   return function setMediaState(data: Partial<MediaState>) {
     if (data.filePath !== undefined) s.setFilePath(data.filePath);
     if (data.fileSrc !== undefined) s.setFileSrc(data.fileSrc);
     if (data.fileName !== undefined) s.setFileName(data.fileName);
     if (data.isVideo !== undefined) s.setIsVideo(data.isVideo);
     if (data.isAudio !== undefined) s.setIsAudio(data.isAudio);
-    if (data.isAudio && data.filePath) {
-      loadCdColorForFile(data.filePath, {
-        setCdColor: s.setCdColor,
-        setCdColorIndex: s.setCdColorIndex,
-        setCoverArtSrc: s.setCoverArtSrc,
-      });
+    if (data.filePath !== undefined) {
+      if (mediaEnrichTimer !== null) {
+        clearTimeout(mediaEnrichTimer);
+        mediaEnrichTimer = null;
+      }
+      mediaEnrichPath = data.filePath;
     }
     if ((data.isAudio || data.isVideo) && data.filePath) {
-      void audioTags.load(data.filePath);
+      const targetPath = data.filePath;
+      const isAudioTarget = !!data.isAudio;
+      if (isAudioTarget) {
+        // Cover art uses fast pure-Rust parsing, so load right away with a short
+        // debounce to avoid redundant IPCs while holding Left/Right.
+        mediaEnrichTimer = setTimeout(() => {
+          mediaEnrichTimer = null;
+          if (mediaEnrichPath !== targetPath) return;
+          void loadCdColorForFile(targetPath, {
+            setCdColor: s.setCdColor,
+            setCdColorIndex: s.setCdColorIndex,
+            setCoverArtSrc: s.setCoverArtSrc,
+          });
+          void audioTags.load(targetPath);
+        }, 90);
+      } else {
+        mediaEnrichTimer = setTimeout(() => {
+          mediaEnrichTimer = null;
+          if (mediaEnrichPath !== targetPath) return;
+          void audioTags.load(targetPath);
+        }, 140);
+      }
     } else if (
       data.filePath === "" ||
       (data.isAudio === false && data.isVideo === false)

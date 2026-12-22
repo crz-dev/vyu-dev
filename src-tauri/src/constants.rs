@@ -24,7 +24,7 @@ pub const COMIC_PAGE_EXTS_RUST: &[&str] = &[
 
 /// FFmpeg image formats
 pub const FFMPEG_IMAGE_EXTS_RUST: &[&str] = &["gif", "psd", "jxl", "heic", "heif"];
-pub const FFMPEG_THUMB_TIMEOUT: Duration = Duration::from_secs(8);
+pub const FFMPEG_THUMB_TIMEOUT: Duration = Duration::from_secs(4);
 
 /// Non-native image formats
 pub const BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST: &[&str] = &[
@@ -54,10 +54,14 @@ pub const BROWSER_UNSUPPORTED_VIDEO_EXTS_RUST: &[&str] =
     &["mkv", "avi", "mov", "wmv", "mpeg", "mpg", "m4v", "vob"];
 
 pub const THUMB_SHORT_SIDE: u32 = 120;
-pub const THUMB_JPEG_QUALITY: u8 = 55;
+pub const THUMB_JPEG_QUALITY: u8 = 78;
 
 pub const WINDOW_STATE_FILE: &str = "window-state.json";
 
 /// Suppress console windows
 #[cfg(target_os = "windows")]
 pub const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+/// Run background FFmpeg thumbnail jobs below normal priority so the PC never throttles.
+#[cfg(target_os = "windows")]
+pub const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x00004000;

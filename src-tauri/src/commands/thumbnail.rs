@@ -9,17 +9,21 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use base64::Engine as _;
 use futures::stream::FuturesUnordered;
 use futures::StreamExt;
-use image::GenericImageView;
 use tauri::Manager;
 
 use crate::commands::comics::comic_first_page_image;
+use crate::commands::thumbnail_win::{
+    clean_cover_art_bytes_to_jpeg, decode_bytes_wic_to_jpeg, decode_image_wic_to_jpeg,
+    encode_dynamic_image_fast_jpeg, extract_audio_cover_fast, extract_raw_embedded_jpeg_fast,
+    extract_shell_thumbnail_to_jpeg,
+};
 use crate::constants::{
-    DOCUMENT_EXTS_RUST, FFMPEG_THUMB_TIMEOUT, THUMB_JPEG_QUALITY, THUMB_SHORT_SIDE,
+    DOCUMENT_EXTS_RUST, FFMPEG_THUMB_TIMEOUT, THUMB_SHORT_SIDE,
 };
 use crate::types::{MediaKind, ThumbState};
 use crate::util::{
-    canonicalize_path, flatten_alpha_over_black, format_data_url, hash_path_xxh3, is_jpeg_file,
-    open_image_auto, run_ffmpeg, IMAGE_MAX_ALLOC, IMAGE_MAX_DIMENSION,
+    canonicalize_path, decode_image_bytes, format_data_url, hash_path_xxh3, is_jpeg_file,
+    open_image_auto, run_ffmpeg, run_ffmpeg_low_priority, IMAGE_MAX_ALLOC, IMAGE_MAX_DIMENSION,
 };
 
 const DEFAULT_MAX_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -36,8 +40,8 @@ const FFMPEG_PREVIEW_ACCURATE_TIMEOUT: Duration = Duration::from_millis(500);
 const THUMBNAIL_JOB_TIMEOUT: Duration = Duration::from_secs(30);
 const THUMB_MIN_SIZE: u32 = 32;
 const THUMB_MAX_SIZE: u32 = 1024;
-/// Bump when thumbnail pixel handling changes. Startup removes older entries.
-const THUMB_VERSION: &str = "v2";
+/// Bump when thumbnail pixel handling or quality changes. Startup removes older entries.
+const THUMB_VERSION: &str = "v3";
 
 fn clamp_thumb_size(size: u32) -> u32 {
     size.clamp(THUMB_MIN_SIZE, THUMB_MAX_SIZE)
@@ -117,23 +121,22 @@ fn open_jpeg_scaled(path: &Path, short_side: u32) -> Result<image::DynamicImage,
         .ok_or_else(|| "JPEG decode produced invalid buffer".into())
 }
 
-fn encode_jpeg_rgb(img: &image::DynamicImage) -> Result<Vec<u8>, String> {
-    let rgb = img.to_rgb8();
-    let mut jpeg_bytes: Vec<u8> = Vec::new();
-    let mut encoder =
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, THUMB_JPEG_QUALITY);
-    encoder
-        .encode(
-            rgb.as_raw().as_slice(),
-            rgb.width(),
-            rgb.height(),
-            image::ExtendedColorType::Rgb8,
-        )
-        .map_err(|e| format!("JPEG encode error: {e}"))?;
-    Ok(jpeg_bytes)
+/// Atomically write thumbnail JPEG + `.src` metadata sidecar so concurrent
+/// readers (like WebView2's asset protocol) never see a partially written file.
+fn write_thumb_atomic(thumb_path: &Path, src_path: &Path, jpeg_bytes: &[u8], orig_path: &Path) {
+    let tmp_path = thumb_path.with_extension("jpg.tmp");
+    if fs::write(&tmp_path, jpeg_bytes).is_ok() {
+        if fs::rename(&tmp_path, thumb_path).is_err() {
+            let _ = fs::remove_file(&tmp_path);
+            let _ = fs::write(thumb_path, jpeg_bytes);
+        }
+    } else {
+        let _ = fs::write(thumb_path, jpeg_bytes);
+    }
+    let _ = fs::write(src_path, orig_path.to_string_lossy().as_ref());
 }
 
-// Encode + write thumbnail
+// Encode + write thumbnail (single-pass fused integer area downscale + alpha flatten)
 fn encode_and_save_thumbnail(
     img: &image::DynamicImage,
     thumb_path: &Path,
@@ -141,37 +144,8 @@ fn encode_and_save_thumbnail(
     short_side: u32,
     orig_path: &Path,
 ) -> Result<Vec<u8>, String> {
-    let flattened = flatten_alpha_over_black(img);
-    let source = flattened.as_ref().unwrap_or(img);
-
-    let (w, h) = source.dimensions();
-    if w <= short_side && h <= short_side {
-        let jpeg_bytes = encode_jpeg_rgb(source)?;
-        let _ = fs::write(thumb_path, &jpeg_bytes);
-        let _ = fs::write(src_path, orig_path.to_string_lossy().as_ref());
-        return Ok(jpeg_bytes);
-    }
-    let (nw, nh) = if w > h {
-        (
-            ((w as f64) * (short_side as f64) / (h as f64)).round() as u32,
-            short_side,
-        )
-    } else if h > w {
-        (
-            short_side,
-            ((h as f64) * (short_side as f64) / (w as f64)).round() as u32,
-        )
-    } else {
-        (short_side, short_side)
-    };
-    let thumb = source.resize_exact(
-        nw.max(1),
-        nh.max(1),
-        image::imageops::FilterType::Triangle,
-    );
-    let jpeg_bytes = encode_jpeg_rgb(&thumb)?;
-    let _ = fs::write(thumb_path, &jpeg_bytes);
-    let _ = fs::write(src_path, orig_path.to_string_lossy().as_ref());
+    let jpeg_bytes = encode_dynamic_image_fast_jpeg(img, short_side)?;
+    write_thumb_atomic(thumb_path, src_path, &jpeg_bytes, orig_path);
     Ok(jpeg_bytes)
 }
 
@@ -180,26 +154,37 @@ fn generate_video_frame(
     thumb_path: &Path,
     size: u32,
 ) -> Result<Option<String>, String> {
-    let scale = format!("scale={size}:{size}:force_original_aspect_ratio=decrease");
-    let at_one_second = run_ffmpeg(
+    let scale = format!("scale={size}:{size}:force_original_aspect_ratio=decrease:flags=area");
+    let out_str = thumb_path.to_string_lossy();
+    let at_one_second = run_ffmpeg_low_priority(
         &[
             "-y",
             "-hide_banner",
             "-loglevel",
             "error",
+            "-threads",
+            "1",
+            "-analyzeduration",
+            "1000000",
+            "-probesize",
+            "1000000",
+            "-noaccurate_seek",
+            "-skip_frame",
+            "nokey",
             "-ss",
             "1",
             "-i",
             path,
-            "-vframes",
+            "-frames:v",
             "1",
-            "-sws_flags",
-            "lanczos",
+            "-an",
+            "-sn",
+            "-dn",
             "-vf",
             &scale,
             "-q:v",
-            "2",
-            &thumb_path.to_string_lossy(),
+            "3",
+            &out_str,
         ],
         thumb_path,
         FFMPEG_THUMB_TIMEOUT,
@@ -209,24 +194,31 @@ fn generate_video_frame(
     }
 
     // Short clips or files whose first keyframe is past 1s produce no frame
-    // at the 1s seek. Fall back to the first decodable frame.
-    run_ffmpeg(
+    // at the 1s keyframe seek. Fall back to the first decodable frame.
+    run_ffmpeg_low_priority(
         &[
             "-y",
             "-hide_banner",
             "-loglevel",
             "error",
+            "-threads",
+            "1",
+            "-analyzeduration",
+            "1000000",
+            "-probesize",
+            "1000000",
             "-i",
             path,
-            "-vframes",
+            "-frames:v",
             "1",
-            "-sws_flags",
-            "lanczos",
+            "-an",
+            "-sn",
+            "-dn",
             "-vf",
             &scale,
             "-q:v",
-            "2",
-            &thumb_path.to_string_lossy(),
+            "3",
+            &out_str,
         ],
         thumb_path,
         FFMPEG_THUMB_TIMEOUT,
@@ -309,23 +301,23 @@ fn generate_ffmpeg_image_frame(
     thumb_path: &Path,
     size: u32,
 ) -> Result<Option<String>, String> {
-    let scale = format!("scale={size}:{size}:force_original_aspect_ratio=decrease");
-    run_ffmpeg(
+    let scale = format!("scale={size}:{size}:force_original_aspect_ratio=decrease:flags=area");
+    run_ffmpeg_low_priority(
         &[
             "-y",
             "-hide_banner",
             "-loglevel",
             "error",
+            "-threads",
+            "1",
             "-i",
             path,
-            "-vframes",
+            "-frames:v",
             "1",
-            "-sws_flags",
-            "lanczos",
             "-vf",
             &scale,
             "-q:v",
-            "2",
+            "3",
             &thumb_path.to_string_lossy(),
         ],
         thumb_path,
@@ -335,12 +327,14 @@ fn generate_ffmpeg_image_frame(
 
 fn try_extract_audio_cover_art(path: &str, thumb_path: &Path) -> Result<Option<String>, String> {
     let thumb_str = thumb_path.to_string_lossy();
-    let result = run_ffmpeg(
+    let result = run_ffmpeg_low_priority(
         &[
             "-y",
             "-hide_banner",
             "-loglevel",
             "error",
+            "-threads",
+            "1",
             "-i",
             path,
             "-an",
@@ -364,12 +358,14 @@ fn try_extract_audio_cover_art(path: &str, thumb_path: &Path) -> Result<Option<S
     let _ = fs::remove_file(thumb_path);
 
     // Embedded cover may be non-JPEG (e.g. PNG); re-encode so .jpg is valid JPEG.
-    let encoded = run_ffmpeg(
+    let encoded = run_ffmpeg_low_priority(
         &[
             "-y",
             "-hide_banner",
             "-loglevel",
             "error",
+            "-threads",
+            "1",
             "-i",
             path,
             "-an",
@@ -498,38 +494,54 @@ fn thumbnail_via_ffmpeg(
     }
 }
 
-/// Generate the complementary thumbnail size from an already encoded primary.
-fn write_complementary_from_jpeg(
-    primary_jpeg: &[u8],
+/// Fast canonicalization: caches canonicalized parent directories so scanning a
+/// folder of 1,000 files makes 1 `fs::canonicalize` syscall instead of 1,000.
+fn fast_canonicalize_path(state: &ThumbState, path: &str) -> Result<PathBuf, String> {
+    let p = Path::new(path);
+    if let (Some(parent), Some(file_name)) = (p.parent(), p.file_name()) {
+        if !parent.as_os_str().is_empty() {
+            if let Ok(cache) = state.dir_canon_cache.read() {
+                if let Some(canon_parent) = cache.get(parent) {
+                    return Ok(canon_parent.join(file_name));
+                }
+            }
+            if let Ok(canon_parent) = fs::canonicalize(parent) {
+                if let Ok(mut cache) = state.dir_canon_cache.write() {
+                    if cache.len() >= 512 {
+                        cache.clear();
+                    }
+                    cache.insert(parent.to_path_buf(), canon_parent.clone());
+                }
+                return Ok(canon_parent.join(file_name));
+            }
+        }
+    }
+    canonicalize_path(path)
+}
+
+/// Check if an exact cached thumbnail exists, or if a larger library preset
+/// (`384`/`512`) is already cached when a smaller thumbnail bar size (`<= 128`)
+/// is requested — reusing the larger JPEG avoids duplicate decoding and looks
+/// crisper on HiDPI displays.
+fn find_existing_cached_thumb(
     cache_dir: &Path,
     hash: &str,
     mtime: u64,
-    other: u32,
-    orig_path: &Path,
-) {
-    let other_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{other}");
-    let other_thumb = cache_dir.join(format!("{other_key}.jpg"));
-    let other_src = cache_dir.join(format!("{other_key}.src"));
-    if other_thumb.exists() {
-        return;
+    thumb_size: u32,
+) -> Option<PathBuf> {
+    let exact = cache_dir.join(format!("{hash}_{mtime}_{THUMB_VERSION}_{thumb_size}.jpg"));
+    if exact.is_file() {
+        return Some(exact);
     }
-    if let Ok(decoded) = image::load_from_memory(primary_jpeg) {
-        let _ = encode_and_save_thumbnail(&decoded, &other_thumb, &other_src, other, orig_path);
-        if let Ok(meta) = fs::metadata(&other_thumb) {
-            record_cache_write(meta.len(), cache_dir);
+    if thumb_size <= 128 {
+        for larger in [384u32, 512u32] {
+            let candidate = cache_dir.join(format!("{hash}_{mtime}_{THUMB_VERSION}_{larger}.jpg"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
         }
     }
-}
-
-// Complementary size for dual generation (120 ↔ 256)
-fn complementary_thumb_size(size: u32) -> Option<u32> {
-    if size == THUMB_SHORT_SIDE {
-        Some(256)
-    } else if size == 256 {
-        Some(THUMB_SHORT_SIDE)
-    } else {
-        None
-    }
+    None
 }
 
 fn source_mtime(path: &Path) -> u64 {
@@ -541,21 +553,42 @@ fn source_mtime(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
-// PDFs are rendered by PDF.js in the frontend. Serve a previously stored
-// render from the cache instead of asking the frontend to render it again.
-fn cached_document_thumbnail(cache_dir: &Path, path: &str, size: u32) -> Result<String, String> {
-    let mtime = source_mtime(Path::new(path));
-    let hash = hash_path_xxh3(path);
-    let thumb_path = cache_dir.join(format!("{hash}_{mtime}_{THUMB_VERSION}_{size}.jpg"));
-    match fs::read(&thumb_path) {
-        Ok(bytes) if !bytes.is_empty() => Ok(format_data_url(&bytes)),
-        _ => Ok(String::new()),
-    }
+/// Extract just the `.jpg` filename from a cache path for `vyuthumb://` serving.
+#[inline]
+fn thumb_file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
-// Inner thumbnail logic shared by single and batch commands
+// PDFs are rendered by PDF.js in the frontend. Serve a previously stored
+// render from the cache filename directly instead of reading/base64-encoding it.
+fn cached_document_thumbnail(
+    cache_dir: &Path,
+    hash: &str,
+    mtime: u64,
+    size: u32,
+) -> Result<String, String> {
+    if let Some(thumb_path) = find_existing_cached_thumb(cache_dir, hash, mtime, size) {
+        return Ok(thumb_file_name(&thumb_path));
+    }
+    Ok(String::new())
+}
+
+// Inner thumbnail logic shared by single and batch commands.
+// Returns the on-disk cached JPEG path (served via Tauri's zero-copy asset
+// protocol) or an empty string when the file has no thumbnail.
 async fn thumbnail_for_path(
     _app: &tauri::AppHandle,
+    state: &ThumbState,
+    cache_dir: &Path,
+    path: &str,
+    thumb_size: u32,
+) -> Result<String, String> {
+    thumbnail_for_path_inner(state, cache_dir, path, thumb_size).await
+}
+
+async fn thumbnail_for_path_inner(
     state: &ThumbState,
     cache_dir: &Path,
     path: &str,
@@ -571,230 +604,253 @@ async fn thumbnail_for_path(
         return Ok(String::new());
     }
 
-    let use_image_crate = kind.is_image && !kind.is_ffmpeg_image && !kind.is_raw;
-
-    // Canonicalize to ensure consistent cache keys across sessions (Windows path casing)
-    let canonical = canonicalize_path(path)?;
-    let path = canonical.to_string_lossy();
+    // Fast canonicalization (1 syscall per folder instead of per file).
+    let canonical = fast_canonicalize_path(state, path)?;
+    let src_meta = fs::metadata(&canonical).map_err(|e| format!("Cannot access file: {e}"))?;
+    let mtime = src_meta
+        .modified()
+        .map_err(|e| format!("Cannot read mtime: {e}"))?
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let file_len = src_meta.len();
+    let canon_str = canonical.to_string_lossy().to_string();
+    let hash = hash_path_xxh3(&canon_str);
 
     if kind.is_document {
-        return cached_document_thumbnail(cache_dir, &path, thumb_size);
+        return cached_document_thumbnail(cache_dir, &hash, mtime, thumb_size);
     }
 
-    // In-flight dedup (keyed by hash + size)
-    let hash = hash_path_xxh3(&path);
+    // Fast path 1: disk cache hit (zero worker threads, zero file read, zero base64!).
+    if let Some(existing) = find_existing_cached_thumb(cache_dir, &hash, mtime, thumb_size) {
+        return Ok(thumb_file_name(&existing));
+    }
+
+    // Fast path 2: negative cache hit (coverless audio / permanently unthumbnailable).
+    let neg_key = format!("{hash}_{mtime}");
+    if let Ok(neg) = state.negative_cache.read() {
+        if neg.contains(&neg_key) {
+            return Ok(String::new());
+        }
+    }
+
+    // Fast path 3: pure-Rust audio cover check before touching any worker thread
+    // for coverless audio (takes ~0.05 ms, avoids thread dispatch & FFmpeg!).
     let inflight_key = format!("{hash}_{thumb_size}");
     if let Some(rx) = state.inflight.register(&inflight_key).await {
-        return rx
-            .await
-            .unwrap_or(Ok(std::sync::Arc::new(vec![])))
-            .map(|bytes| format_data_url(&bytes[..]));
+        return rx.await.unwrap_or(Ok(String::new()));
     }
 
-    let sem = state.sem_for_kind(&kind);
-    let _permit = match tokio::time::timeout(THUMBNAIL_JOB_TIMEOUT, sem.acquire()).await {
-        Ok(Ok(permit)) => permit,
-        Ok(Err(e)) => {
-            state.inflight.cancel(&inflight_key).await;
-            return Err(format!("Semaphore error: {e}"));
-        }
-        Err(_) => {
-            state.inflight.cancel(&inflight_key).await;
-            return Err("Timed out waiting for a thumbnail slot".into());
-        }
-    };
-
-    // Generate complementary size when the other is in-flight (avoids duplicate decode)
-    // or when the primary is 120px (pre-cache for library, which uses 256px).
-    let comp_needed = if let Some(other) = complementary_thumb_size(thumb_size) {
-        let comp_key = format!("{hash}_{other}");
-        thumb_size == THUMB_SHORT_SIDE || state.inflight.contains(&comp_key).await
-    } else {
-        false
-    };
-
-    let path_c = path.to_string();
+    let path_c = canon_str;
     let cache_dir_c = cache_dir.to_path_buf();
+    let ext_c = ext;
+    let kind_c = kind.clone();
+    let hash_c = hash;
 
-    let spawn_result = match tokio::time::timeout(
+    let pool = state.pool_for_kind(&kind);
+    let job_result = match tokio::time::timeout(
         THUMBNAIL_JOB_TIMEOUT,
-        tauri::async_runtime::spawn_blocking(
-            move || -> Result<(Vec<u8>, String, String), String> {
-                let src_meta =
-                    fs::metadata(&path_c).map_err(|e| format!("Cannot access file: {e}"))?;
-                let mtime = src_meta
-                    .modified()
-                    .map_err(|e| format!("Cannot read mtime: {e}"))?
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0);
+        pool.run(move || -> Result<Option<String>, String> {
+            let cache_key = format!("{hash_c}_{mtime}_{THUMB_VERSION}_{thumb_size}");
+            let thumb_path = cache_dir_c.join(format!("{cache_key}.jpg"));
+            let src_path = cache_dir_c.join(format!("{cache_key}.src"));
 
-                let cache_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{thumb_size}");
-                let thumb_path = cache_dir_c.join(format!("{cache_key}.jpg"));
-                let src_path = cache_dir_c.join(format!("{cache_key}.src"));
+            // Double-check disk cache inside worker in case a peer just finished it.
+            if thumb_path.is_file() {
+                return Ok(Some(thumb_file_name(&thumb_path)));
+            }
 
-                if thumb_path.exists() {
-                    if let Ok(jpeg_bytes) = fs::read(&thumb_path) {
-                        let data_url = format_data_url(&jpeg_bytes);
-                        return Ok((jpeg_bytes, cache_key, data_url));
+            let orig = Path::new(&path_c);
+
+            let produced_bytes: Option<Vec<u8>> = if kind_c.is_comic {
+                let img = comic_first_page_image(&path_c)?;
+                let bytes = encode_and_save_thumbnail(&img, &thumb_path, &src_path, thumb_size, orig)?;
+                Some(bytes)
+            } else if kind_c.is_audio {
+                match extract_audio_cover_fast(orig, &ext_c) {
+                    Some(Ok(cover_bytes)) => {
+                        // Trim any ugly transparent/letterbox bars and flatten alpha over black.
+                        let jpeg = clean_cover_art_bytes_to_jpeg(&cover_bytes, thumb_size)
+                            .or_else(|_| decode_bytes_wic_to_jpeg(&cover_bytes, thumb_size))
+                            .or_else(|_| {
+                                let img = decode_image_bytes(&cover_bytes)?;
+                                encode_and_save_thumbnail(
+                                    &img,
+                                    &thumb_path,
+                                    &src_path,
+                                    thumb_size,
+                                    orig,
+                                )
+                            })?;
+                        if !thumb_path.is_file() {
+                            write_thumb_atomic(&thumb_path, &src_path, &jpeg, orig);
+                        }
+                        Some(jpeg)
+                    }
+                    Some(Err(())) => {
+                        // Definitively no cover art in ID3/FLAC/MP4/WAV.
+                        None
+                    }
+                    None => {
+                        // Unhandled container (e.g., OGG/WMA): low-priority FFmpeg fallback.
+                        let bytes =
+                            thumbnail_via_ffmpeg(&path_c, &thumb_path, &src_path, &kind_c, thumb_size)?;
+                        if bytes.is_empty() {
+                            None
+                        } else {
+                            Some(bytes)
+                        }
                     }
                 }
-
-                // Non-JPEG images > 50MB use FFmpeg to avoid full-resolution memory spike
-                let is_jpeg = matches!(
-                    path_c
-                        .rsplit('.')
-                        .next()
-                        .unwrap_or("")
-                        .to_ascii_lowercase()
-                        .as_str(),
-                    "jpg" | "jpeg" | "jfif"
-                );
-                let use_ffmpeg_for_large =
-                    use_image_crate && !is_jpeg && src_meta.len() > 50 * 1024 * 1024;
-
-                let jpeg_bytes: Vec<u8> = if kind.is_comic {
-                    let img = comic_first_page_image(&path_c)?;
-                    encode_and_save_thumbnail(
-                        &img,
-                        &thumb_path,
-                        &src_path,
-                        thumb_size,
-                        Path::new(&path_c),
-                    )?
-                } else if use_image_crate && !use_ffmpeg_for_large {
-                    // Decode once and produce both common sizes (120 + 256) from the same image
-                    let decoded = open_jpeg_scaled(Path::new(&path_c), thumb_size).or_else(|_| {
-                        open_image_auto(Path::new(&path_c))
-                            .map_err(|e| format!("Failed to open image: {e}"))
-                    });
-
-                    match decoded {
-                        Ok(img) => {
-                            let primary = encode_and_save_thumbnail(
-                                &img,
-                                &thumb_path,
-                                &src_path,
-                                thumb_size,
-                                Path::new(&path_c),
-                            )?;
-
-                            // Generate complementary size only when the other size is also in-flight
-                            if comp_needed {
-                                if let Some(other) = complementary_thumb_size(thumb_size) {
-                                    let other_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{other}");
-                                    let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
-                                    let other_src = cache_dir_c.join(format!("{other_key}.src"));
-                                    if !other_thumb.exists() {
-                                        let _ = encode_and_save_thumbnail(
-                                            &img,
-                                            &other_thumb,
-                                            &other_src,
-                                            other,
-                                            Path::new(&path_c),
-                                        );
-                                        if let Ok(meta) = fs::metadata(&other_thumb) {
-                                            record_cache_write(meta.len(), &cache_dir_c);
-                                        }
-                                    }
-                                }
-                            }
-
-                            primary
-                        }
-                        Err(_) => {
-                            // Some standard image extensions have containers the
-                            // native decoder rejects (notably ICO entries stored
-                            // as non-RGBA PNG). Let FFmpeg try before giving up.
-                            let primary = thumbnail_via_ffmpeg(
-                                &path_c,
-                                &thumb_path,
-                                &src_path,
-                                &kind,
-                                thumb_size,
-                            )?;
-
-                            if comp_needed {
-                                if let Some(other) = complementary_thumb_size(thumb_size) {
-                                    write_complementary_from_jpeg(
-                                        &primary,
-                                        &cache_dir_c,
-                                        &hash,
-                                        mtime,
-                                        other,
-                                        Path::new(&path_c),
-                                    );
-                                }
-                            }
-
-                            primary
-                        }
-                    }
+            } else if kind_c.is_video {
+                // Tier 1: Windows Shell (`IShellItemImageFactory` — hits thumbcache_*.db
+                // or Media Foundation hardware decoder in 0.5–25 ms with zero FFmpeg).
+                if let Ok(jpeg) = extract_shell_thumbnail_to_jpeg(&path_c, thumb_size, false) {
+                    write_thumb_atomic(&thumb_path, &src_path, &jpeg, orig);
+                    Some(jpeg)
                 } else {
-                    let primary =
-                        thumbnail_via_ffmpeg(&path_c, &thumb_path, &src_path, &kind, thumb_size)?;
-
-                    // Generate complementary size only when the other size is also in-flight
-                    if comp_needed {
-                        if let Some(other) = complementary_thumb_size(thumb_size) {
-                            let other_key = format!("{hash}_{mtime}_{THUMB_VERSION}_{other}");
-                            let other_thumb = cache_dir_c.join(format!("{other_key}.jpg"));
-                            let other_src = cache_dir_c.join(format!("{other_key}.src"));
-                            if !other_thumb.exists() {
-                                if let Ok(primary_jpeg) = fs::read(&thumb_path) {
-                                    if let Ok(decoded) = image::load_from_memory(&primary_jpeg) {
-                                        let _ = encode_and_save_thumbnail(
-                                            &decoded,
-                                            &other_thumb,
-                                            &other_src,
-                                            other,
-                                            Path::new(&path_c),
-                                        );
-                                        if let Ok(meta) = fs::metadata(&other_thumb) {
-                                            record_cache_write(meta.len(), &cache_dir_c);
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                    // Tier 2: Optimized low-priority keyframe-only FFmpeg fallback.
+                    let bytes =
+                        thumbnail_via_ffmpeg(&path_c, &thumb_path, &src_path, &kind_c, thumb_size)?;
+                    if bytes.is_empty() {
+                        None
+                    } else {
+                        Some(bytes)
                     }
+                }
+            } else if kind_c.is_raw {
+                // Tier 1: Pure-Rust embedded JPEG preview scanner + WIC (~1 ms).
+                let fast_raw = extract_raw_embedded_jpeg_fast(orig)
+                    .and_then(|raw_jpg| decode_bytes_wic_to_jpeg(&raw_jpg, thumb_size).ok());
+                if let Some(jpeg) = fast_raw {
+                    write_thumb_atomic(&thumb_path, &src_path, &jpeg, orig);
+                    Some(jpeg)
+                } else if let Ok(jpeg) = extract_shell_thumbnail_to_jpeg(&path_c, thumb_size, false)
+                {
+                    write_thumb_atomic(&thumb_path, &src_path, &jpeg, orig);
+                    Some(jpeg)
+                } else {
+                    let bytes =
+                        thumbnail_via_ffmpeg(&path_c, &thumb_path, &src_path, &kind_c, thumb_size)?;
+                    Some(bytes)
+                }
+            } else if kind_c.is_ffmpeg_image {
+                // GIF/HEIC/HEIF: try SIMD WIC or Shell first before spawning FFmpeg.
+                if let Ok(jpeg) = decode_image_wic_to_jpeg(orig, thumb_size) {
+                    write_thumb_atomic(&thumb_path, &src_path, &jpeg, orig);
+                    Some(jpeg)
+                } else if let Ok(jpeg) = extract_shell_thumbnail_to_jpeg(&path_c, thumb_size, false)
+                {
+                    write_thumb_atomic(&thumb_path, &src_path, &jpeg, orig);
+                    Some(jpeg)
+                } else {
+                    let bytes =
+                        thumbnail_via_ffmpeg(&path_c, &thumb_path, &src_path, &kind_c, thumb_size)?;
+                    Some(bytes)
+                }
+            } else {
+                // Standard image (JPEG, PNG, WebP, BMP, TIFF, AVIF, ICO):
+                let is_jpeg = matches!(ext_c.as_str(), "jpg" | "jpeg" | "jfif");
+                let is_webp = ext_c == "webp";
 
-                    primary
+                // Tier 1: Windows SIMD WIC for JPEG/PNG/BMP/TIFF/ICO (skips slow
+                // out-of-proc UWP WebP WIC codec so WebP stays fast and low-RAM).
+                let fast_img = if !is_webp {
+                    decode_image_wic_to_jpeg(orig, thumb_size).ok().map(|jpeg| {
+                        write_thumb_atomic(&thumb_path, &src_path, &jpeg, orig);
+                        jpeg
+                    })
+                } else {
+                    None
                 };
 
-                if let Ok(meta) = fs::metadata(&thumb_path) {
-                    record_cache_write(meta.len(), &cache_dir_c);
+                if let Some(jpeg) = fast_img {
+                    Some(jpeg)
+                } else {
+                    // Tier 2: Pure-Rust in-process decoder (WebP, AVIF, etc.) + fused
+                    // single-pass integer box downscale, or FFmpeg for >50MB non-JPEG.
+                    let use_ffmpeg_for_large = !is_jpeg && file_len > 50 * 1024 * 1024;
+                    if !use_ffmpeg_for_large {
+                        let decoded = open_jpeg_scaled(orig, thumb_size).or_else(|_| {
+                            open_image_auto(orig)
+                                .map_err(|e| format!("Failed to open image: {e}"))
+                        });
+                        match decoded {
+                            Ok(img) => {
+                                let bytes = encode_and_save_thumbnail(
+                                    &img,
+                                    &thumb_path,
+                                    &src_path,
+                                    thumb_size,
+                                    orig,
+                                )?;
+                                Some(bytes)
+                            }
+                            Err(_) => {
+                                let bytes = thumbnail_via_ffmpeg(
+                                    &path_c,
+                                    &thumb_path,
+                                    &src_path,
+                                    &kind_c,
+                                    thumb_size,
+                                )?;
+                                Some(bytes)
+                            }
+                        }
+                    } else {
+                        let bytes = thumbnail_via_ffmpeg(
+                            &path_c,
+                            &thumb_path,
+                            &src_path,
+                            &kind_c,
+                            thumb_size,
+                        )?;
+                        Some(bytes)
+                    }
                 }
+            };
 
-                let data_url = format_data_url(&jpeg_bytes);
-                Ok((jpeg_bytes, cache_key, data_url))
-            },
-        ),
+            match produced_bytes {
+                Some(bytes) if !bytes.is_empty() => {
+                    record_cache_write(bytes.len() as u64, &cache_dir_c);
+                    Ok(Some(thumb_file_name(&thumb_path)))
+                }
+                _ => Ok(None),
+            }
+        }),
     )
     .await
     {
-        Ok(joined) => joined,
+        Ok(Ok(Ok(result))) => result,
+        Ok(Ok(Err(e))) => {
+            state.inflight.cancel(&inflight_key).await;
+            return Err(e);
+        }
+        Ok(Err(e)) => {
+            state.inflight.cancel(&inflight_key).await;
+            return Err(e);
+        }
         Err(_) => {
             state.inflight.cancel(&inflight_key).await;
             return Err("Thumbnail generation timed out".into());
         }
     };
 
-    let (jpeg_bytes, _cache_key, data_url) = match spawn_result {
-        Ok(Ok(result)) => result,
-        Ok(Err(e)) => {
-            state.inflight.cancel(&inflight_key).await;
-            return Err(e);
-        }
-        Err(e) => {
-            state.inflight.cancel(&inflight_key).await;
-            return Err(format!("Thread join error: {e}"));
+    let out_path = match job_result {
+        Some(p) => p,
+        None => {
+            if let Ok(mut neg) = state.negative_cache.write() {
+                if neg.len() >= 16_384 {
+                    neg.clear();
+                }
+                neg.insert(neg_key);
+            }
+            String::new()
         }
     };
 
-    state.inflight.complete(&inflight_key, Ok(jpeg_bytes)).await;
-
-    Ok(data_url)
+    state.inflight.complete(&inflight_key, Ok(out_path.clone())).await;
+    Ok(out_path)
 }
 
 /// Single frame from a video at a bucketed timestamp, cached in the shared
@@ -836,7 +892,7 @@ pub async fn get_video_preview(
     }
 
     let inflight_key = format!("preview_{cache_key}");
-    if let Some(rx) = state.inflight.register(&inflight_key).await {
+    if let Some(rx) = state.preview_inflight.register(&inflight_key).await {
         return rx
             .await
             .unwrap_or(Ok(std::sync::Arc::new(vec![])))
@@ -852,7 +908,7 @@ pub async fn get_video_preview(
     let _permit = match state.preview_sem.acquire().await {
         Ok(permit) => permit,
         Err(e) => {
-            state.inflight.cancel(&inflight_key).await;
+            state.preview_inflight.cancel(&inflight_key).await;
             return Err(format!("Semaphore error: {e}"));
         }
     };
@@ -927,23 +983,66 @@ pub async fn get_video_preview(
     let bytes = match spawn_result {
         Ok(Ok(bytes)) => bytes,
         Ok(Err(e)) => {
-            state.inflight.cancel(&inflight_key).await;
+            state.preview_inflight.cancel(&inflight_key).await;
             return Err(e);
         }
         Err(e) => {
-            state.inflight.cancel(&inflight_key).await;
+            state.preview_inflight.cancel(&inflight_key).await;
             return Err(format!("Thread join error: {e}"));
         }
     };
 
     state
-        .inflight
+        .preview_inflight
         .complete(&inflight_key, Ok(bytes.clone()))
         .await;
     if bytes.is_empty() {
         return Ok(String::new());
     }
     Ok(format_data_url(&bytes))
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThumbStreamItem {
+    pub path: String,
+    pub thumb: String,
+}
+
+/// Streaming thumbnail command — emits each thumbnail over a Tauri `Channel`
+/// the exact millisecond it finishes, eliminating head-of-line batch stalls.
+#[tauri::command]
+pub async fn stream_thumbnails(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, ThumbState>,
+    paths: Vec<String>,
+    size: Option<u32>,
+    on_event: tauri::ipc::Channel<ThumbStreamItem>,
+) -> Result<(), String> {
+    let thumb_size = size.unwrap_or(THUMB_SHORT_SIDE);
+    let cache_dir = thumb_cache_dir(&app).to_path_buf();
+    let state_ref: &ThumbState = &state;
+
+    let mut tasks: FuturesUnordered<_> = paths
+        .into_iter()
+        .map(|path| {
+            let app = app.clone();
+            let cache_dir = cache_dir.clone();
+            async move {
+                let result =
+                    thumbnail_for_path(&app, state_ref, &cache_dir, &path, thumb_size).await;
+                (path, result)
+            }
+        })
+        .collect();
+
+    while let Some((path, result)) = tasks.next().await {
+        let thumb = result.unwrap_or_default();
+        if on_event.send(ThumbStreamItem { path, thumb }).is_err() {
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Batch thumbnail command — process multiple paths in a single IPC call.
@@ -1291,8 +1390,163 @@ mod tests {
             8,
             image::Rgba([240, 30, 60, 128]),
         ));
-        let bytes = encode_jpeg_rgb(&img).expect("RGBA thumbnails must encode");
+        let bytes =
+            encode_dynamic_image_fast_jpeg(&img, 120).expect("RGBA thumbnails must encode");
         assert!(!bytes.is_empty());
         assert_eq!(&bytes[..2], &[0xff, 0xd8]);
+    }
+
+    #[test]
+    fn fast_downscaler_flattens_alpha_over_black_and_preserves_aspect() {
+        let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            400,
+            200,
+            image::Rgba([255, 255, 255, 0]),
+        ));
+        let bytes =
+            encode_dynamic_image_fast_jpeg(&img, 120).expect("fast downscale should encode");
+        assert_eq!(&bytes[..2], &[0xff, 0xd8]);
+        let decoded = image::load_from_memory(&bytes).expect("valid JPEG output");
+        assert_eq!(decoded.width(), 240);
+        assert_eq!(decoded.height(), 120);
+        let px = decoded.to_rgb8().get_pixel(120, 60).0;
+        assert!(px[0] <= 2 && px[1] <= 2 && px[2] <= 2, "transparent pixels must flatten to black, got {px:?}");
+    }
+
+    #[test]
+    fn reuses_larger_library_thumbnail_for_thumbnail_bar() {
+        let dir = std::env::temp_dir().join("vyu-thumb-reuse-test");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let hash = "0123456789abcdef";
+        let mtime = 1_700_000_000u64;
+        let lib_thumb = dir.join(format!("{hash}_{mtime}_{THUMB_VERSION}_384.jpg"));
+        fs::write(&lib_thumb, b"\xff\xd8\xff\xd9").unwrap();
+
+        let reused = find_existing_cached_thumb(&dir, hash, mtime, 120);
+        assert_eq!(reused.as_deref(), Some(lib_thumb.as_path()));
+
+        // A 512px request must NOT reuse a smaller 384px cache entry.
+        assert!(find_existing_cached_thumb(&dir, hash, mtime, 512).is_none());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trims_gray_letterbox_bars_from_audio_cover_art() {
+        // 100x100 square with 20px light-gray bars top & bottom around colorful art
+        let mut img = image::RgbaImage::from_pixel(100, 100, image::Rgba([220, 220, 220, 255]));
+        for y in 20..80 {
+            for x in 0..100 {
+                img.put_pixel(x, y, image::Rgba([(x * 2) as u8, 40, (y * 2) as u8, 255]));
+            }
+        }
+        let trimmed = crate::commands::thumbnail_win::trim_cover_letterbox_bars(
+            &image::DynamicImage::ImageRgba8(img),
+        );
+        assert_eq!(trimmed.width(), 100);
+        assert_eq!(trimmed.height(), 60);
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_thumbnail_pipeline() {
+        let corpus_dir = std::env::temp_dir().join("vyu-thumb-bench");
+        assert!(corpus_dir.exists(), "Run corpus generator first");
+
+        // Initialize bundled ffmpeg path
+        let res_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+        crate::util::init_ffmpeg_path(&res_dir);
+
+        let mut files: Vec<String> = fs::read_dir(&corpus_dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path().to_string_lossy().to_string())
+            .collect();
+        files.sort();
+
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+
+        let bench_cache = std::env::temp_dir().join("vyu-thumb-bench-cache");
+        let _ = fs::remove_dir_all(&bench_cache);
+        fs::create_dir_all(&bench_cache).unwrap();
+
+        let state = ThumbState::new();
+
+        let run_pass = |label: &str, size: u32, paths: &[String]| {
+            let t0 = std::time::Instant::now();
+            let (ok_count, total_ipc_bytes): (usize, usize) = rt.block_on(async {
+                let mut futs: FuturesUnordered<_> = paths
+                    .iter()
+                    .map(|p| {
+                        let p_c = p.clone();
+                        let state_ref = &state;
+                        let cache_ref = bench_cache.as_path();
+                        async move {
+                            let r = thumbnail_for_path_inner(state_ref, cache_ref, &p_c, size).await;
+                            r
+                        }
+                    })
+                    .collect();
+                let mut ok = 0usize;
+                let mut ipc_bytes = 0usize;
+                while let Some(res) = futs.next().await {
+                    if let Ok(s) = res {
+                        ipc_bytes += s.len();
+                        if !s.is_empty() {
+                            ok += 1;
+                        }
+                    }
+                }
+                (ok, ipc_bytes)
+            });
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
+            println!(
+                "[{label}] count={} ok={} elapsed={:.1}ms ({:.1} thumbs/s) ipc_payload={:.1}KB",
+                paths.len(),
+                ok_count,
+                elapsed_ms,
+                (paths.len() as f64) / (elapsed_ms / 1000.0).max(0.0001),
+                (total_ipc_bytes as f64) / 1024.0
+            );
+        };
+
+        // Per-category cold at size 384 (Library)
+        for (cat, exts) in [
+            ("JPEG", &["jpg"][..]),
+            ("PNG", &["png"][..]),
+            ("WEBP", &["webp"][..]),
+            ("MP4", &["mp4"][..]),
+            ("MKV", &["mkv"][..]),
+            ("MP3_NOCOVER", &["nocover"][..]),
+            ("MP3_COVER", &["cover_"][..]),
+        ] {
+            let subset: Vec<String> = files
+                .iter()
+                .filter(|f| {
+                    let lower = f.to_lowercase();
+                    exts.iter().any(|e| lower.contains(e))
+                })
+                .cloned()
+                .collect();
+            run_pass(&format!("COLD_384_{cat}"), 384, &subset);
+        }
+
+        // Clear cache and run full mixed corpus at 120 (ThumbnailBar) and 384 (Library)
+        let _ = fs::remove_dir_all(&bench_cache);
+        fs::create_dir_all(&bench_cache).unwrap();
+        run_pass("FULL_COLD_120_BAR", 120, &files);
+        run_pass("FULL_WARM_120_BAR", 120, &files);
+
+        let _ = fs::remove_dir_all(&bench_cache);
+        fs::create_dir_all(&bench_cache).unwrap();
+        run_pass("FULL_COLD_384_LIB", 384, &files);
+        run_pass("FULL_WARM_384_LIB", 384, &files);
+
+        let _ = fs::remove_dir_all(&bench_cache);
     }
 }

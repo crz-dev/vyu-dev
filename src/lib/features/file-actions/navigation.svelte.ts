@@ -72,8 +72,8 @@ const PREV_DOUBLE_CLICK_MS = 1200;
 // Single skips load immediately so files keep sliding in. Only a sustained run
 // of skips collapses the target list: after this many presses inside the
 // window, files skipped past stop loading and neighbour warmups are dropped.
-const SKIP_BURST_WINDOW_MS = 550;
-const SKIP_BURST_THRESHOLD = 4;
+const SKIP_BURST_WINDOW_MS = 450;
+const SKIP_BURST_THRESHOLD = 2;
 
 // Visualizers are floating windows that must close when the file changes.
 // closeAll() is a no-op when nothing is open.

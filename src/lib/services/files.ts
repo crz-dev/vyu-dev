@@ -20,14 +20,29 @@ export async function allowMediaPath(path: string): Promise<void> {
 
 let scopeWarningLogged = false;
 const allowedScopePaths = new Set<string>();
+const allowedScopeFolders = new Set<string>();
+
+function parentDirOf(path: string): string {
+  const sep = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
+  return sep > 0 ? path.slice(0, sep) : "";
+}
 
 /** Scope failures only affect optional features; log once and continue. */
 export async function allowMediaPathSafe(path: string): Promise<void> {
   if (!path || allowedScopePaths.has(path)) return;
+  const parent = parentDirOf(path);
+  if (parent && allowedScopeFolders.has(parent)) {
+    allowedScopePaths.add(path);
+    return;
+  }
   // Record before awaiting so concurrent callers do not duplicate the IPC.
   allowedScopePaths.add(path);
   try {
     await allowMediaPath(path);
+    // `allow_media_path` grants the file's parent directory too; cache it so
+    // sibling file switches in the same folder skip redundant IPC round-trips.
+    if (parent) allowedScopeFolders.add(parent);
+    allowedScopeFolders.add(path);
   } catch (e) {
     allowedScopePaths.delete(path);
     if (!scopeWarningLogged) {

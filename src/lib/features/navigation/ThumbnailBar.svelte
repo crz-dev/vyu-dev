@@ -45,6 +45,7 @@
   const THUMB_SIZE = 120;
   const VIDEO_EXTS_SET = new Set(VIDEO_EXTS);
   const AUDIO_EXTS_SET = new Set(AUDIO_EXTS);
+  const DOC_COMIC_EXTS_SET = new Set([...DOCUMENT_EXTS, ...COMIC_EXTS]);
   // Safety net: if the open transition never reports, still start loading.
   const OPEN_FALLBACK_MS = 400;
 
@@ -96,25 +97,27 @@
     ),
   );
   const visibleItems = $derived(
-    fileList.slice(firstIdx, lastIdx + 1).map((path, i) => ({
-      path,
-      index: firstIdx + i,
-      isVideo: VIDEO_EXTS_SET.has(getFileExt(path)),
-      isGif: getFileExt(path) === "gif",
-      isAudio: AUDIO_EXTS_SET.has(getFileExt(path)),
-      isPdf:
-        DOCUMENT_EXTS.includes(getFileExt(path)) ||
-        COMIC_EXTS.includes(getFileExt(path)),
-    })),
+    fileList.slice(firstIdx, lastIdx + 1).map((path, i) => {
+      const ext = getFileExt(path);
+      return {
+        path,
+        index: firstIdx + i,
+        isVideo: VIDEO_EXTS_SET.has(ext),
+        isGif: ext === "gif",
+        isAudio: AUDIO_EXTS_SET.has(ext),
+        isPdf: DOC_COMIC_EXTS_SET.has(ext),
+      };
+    }),
   );
 
-  // Load the rendered strip items. The shared service deduplicates, batches and
-  // owns retries, so requesting is always safe and needs no local bookkeeping.
+  // Load the rendered strip items immediately as the bar opens so thumbnails
+  // are already painted as the slide-in transition finishes.
   $effect(() => {
-    if (!afterOpen) return;
+    if (!visible) return;
     requestThumbnails(
       visibleItems.map((item) => item.path),
       THUMB_SIZE,
+      "high",
     );
   });
 

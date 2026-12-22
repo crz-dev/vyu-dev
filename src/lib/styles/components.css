@@ -3922,12 +3922,7 @@ main.subtitle-menu-open .subtitle-overlay {
   border: 0.5px solid var(--bg-border);
   border-radius: 10px;
   padding: 6px;
-  background: color-mix(
-    in srgb,
-    var(--bg-primary) var(--menu-opacity),
-    transparent
-  );
-  backdrop-filter: blur(var(--menu-blur)) saturate(130%);
+  background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -6289,13 +6284,11 @@ body.marker-pulling .audio-waveform-bar {
 /* Shared interaction motion keeps buttons consistent across features. */
 :where(button:not(:disabled)) {
   transition:
-    background 150ms ease,
-    color 150ms ease,
-    border-color 150ms ease,
-    opacity 150ms ease,
-    transform 120ms ease,
-    box-shadow 150ms ease,
-    filter 150ms ease !important;
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    opacity 140ms ease,
+    transform 110ms ease;
 }
 
 :where(button:not(:disabled):hover) {

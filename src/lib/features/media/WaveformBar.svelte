@@ -138,6 +138,11 @@
       return;
     }
 
+    // Brief settle delay before spawning FFmpeg waveform decode so rapid audio
+    // skipping never decodes skipped tracks in the background.
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    if (generation !== loadGeneration) return;
+
     try {
       // FFmpeg decodes off the UI thread and returns just the peak envelope;
       // decoding the whole song in the webview stalled the main thread.

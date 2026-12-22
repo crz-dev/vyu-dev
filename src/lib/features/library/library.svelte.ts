@@ -18,6 +18,8 @@ import {
   isThumbnailFailed as isThumbnailFailedThumbnail,
   isThumbnailLocked as isThumbnailLockedThumbnail,
   requestThumbnail as requestThumbnailFromCache,
+  requestThumbnails as requestThumbnailsFromCache,
+  type ThumbPriority,
 } from "$lib/services/thumbnailCache.svelte";
 import {
   loadViewDensity,
@@ -336,12 +338,22 @@ function createLibrary() {
     return systemPrefs.batterySaverActive;
   }
 
-  function requestThumbnail(path: string) {
+  function requestThumbnail(path: string, priority: ThumbPriority = "high") {
     return untrack(() => {
       const cached = getCachedThumbnail(path, thumbnailSize);
       if (cached) return cached;
       if (thumbnailsPaused()) return "";
-      return requestThumbnailFromCache(path, thumbnailSize);
+      return requestThumbnailFromCache(path, thumbnailSize, priority);
+    });
+  }
+
+  function requestThumbnails(
+    paths: readonly string[],
+    priority: ThumbPriority = "high",
+  ) {
+    untrack(() => {
+      if (thumbnailsPaused() || paths.length === 0) return;
+      requestThumbnailsFromCache(paths, thumbnailSize, priority);
     });
   }
 
@@ -1011,6 +1023,7 @@ function createLibrary() {
 
   return {
     requestThumbnail,
+    requestThumbnails,
     thumbnailUrl,
     isThumbnailFailed,
     isThumbnailLocked,

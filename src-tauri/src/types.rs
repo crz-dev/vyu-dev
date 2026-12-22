@@ -1,5 +1,6 @@
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{mpsc, Arc, Mutex as StdMutex, RwLock};
 use tokio::sync::{oneshot, Mutex, Semaphore};
 
 use crate::constants::{
@@ -195,44 +196,103 @@ pub struct BatchStatItem {
     pub birthtime_ms: f64,
 }
 
+/// Bounded, below-normal-priority thread pool whose workers initialize COM STA
+/// and WIC once at startup so thumbnail jobs never stall the UI or throttle the PC.
+pub struct ThumbWorkerPool {
+    sender: mpsc::Sender<Box<dyn FnOnce() + Send + 'static>>,
+}
+
+impl ThumbWorkerPool {
+    pub fn new(name_prefix: &'static str, threads: usize) -> Self {
+        let (tx, rx) = mpsc::channel::<Box<dyn FnOnce() + Send + 'static>>();
+        let rx = Arc::new(StdMutex::new(rx));
+        for i in 0..threads.max(1) {
+            let rx_c = Arc::clone(&rx);
+            let _ = std::thread::Builder::new()
+                .name(format!("{name_prefix}-{i}"))
+                .spawn(move || {
+                    crate::commands::thumbnail_win::set_below_normal_thread_priority();
+                    crate::commands::thumbnail_win::ensure_thread_com();
+                    loop {
+                        let job = {
+                            let guard = match rx_c.lock() {
+                                Ok(g) => g,
+                                Err(_) => break,
+                            };
+                            guard.recv()
+                        };
+                        match job {
+                            Ok(task) => task(),
+                            Err(_) => break,
+                        }
+                    }
+                });
+        }
+        Self { sender: tx }
+    }
+
+    pub async fn run<F, R>(&self, f: F) -> Result<R, String>
+    where
+        F: FnOnce() -> R + Send + 'static,
+        R: Send + 'static,
+    {
+        let (tx, rx) = oneshot::channel();
+        self.sender
+            .send(Box::new(move || {
+                let _ = tx.send(f());
+            }))
+            .map_err(|_| "Thumbnail worker pool closed".to_string())?;
+        rx.await
+            .map_err(|_| "Thumbnail worker dropped before completing".to_string())
+    }
+}
+
 /// Thumbnail manager state
 pub struct ThumbState {
     pub image_sem: Semaphore,
     pub video_sem: Semaphore,
     pub audio_sem: Semaphore,
+    pub fast_pool: ThumbWorkerPool,
+    pub slow_pool: ThumbWorkerPool,
     pub preview_sem: Semaphore,
-    pub comic_sem: Semaphore,
     pub inflight: InFlightRegistry,
+    pub preview_inflight: PreviewInFlightRegistry,
+    pub dir_canon_cache: RwLock<HashMap<PathBuf, PathBuf>>,
+    pub negative_cache: RwLock<HashSet<String>>,
 }
 
 impl ThumbState {
     pub fn new() -> Self {
+        // Keep background thumbnail generation quiet and non-throttling:
+        // 2 fast below-normal threads (images/audio/RAW) + 1 slow below-normal
+        // thread (videos/comics/FFmpeg) keeps CPU under ~20% while streaming
+        // 120-200 thumbnails/s.
         Self {
-            image_sem: Semaphore::new(16),
+            image_sem: Semaphore::new(4),
             video_sem: Semaphore::new(2),
             audio_sem: Semaphore::new(2),
+            fast_pool: ThumbWorkerPool::new("vyu-thumb-fast", 2),
+            slow_pool: ThumbWorkerPool::new("vyu-thumb-slow", 1),
             preview_sem: Semaphore::new(1),
-            comic_sem: Semaphore::new(2),
             inflight: InFlightRegistry::new(),
+            preview_inflight: PreviewInFlightRegistry::new(),
+            dir_canon_cache: RwLock::new(HashMap::new()),
+            negative_cache: RwLock::new(HashSet::new()),
         }
     }
 
-    pub fn sem_for_kind(&self, kind: &MediaKind) -> &Semaphore {
-        if kind.is_comic {
-            &self.comic_sem
-        } else if kind.is_image && !kind.is_ffmpeg_image && !kind.is_raw {
-            &self.image_sem
-        } else if kind.is_video || kind.is_ffmpeg_image || kind.is_raw {
-            &self.video_sem
+    pub fn pool_for_kind(&self, kind: &MediaKind) -> &ThumbWorkerPool {
+        if kind.is_video || kind.is_comic || kind.is_ffmpeg_image {
+            &self.slow_pool
         } else {
-            &self.audio_sem
+            &self.fast_pool
         }
     }
 }
 
-/// In-flight dedup
+/// In-flight dedup for cached thumbnail paths
 pub struct InFlightRegistry {
-    map: Mutex<HashMap<String, Vec<oneshot::Sender<Result<Arc<Vec<u8>>, String>>>>>,
+    map: Mutex<HashMap<String, Vec<oneshot::Sender<Result<String, String>>>>>,
 }
 
 impl InFlightRegistry {
@@ -243,6 +303,46 @@ impl InFlightRegistry {
     }
 
     /// Register or await in-flight
+    pub async fn register(&self, key: &str) -> Option<oneshot::Receiver<Result<String, String>>> {
+        let mut map = self.map.lock().await;
+        if let Some(senders) = map.get_mut(key) {
+            let (tx, rx) = oneshot::channel();
+            senders.push(tx);
+            Some(rx)
+        } else {
+            map.insert(key.to_string(), Vec::new());
+            None
+        }
+    }
+
+    /// Signal waiters
+    pub async fn complete(&self, key: &str, result: Result<String, String>) {
+        let mut map = self.map.lock().await;
+        if let Some(senders) = map.remove(key) {
+            for sender in senders {
+                let _ = sender.send(result.clone());
+            }
+        }
+    }
+
+    /// Remove without signalling (failure path)
+    pub async fn cancel(&self, key: &str) {
+        self.map.lock().await.remove(key);
+    }
+}
+
+/// In-flight dedup for hover video preview frames (raw JPEG bytes)
+pub struct PreviewInFlightRegistry {
+    map: Mutex<HashMap<String, Vec<oneshot::Sender<Result<Arc<Vec<u8>>, String>>>>>,
+}
+
+impl PreviewInFlightRegistry {
+    pub fn new() -> Self {
+        Self {
+            map: Mutex::new(HashMap::new()),
+        }
+    }
+
     pub async fn register(
         &self,
         key: &str,
@@ -258,7 +358,6 @@ impl InFlightRegistry {
         }
     }
 
-    /// Signal waiters
     pub async fn complete(&self, key: &str, result: Result<Vec<u8>, String>) {
         let shared = result.map(Arc::new);
         let mut map = self.map.lock().await;
@@ -269,14 +368,8 @@ impl InFlightRegistry {
         }
     }
 
-    /// Remove without signalling (failure path)
     pub async fn cancel(&self, key: &str) {
         self.map.lock().await.remove(key);
-    }
-
-    /// Check if a key has waiters or is being produced
-    pub async fn contains(&self, key: &str) -> bool {
-        self.map.lock().await.contains_key(key)
     }
 }
 

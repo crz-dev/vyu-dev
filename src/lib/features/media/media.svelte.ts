@@ -424,21 +424,35 @@ export function createMedia(
     }
   }
 
+  let prefetchAdjacentTimer: ReturnType<typeof setTimeout> | null = null;
+
   function prefetchAdjacent(fileList: string[], currentIndex: number) {
-    if (fileList.length === 0) return;
-    const offsets = [1, -1, 2, -2];
-    for (const offset of offsets) {
-      const idx = currentIndex + offset;
-      if (idx < 0 || idx >= fileList.length) continue;
-      if (isDiscPath(fileList[idx])) continue;
-      // Skip heavy prefetch (±2) for formats that need conversion
-      if (Math.abs(offset) >= 2) {
-        const p = fileList[idx];
-        if (isBrowserUnsupportedImage(p) || needsPlaybackPreparation(p))
-          continue;
-      }
-      prefetchFile(fileList[idx], Math.abs(offset) === 1);
+    if (prefetchAdjacentTimer !== null) {
+      clearTimeout(prefetchAdjacentTimer);
+      prefetchAdjacentTimer = null;
     }
+    const len = fileList.length;
+    if (len <= 1) return;
+    // Defer neighbor preloading briefly so rapid Left/Right skipping never
+    // spawns wasted IPCs for intermediate files.
+    prefetchAdjacentTimer = setTimeout(() => {
+      prefetchAdjacentTimer = null;
+      const offsets = [1, -1, 2, -2];
+      const seen = new Set<number>([currentIndex]);
+      for (const offset of offsets) {
+        const idx = (((currentIndex + offset) % len) + len) % len;
+        if (seen.has(idx)) continue;
+        seen.add(idx);
+        const p = fileList[idx];
+        if (isDiscPath(p)) continue;
+        // Skip heavy prefetch (±2) for formats that need conversion
+        if (Math.abs(offset) >= 2) {
+          if (isBrowserUnsupportedImage(p) || needsPlaybackPreparation(p))
+            continue;
+        }
+        prefetchFile(p, Math.abs(offset) === 1);
+      }
+    }, 120);
   }
 
   async function displayFile(
@@ -488,9 +502,9 @@ export function createMedia(
       if (!discSrc) return false;
     }
 
-    // Consume prefetch cache if available
+    // Reuse prefetch cache without deleting on read so toggling Left/Right is instant.
     const cached = prefetchCache.get(path);
-    if (cached) prefetchCache.delete(path);
+    if (refresh && cached) prefetchCache.delete(path);
     if (refresh) {
       // The file changed on disk; drop every cached representation of it.
       statCache.delete(path);
@@ -545,22 +559,17 @@ export function createMedia(
     statPromise?.catch(() => {});
     displayPathPromise?.catch(() => {});
 
-    // Batch metadata fetch — use cached or fresh
+    // Batch metadata fetch — use cached immediately, or resolve asynchronously
+    // off the critical path so `fileSrc` paints without waiting on SQLite/ffprobe.
     let timestamps: VideoMarker[] = [];
     let clipBoundaries: ClipBoundary[] = [];
     let cutMarkers: CutMarkers = { start: null, end: null };
     let chapters: MediaChapter[] = [];
     let resumePoint: number | null = null;
-    let chaptersPromise: Promise<MediaChapter[]> | null = null;
-    if (
+    const needsChapters =
       (isVideo || isAudio) &&
       !isDisc &&
-      (!cached?.meta || refresh || (cached.meta.chapters?.length ?? 0) === 0)
-    ) {
-      chaptersPromise = invokeGetMediaChapters(path).catch(
-        () => [] as MediaChapter[],
-      );
-    }
+      (!cached?.meta || refresh || (cached.meta.chapters?.length ?? 0) === 0);
 
     if (cached?.meta && !refresh) {
       timestamps = cached.meta.timestamps;
@@ -569,40 +578,64 @@ export function createMedia(
       chapters = cached.meta.chapters ?? [];
       resumePoint = cached.meta.resumePoint;
     } else if (isVideo || isAudio) {
-      try {
-        const meta = await getFileMetadataLight(path);
-        if (gen !== loadGen) return false;
-        if (meta) {
-          if (meta.timestamp_data) {
-            timestamps = parseTimestamps(meta.timestamp_data);
-          }
-          if (meta.clips_data) {
-            clipBoundaries = parseClipBoundaries(meta.clips_data);
-          }
-          cutMarkers = parseCutMarkers(meta.cut_data);
-          const lsPosition = lsLoadResumePoint(path);
-          if (meta.last_position != null && isFinite(meta.last_position)) {
-            resumePoint = meta.last_position;
+      void getFileMetadataLight(path)
+        .then((meta) => {
+          if (gen !== loadGen) return;
+          let ts: VideoMarker[] = [];
+          let cb: ClipBoundary[] = [];
+          let cm: CutMarkers = { start: null, end: null };
+          let rp: number | null = null;
+          if (meta) {
+            if (meta.timestamp_data) ts = parseTimestamps(meta.timestamp_data);
+            if (meta.clips_data) cb = parseClipBoundaries(meta.clips_data);
+            cm = parseCutMarkers(meta.cut_data);
+            const lsPosition = lsLoadResumePoint(path);
+            rp =
+              meta.last_position != null && isFinite(meta.last_position)
+                ? meta.last_position
+                : lsPosition;
           } else {
-            resumePoint = lsPosition;
+            ts = lsReadTimestamps(path);
+            cb = lsReadClipBoundaries(path);
+            rp = lsLoadResumePoint(path);
           }
-        } else {
-          timestamps = lsReadTimestamps(path);
-          clipBoundaries = lsReadClipBoundaries(path);
-          resumePoint = lsLoadResumePoint(path);
-        }
-      } catch {
-        timestamps = lsReadTimestamps(path);
-        clipBoundaries = lsReadClipBoundaries(path);
-        resumePoint = lsLoadResumePoint(path);
-      }
+          set({
+            timestamps: ts,
+            clipBoundaries: cb,
+            cutMarkers: cm,
+            resumePoint:
+              playbackPrefs.resumeMode === "off" ||
+              (rp !== null && rp < playbackPrefs.resumeThreshold)
+                ? null
+                : rp,
+          });
+        })
+        .catch(() => {
+          if (gen !== loadGen) return;
+          const rp = lsLoadResumePoint(path);
+          set({
+            timestamps: lsReadTimestamps(path),
+            clipBoundaries: lsReadClipBoundaries(path),
+            resumePoint:
+              playbackPrefs.resumeMode === "off" ||
+              (rp !== null && rp < playbackPrefs.resumeThreshold)
+                ? null
+                : rp,
+          });
+        });
     }
 
-    if (chaptersPromise) {
-      // Chapter probing is an ffprobe call; do not make first paint wait.
-      void chaptersPromise.then((list) => {
-        if (gen === loadGen) set({ chapters: list });
-      });
+    if (needsChapters) {
+      // Chapter probing spawns ffprobe; defer slightly so rapid skipping spawns
+      // zero ffprobe processes for intermediate files.
+      setTimeout(() => {
+        if (gen !== loadGen) return;
+        void invokeGetMediaChapters(path)
+          .then((list) => {
+            if (gen === loadGen) set({ chapters: list });
+          })
+          .catch(() => {});
+      }, 150);
     }
 
     const nextState: Partial<MediaState> = {
@@ -650,19 +683,19 @@ export function createMedia(
     onReset(path);
 
     // Audio and video elements must be torn down and recreated between files.
-    // Their equalizer source node is bound to the element, so reusing the
-    // element leaves it disconnected from the audio graph (no sound). Yield a
-    // frame so the cleared `fileSrc` is committed first.
-    if (!isImage) {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      if (gen !== loadGen) return false;
-    }
+    // Run the 1-frame teardown concurrently with display-path preparation so
+    // URL/remux resolution doesn't stall an extra frame; PDFs/comics skip rAF.
+    const rafPromise =
+      isVideo || isAudio
+        ? new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        : null;
 
     let src = isDisc ? discSrc : (cachedSrc ?? preloadedSrc);
     if (!isDisc && !src) {
-      const displayPath = displayPathPromise
-        ? await displayPathPromise
-        : await prepareDisplayPath(path);
+      const [displayPath] = await Promise.all([
+        displayPathPromise ?? prepareDisplayPath(path),
+        rafPromise,
+      ]);
       if (gen !== loadGen) return false;
       const sourceResult = await displaySrcFor(path, displayPath);
       if (gen !== loadGen) {
@@ -673,6 +706,8 @@ export function createMedia(
         activeNetworkFileUrl = sourceResult.networkUrl;
       }
       src = sourceResult.src;
+    } else if (rafPromise) {
+      await rafPromise;
     }
     if (gen !== loadGen) return false;
     if (!src) return false;
@@ -684,14 +719,16 @@ export function createMedia(
     onSourceReady(path);
 
     if (!isDisc) {
-      try {
-        let info = statCache.get(path);
-        if (!info) {
-          info = statPromise ? await statPromise : await stat(path);
-          if (gen !== loadGen) return false;
-          statCache.set(path, info);
-          evictStatCache();
-        }
+      const applyStat = (info: {
+        size: number;
+        birthtime?: unknown;
+        mtime?: unknown;
+        createdAt?: unknown;
+        modifiedAt?: unknown;
+        birthtimeMs?: unknown;
+        mtimeMs?: unknown;
+      }) => {
+        if (gen !== loadGen) return;
         set({
           fileSize: formatBytes(info.size),
           fileSizeBytes: info.size,
@@ -706,8 +743,23 @@ export function createMedia(
               getMetaValue(info, "modifiedAt"),
           ),
         });
-      } catch (e) {
-        console.error("stat() failed:", e);
+      };
+      const cachedInfo = statCache.get(path);
+      if (cachedInfo) {
+        applyStat(cachedInfo);
+      } else {
+        // Resolve file stat off the critical path so rapid arrow-key navigation
+        // and neighbor prefetching never stall waiting on stat().
+        const pendingStat = statPromise ?? stat(path);
+        void pendingStat
+          .then((info) => {
+            statCache.set(path, info);
+            evictStatCache();
+            applyStat(info);
+          })
+          .catch((e) => {
+            console.error("stat() failed:", e);
+          });
       }
     }
     return true;

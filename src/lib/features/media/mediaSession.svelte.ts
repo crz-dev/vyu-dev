@@ -215,7 +215,10 @@ function createMediaSession(deps: MediaSessionDeps) {
         console.error("Failed to register media session listeners:", e);
       });
 
-    interval = setInterval(() => requestPush(), 1000);
+    // Only poll position while actively playing; avoids idle background wakeups.
+    interval = setInterval(() => {
+      if (deps.getSnapshot().playing) requestPush();
+    }, 1000);
     requestPush(true);
   }
 

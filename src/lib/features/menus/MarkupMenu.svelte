@@ -207,10 +207,7 @@
       markup.drawActive = false;
       markup.highlightActive = false;
       markup.textActive = false;
-      openTimeout = setTimeout(() => {
-        eraserRowOpen = true;
-        openTimeout = null;
-      }, 100);
+      eraserRowOpen = true;
     }
   }
 
@@ -229,11 +226,8 @@
       markup.textActive = false;
       markup.selectActive = false;
       markup.removeActive = false;
-      openTimeout = setTimeout(() => {
-        highlightRowOpen = true;
-        markup.highlightActive = true;
-        openTimeout = null;
-      }, 100);
+      highlightRowOpen = true;
+      markup.highlightActive = true;
     }
   }
 
@@ -252,11 +246,8 @@
       markup.textActive = false;
       markup.selectActive = false;
       markup.removeActive = false;
-      openTimeout = setTimeout(() => {
-        drawRowOpen = true;
-        markup.drawActive = true;
-        openTimeout = null;
-      }, 100);
+      drawRowOpen = true;
+      markup.drawActive = true;
     }
   }
 
@@ -276,10 +267,7 @@
       markup.textActive = true;
       markup.selectActive = false;
       markup.removeActive = false;
-      openTimeout = setTimeout(() => {
-        textRowOpen = true;
-        openTimeout = null;
-      }, 100);
+      textRowOpen = true;
     }
   }
 
@@ -294,12 +282,8 @@
       markup.textActive = false;
       markup.highlightActive = false;
       markup.drawActive = true;
-      shapesRowOpen = false;
-      openTimeout = setTimeout(() => {
-        shapesRowOpen = true;
-        markup.shapesPickerActive = true;
-        openTimeout = null;
-      }, 100);
+      shapesRowOpen = true;
+      markup.shapesPickerActive = true;
     }
   }
 

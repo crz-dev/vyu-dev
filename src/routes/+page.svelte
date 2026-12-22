@@ -319,14 +319,28 @@
   );
   let previousTrackPath = "";
 
+  let trackLoadTimer: ReturnType<typeof setTimeout> | null = null;
+
   $effect(() => {
     const path = isVideo && !isGifVideo && !isRemote ? filePath : "";
     if (path === previousTrackPath) return;
     previousTrackPath = path;
     menuStore.audioTrackMenuOpen = false;
     menuStore.subtitleMenuOpen = false;
-    if (path) void trackSelection.loadFile(path);
-    else trackSelection.reset();
+    if (trackLoadTimer !== null) {
+      clearTimeout(trackLoadTimer);
+      trackLoadTimer = null;
+    }
+    if (path) {
+      // Defer ffprobe track inspection slightly so rapid video skipping spawns
+      // zero ffprobe processes for intermediate files.
+      trackLoadTimer = setTimeout(() => {
+        trackLoadTimer = null;
+        if (previousTrackPath === path) void trackSelection.loadFile(path);
+      }, 150);
+    } else {
+      trackSelection.reset();
+    }
   });
 
   let subtitleSearchConfirmOpen = $state(false);

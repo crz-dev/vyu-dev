@@ -73,6 +73,47 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .register_asynchronous_uri_scheme_protocol("vyuthumb", |ctx, request, responder| {
+            let cache_dir = commands::thumbnail::thumb_cache_dir(ctx.app_handle()).to_path_buf();
+            let raw_path = request.uri().path().trim_start_matches('/').to_string();
+            tauri::async_runtime::spawn_blocking(move || {
+                // Only serve flat `.jpg` filenames from the thumbnail cache directory.
+                let safe = !raw_path.is_empty()
+                    && raw_path.ends_with(".jpg")
+                    && !raw_path.contains('/')
+                    && !raw_path.contains('\\')
+                    && !raw_path.contains("..");
+                if !safe {
+                    let resp = tauri::http::Response::builder()
+                        .status(400)
+                        .body(Vec::new())
+                        .unwrap();
+                    responder.respond(resp);
+                    return;
+                }
+                let file_path = cache_dir.join(&raw_path);
+                match fs::read(&file_path) {
+                    Ok(bytes) => {
+                        let resp = tauri::http::Response::builder()
+                            .status(200)
+                            .header("Content-Type", "image/jpeg")
+                            .header("Cache-Control", "public, max-age=31536000, immutable")
+                            .header("Access-Control-Allow-Origin", "*")
+                            .body(bytes)
+                            .unwrap();
+                        responder.respond(resp);
+                    }
+                    Err(_) => {
+                        let resp = tauri::http::Response::builder()
+                            .status(404)
+                            .header("Access-Control-Allow-Origin", "*")
+                            .body(Vec::new())
+                            .unwrap();
+                        responder.respond(resp);
+                    }
+                }
+            });
+        })
         .invoke_handler(tauri::generate_handler![
             delete_file,
             trash_file,
@@ -115,6 +156,7 @@ pub fn run() {
             convert_media,
             get_ffmpeg_info,
             get_thumbnails,
+            stream_thumbnails,
             get_video_preview,
             store_thumbnail,
             remove_thumbnail,
@@ -282,10 +324,15 @@ pub fn run() {
 
             // Silently clean orphaned thumbnail cache entries in background at startup
             let cache_dir = commands::thumbnail::thumb_cache_dir(app.handle()).to_path_buf();
+            // Allow the WebView asset protocol to serve cached thumbnails directly
+            // from disk without base64 encoding or IPC byte copying.
+            let _ = app
+                .asset_protocol_scope()
+                .allow_directory(&cache_dir, true);
             std::thread::spawn(move || {
-                // Drop legacy thumbnail entries so white-alpha covers are not
-                // served from the old cache. Preview frames (`_pv2_`) stay.
-                let version_marker = cache_dir.join(".thumb-v2");
+                // Drop legacy thumbnail entries when quality/pixel handling changes.
+                // Preview frames (`_pv2_`) stay.
+                let version_marker = cache_dir.join(".thumb-v3");
                 if !version_marker.exists() {
                     if let Ok(entries) = fs::read_dir(&cache_dir) {
                         for entry in entries.flatten() {
@@ -302,7 +349,7 @@ pub fn run() {
                                 .file_name()
                                 .map(|name| name.to_string_lossy().into_owned())
                                 .unwrap_or_default();
-                            if !name.contains("_v2_") && !name.contains("_pv2_") {
+                            if !name.contains("_v3_") && !name.contains("_pv2_") {
                                 let _ = fs::remove_file(&path);
                             }
                         }

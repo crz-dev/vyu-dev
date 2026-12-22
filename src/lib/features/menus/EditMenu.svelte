@@ -591,10 +591,7 @@
                 flipRowOpen = false;
                 cropRowOpen = false;
                 activeCropTool = null;
-                openTimeout = setTimeout(() => {
-                  rotateRowOpen = true;
-                  openTimeout = null;
-                }, 100);
+                rotateRowOpen = true;
               }
             }}
           >
@@ -630,10 +627,7 @@
                 activeRotateTool = null;
                 cropRowOpen = false;
                 activeCropTool = null;
-                openTimeout = setTimeout(() => {
-                  flipRowOpen = true;
-                  openTimeout = null;
-                }, 100);
+                flipRowOpen = true;
               }
             }}
           >
@@ -668,10 +662,7 @@
                 flipRowOpen = false;
                 cropRowOpen = false;
                 activeCropTool = null;
-                openTimeout = setTimeout(() => {
-                  colorRowOpen = true;
-                  openTimeout = null;
-                }, 100);
+                colorRowOpen = true;
               }
             }}
           >

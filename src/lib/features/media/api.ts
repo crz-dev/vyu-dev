@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type {
   MediaProperties,
@@ -179,11 +179,26 @@ export async function invokeBatchStat(
 
 // ── Thumbnails ──
 
+export type ThumbStreamItem = {
+  path: string;
+  thumb: string;
+};
+
 export async function invokeGetThumbnails(
   paths: string[],
   size?: number,
 ): Promise<Record<string, string>> {
   return invoke("get_thumbnails", { paths, size: size ?? null });
+}
+
+export async function invokeStreamThumbnails(
+  paths: string[],
+  size: number | undefined,
+  onItem: (item: ThumbStreamItem) => void,
+): Promise<void> {
+  const onEvent = new Channel<ThumbStreamItem>();
+  onEvent.onmessage = onItem;
+  return invoke("stream_thumbnails", { paths, size: size ?? null, onEvent });
 }
 
 export async function invokeStoreThumbnail(

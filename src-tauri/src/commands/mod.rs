@@ -19,6 +19,7 @@ pub mod phone_share;
 pub mod system;
 pub mod subtitles;
 pub mod thumbnail;
+pub mod thumbnail_win;
 pub mod tracks;
 pub use database::*;
 pub use system::*;

@@ -116,10 +116,7 @@
       stageRowOpen = false;
       visualRowOpen = false;
       activeTuneItem = null;
-      openTimeout = setTimeout(() => {
-        tuneRowOpen = true;
-        openTimeout = null;
-      }, 100);
+      tuneRowOpen = true;
     }
   }
 
@@ -133,10 +130,7 @@
       activeTuneItem = null;
       stageRowOpen = false;
       visualRowOpen = false;
-      openTimeout = setTimeout(() => {
-        filterRowOpen = true;
-        openTimeout = null;
-      }, 100);
+      filterRowOpen = true;
     }
   }
 
@@ -150,10 +144,7 @@
       activeTuneItem = null;
       filterRowOpen = false;
       visualRowOpen = false;
-      openTimeout = setTimeout(() => {
-        stageRowOpen = true;
-        openTimeout = null;
-      }, 100);
+      stageRowOpen = true;
     }
   }
 
@@ -167,10 +158,7 @@
       activeTuneItem = null;
       filterRowOpen = false;
       stageRowOpen = false;
-      openTimeout = setTimeout(() => {
-        visualRowOpen = true;
-        openTimeout = null;
-      }, 100);
+      visualRowOpen = true;
     }
   }
 

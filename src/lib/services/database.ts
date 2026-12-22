@@ -92,8 +92,11 @@ function evictMetaCache() {
   if (firstKey !== undefined) metaCache.delete(firstKey);
 }
 
+const lightMetaCache = new Map<string, FileMetadataLight | null>();
+
 function invalidateMetaCache(path: string) {
   metaCache.delete(path);
+  lightMetaCache.delete(path);
 }
 
 function setMetaCache(path: string, meta: FileMetadata) {
@@ -129,16 +132,32 @@ export async function getFileMetadata(
   return getMeta(path);
 }
 
-/// Light query — avoids loading eq_data and cd_color blobs
+/// Light query — avoids loading eq_data and cd_color blobs, cached in LRU.
 export async function getFileMetadataLight(
   path: string,
 ): Promise<FileMetadataLight | null> {
   if (!path) return null;
+  if (lightMetaCache.has(path)) {
+    const cached = lightMetaCache.get(path) ?? null;
+    lightMetaCache.delete(path);
+    lightMetaCache.set(path, cached);
+    return cached;
+  }
+  const epoch = getCacheEpoch(path);
   try {
-    return await invoke<FileMetadataLight | null>(
+    const result = await invoke<FileMetadataLight | null>(
       "db_get_file_metadata_light",
       { path },
     );
+    if (getCacheEpoch(path) === epoch) {
+      if (lightMetaCache.has(path)) lightMetaCache.delete(path);
+      lightMetaCache.set(path, result);
+      if (lightMetaCache.size > META_CACHE_MAX) {
+        const oldest = lightMetaCache.keys().next().value;
+        if (oldest !== undefined) lightMetaCache.delete(oldest);
+      }
+    }
+    return result;
   } catch {
     return null;
   }

@@ -11,7 +11,7 @@ use crate::constants::{
     REMUX_VIDEO_EXTS_RUST,
 };
 use crate::util::{
-    check_cache, ffmpeg_command, flatten_alpha_over_black, hash_path_xxh3, is_jpeg_file,
+    check_cache, ffmpeg_command, flatten_alpha_over_black, hash_path_xxh3,
     open_image_auto,
 };
 use crate::types::ThumbState;
@@ -560,8 +560,11 @@ pub async fn extract_cover_art(
     app: tauri::AppHandle,
     path: String,
 ) -> Result<Option<String>, String> {
+    use crate::commands::thumbnail_win::{
+        clean_cover_art_bytes_to_jpeg, extract_audio_cover_fast,
+    };
     use crate::constants::FFMPEG_THUMB_TIMEOUT;
-    use crate::util::run_ffmpeg;
+    use crate::util::run_ffmpeg_low_priority;
 
     let cache_dir = cover_art_cache_dir(&app);
     let hash = hash_path_xxh3(&path);
@@ -574,26 +577,53 @@ pub async fn extract_cover_art(
         .map(|d| d.as_secs())
         .unwrap_or(0);
 
-    for ext in ["jpg", "png"] {
-        let cached = cache_dir.join(format!("{hash}_{mtime}.{ext}"));
-        if cached.exists() {
-            return Ok(Some(cached.to_string_lossy().to_string()));
-        }
+    // Bump to `_v2` so previously cached covers with white/gray letterbox bars
+    // are cleanly regenerated with bar trimming & alpha-over-black flattening.
+    let cached_jpg = cache_dir.join(format!("{hash}_{mtime}_v2.jpg"));
+    if cached_jpg.is_file() {
+        return Ok(Some(cached_jpg.to_string_lossy().to_string()));
     }
 
-    let cached_jpg = cache_dir.join(format!("{hash}_{mtime}.jpg"));
     let path_c = path.clone();
     let cached_c = cached_jpg.clone();
 
     let result =
         tauri::async_runtime::spawn_blocking(move || -> Result<Option<PathBuf>, String> {
-            let cached_str = cached_c.to_string_lossy();
-            let out = run_ffmpeg(
+            let ext = path_c.rsplit('.').next().unwrap_or("").to_lowercase();
+            // Fast path: pure-Rust ID3/FLAC/MP4 cover extraction (0.1 ms, zero FFmpeg!)
+            match extract_audio_cover_fast(Path::new(&path_c), &ext) {
+                Some(Ok(raw_cover)) => {
+                    if let Ok(clean_jpg) = clean_cover_art_bytes_to_jpeg(&raw_cover, 640) {
+                        let tmp = cached_c.with_extension("jpg.tmp");
+                        if fs::write(&tmp, &clean_jpg).is_ok()
+                            && fs::rename(&tmp, &cached_c).is_ok()
+                        {
+                            return Ok(Some(cached_c));
+                        }
+                        let _ = fs::remove_file(&tmp);
+                        if fs::write(&cached_c, &clean_jpg).is_ok() {
+                            return Ok(Some(cached_c));
+                        }
+                    }
+                }
+                Some(Err(())) => {
+                    // Definitively no embedded cover art in MP3/FLAC/M4A/WAV.
+                    return Ok(None);
+                }
+                None => {}
+            }
+
+            // Fallback for exotic audio containers (OGG/WMA): low-priority FFmpeg
+            let raw_tmp = cached_c.with_extension("raw.tmp");
+            let raw_str = raw_tmp.to_string_lossy();
+            let out = run_ffmpeg_low_priority(
                 &[
                     "-y",
                     "-hide_banner",
                     "-loglevel",
                     "error",
+                    "-threads",
+                    "1",
                     "-i",
                     &path_c,
                     "-an",
@@ -601,28 +631,33 @@ pub async fn extract_cover_art(
                     "copy",
                     "-frames:v",
                     "1",
-                    &cached_str,
+                    &raw_str,
                 ],
-                &cached_c,
+                &raw_tmp,
                 FFMPEG_THUMB_TIMEOUT,
             )?;
 
-            if out.is_some()
-                && cached_c.exists()
-                && cached_c.metadata().map(|m| m.len()).unwrap_or(0) > 0
-                && is_jpeg_file(&cached_c)
-            {
-                return Ok(Some(cached_c));
+            if out.is_some() {
+                if let Ok(raw_bytes) = fs::read(&raw_tmp) {
+                    let _ = fs::remove_file(&raw_tmp);
+                    if let Ok(clean_jpg) = clean_cover_art_bytes_to_jpeg(&raw_bytes, 640) {
+                        if fs::write(&cached_c, &clean_jpg).is_ok() {
+                            return Ok(Some(cached_c));
+                        }
+                    }
+                }
             }
-            let _ = fs::remove_file(&cached_c);
+            let _ = fs::remove_file(&raw_tmp);
 
-            // Embedded cover may be non-JPEG (e.g. PNG); re-encode so .jpg is valid JPEG.
-            let encoded = run_ffmpeg(
+            let cached_str = cached_c.to_string_lossy();
+            let encoded = run_ffmpeg_low_priority(
                 &[
                     "-y",
                     "-hide_banner",
                     "-loglevel",
                     "error",
+                    "-threads",
+                    "1",
                     "-i",
                     &path_c,
                     "-an",

@@ -13,11 +13,15 @@ export interface CdColorSetters {
   setCoverArtSrc: (v: string) => void;
 }
 
+let cdColorGen = 0;
+
 export async function loadCdColorForFile(
   filePath: string,
   setters: CdColorSetters,
 ) {
+  const gen = ++cdColorGen;
   const idx = await dbLoadCdColor(filePath).catch(() => loadCdColor(filePath));
+  if (gen !== cdColorGen) return;
   if (idx >= 0 && idx < CD_COLORS.length) {
     setters.setCdColorIndex(idx);
     setters.setCdColor(CD_COLORS[idx]);
@@ -29,9 +33,11 @@ export async function loadCdColorForFile(
   }
   invokeExtractCoverArt(filePath)
     .then((coverPath) => {
+      if (gen !== cdColorGen) return;
       setters.setCoverArtSrc(coverPath ? convertFileSrc(coverPath) : "");
     })
     .catch(() => {
+      if (gen !== cdColorGen) return;
       setters.setCoverArtSrc("");
     });
 }

@@ -412,12 +412,15 @@
     }
   }
 
-  function loadImage(dataUrl: string): Promise<HTMLImageElement> {
+  function loadImage(url: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
       const image = new Image();
+      if (!url.startsWith("data:")) {
+        image.crossOrigin = "anonymous";
+      }
       image.onload = () => resolve(image);
       image.onerror = () => reject(new Error("Failed to load thumbnail"));
-      image.src = dataUrl;
+      image.src = url;
     });
   }
 
@@ -710,12 +713,12 @@
         collageDone = done;
         collageTotal = total;
       });
-      const dataUrls = files
+      const thumbUrls = files
         .map((file) => urls[file])
-        .filter((url): url is string => !!url && url.startsWith("data:"));
-      if (dataUrls.length === 0) throw new Error("No thumbnails available");
+        .filter((url): url is string => !!url);
+      if (thumbUrls.length === 0) throw new Error("No thumbnails available");
 
-      const loaded = await loadImages(dataUrls);
+      const loaded = await loadImages(thumbUrls);
       if (loaded.length === 0) throw new Error("No thumbnails could be loaded");
 
       const canvas = document.createElement("canvas");

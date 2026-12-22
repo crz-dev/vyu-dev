@@ -1,6 +1,6 @@
 import { untrack } from "svelte";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { invokeGetThumbnails } from "$lib/features/media/api";
+import { invokeStreamThumbnails } from "$lib/features/media/api";
 import {
   AUDIO_EXTS,
   COMIC_EXTS,
@@ -42,10 +42,44 @@ const THUMB_EXTS: ReadonlySet<string> = new Set([
   ...COMIC_EXTS,
 ]);
 
-const MAX_ENTRIES = 500;
-const BATCH_SIZE = 8;
-const MAX_CONCURRENT = 2;
-const BATCH_TIMEOUT_MS = 20_000;
+const SLOW_EXTS: ReadonlySet<string> = new Set([
+  ...VIDEO_EXTS,
+  ...COMIC_EXTS,
+  ...DOCUMENT_EXTS,
+  "psd",
+  "jxl",
+  "dng",
+  "cr2",
+  "cr3",
+  "nef",
+  "nrw",
+  "arw",
+  "srf",
+  "sr2",
+  "raf",
+  "rw2",
+  "orf",
+  "pef",
+  "3fr",
+  "fff",
+  "iiq",
+  "kdc",
+  "mef",
+  "mos",
+  "x3f",
+  "gpr",
+]);
+
+export type ThumbPriority = "high" | "low";
+
+// Entries hold lightweight ~60-byte vyuthumb:// URLs instead of ~30KB base64
+// strings, so 4,000 entries use <0.4 MB of JS heap and avoid scroll eviction.
+const MAX_ENTRIES = 4000;
+const FAST_BATCH_SIZE = 32;
+const SLOW_BATCH_SIZE = 8;
+const MAX_FAST_CONCURRENT = 3;
+const MAX_SLOW_CONCURRENT = 2;
+const BATCH_TIMEOUT_MS = 25_000;
 const MAX_ATTEMPTS = 5;
 const RETRY_BASE_MS = 1000;
 const RETRY_MAX_MS = 30_000;
@@ -54,14 +88,39 @@ const ERROR_RETRY_COOLDOWN_MS = 30_000;
 const entries = $state<Record<string, ThumbEntry>>({});
 const lru = new Map<string, true>();
 
-let queue: string[] = [];
+let fastQueue: string[] = [];
+let slowQueue: string[] = [];
 const queued = new Set<string>();
 const attempts = new Map<string, number>();
 const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const active = new Set<string>();
 const pathEpochs = new Map<string, number>();
-let inflight = 0;
+let fastInflight = 0;
+let slowInflight = 0;
 let pending = $state(0);
+
+function isSlowPath(path: string): boolean {
+  return SLOW_EXTS.has(getFileExt(path));
+}
+
+function resolveBackendThumbUrl(raw: string): string {
+  if (!raw) return "";
+  if (
+    raw.startsWith("data:") ||
+    raw.startsWith("http://") ||
+    raw.startsWith("https://") ||
+    raw.startsWith("asset:") ||
+    raw.startsWith("vyuthumb:")
+  ) {
+    return raw;
+  }
+  // Flat cache filenames (e.g. `abc_123_v3_384.jpg`) are served by our
+  // off-UI-thread `vyuthumb` protocol with `Cache-Control: immutable`.
+  if (!raw.includes("\\") && !raw.includes("/")) {
+    return convertFileSrc(raw, "vyuthumb");
+  }
+  return convertFileSrc(raw);
+}
 
 function getPathEpoch(path: string): number {
   return pathEpochs.get(path) ?? 0;
@@ -190,13 +249,17 @@ function fail(key: string): void {
   if (existing !== undefined) clearTimeout(existing);
   const timer = setTimeout(() => {
     retryTimers.delete(key);
-    enqueue(key);
+    enqueue(key, "low");
   }, delay);
   retryTimers.set(key, timer);
 }
 
-function enqueue(key: string): void {
-  if (queued.has(key) || active.has(key) || retryTimers.has(key)) return;
+function enqueue(
+  key: string,
+  priority: ThumbPriority = "high",
+  deferPump = false,
+): void {
+  if (active.has(key) || retryTimers.has(key)) return;
   const entry = entries[key];
   if (
     entry?.status === "ready" ||
@@ -204,18 +267,34 @@ function enqueue(key: string): void {
     entry?.status === "locked"
   )
     return;
+
+  if (queued.has(key)) return;
+
+  const [path] = splitKey(key);
+  const slow = isSlowPath(path);
+  const targetQueue = slow ? slowQueue : fastQueue;
+
   queued.add(key);
-  queue.push(key);
+  if (priority === "high") {
+    targetQueue.unshift(key);
+  } else {
+    targetQueue.push(key);
+  }
   pending++;
-  pump();
+  if (!deferPump) pump();
 }
 
-function takeBatch(firstKey: string, size: number): string[] {
+function takeBatch(
+  sourceQueue: string[],
+  firstKey: string,
+  size: number,
+  maxBatch: number,
+): [string[], string[]] {
   const [firstPath] = splitKey(firstKey);
   const paths = [firstPath];
   const rest: string[] = [];
-  for (const key of queue) {
-    if (paths.length < BATCH_SIZE) {
+  for (const key of sourceQueue) {
+    if (paths.length < maxBatch) {
       const [path, keySize] = splitKey(key);
       if (keySize === size) {
         queued.delete(key);
@@ -225,13 +304,12 @@ function takeBatch(firstKey: string, size: number): string[] {
     }
     rest.push(key);
   }
-  queue = rest;
-  return paths;
+  return [paths, rest];
 }
 
 function pump(): void {
-  while (inflight < MAX_CONCURRENT && queue.length > 0) {
-    const key = queue.shift()!;
+  while (fastInflight < MAX_FAST_CONCURRENT && fastQueue.length > 0) {
+    const key = fastQueue.shift()!;
     queued.delete(key);
     const state = entries[key]?.status;
     if (state === "ready" || state === "error" || state === "locked") {
@@ -239,16 +317,37 @@ function pump(): void {
       continue;
     }
     const [, size] = splitKey(key);
-    const paths = takeBatch(key, size);
+    const [paths, rest] = takeBatch(fastQueue, key, size, FAST_BATCH_SIZE);
+    fastQueue = rest;
     for (const path of paths) active.add(keyFor(path, size));
-    void runBatch(paths, size);
+    void runBatch(paths, size, false);
+  }
+
+  while (slowInflight < MAX_SLOW_CONCURRENT && slowQueue.length > 0) {
+    const key = slowQueue.shift()!;
+    queued.delete(key);
+    const state = entries[key]?.status;
+    if (state === "ready" || state === "error" || state === "locked") {
+      pending = Math.max(0, pending - 1);
+      continue;
+    }
+    const [, size] = splitKey(key);
+    const [paths, rest] = takeBatch(slowQueue, key, size, SLOW_BATCH_SIZE);
+    slowQueue = rest;
+    for (const path of paths) active.add(keyFor(path, size));
+    void runBatch(paths, size, true);
   }
 }
 
-async function runBatch(paths: string[], size: number): Promise<void> {
+async function runBatch(
+  paths: string[],
+  size: number,
+  slow: boolean,
+): Promise<void> {
   const batchEpochs = new Map<string, number>();
   for (const path of paths) batchEpochs.set(path, getPathEpoch(path));
-  inflight++;
+  if (slow) slowInflight++;
+  else fastInflight++;
   try {
     const backendPaths: string[] = [];
     const documentPaths: string[] = [];
@@ -258,19 +357,25 @@ async function runBatch(paths: string[], size: number): Promise<void> {
     }
 
     if (backendPaths.length > 0) {
-      const results = await withTimeout(
-        invokeGetThumbnails(backendPaths, size),
+      const settled = new Set<string>();
+      await withTimeout(
+        invokeStreamThumbnails(backendPaths, size, ({ path, thumb }) => {
+          settled.add(path);
+          if (getPathEpoch(path) !== batchEpochs.get(path)) return;
+          const key = keyFor(path, size);
+          const url = resolveBackendThumbUrl(thumb);
+          // The backend reports a missing thumbnail as an empty string. That is
+          // terminal (unsupported/decoder failure/no cover art), not a reason to
+          // shimmer through five retries.
+          if (url) complete(key, url);
+          else failTerminal(key);
+        }),
         BATCH_TIMEOUT_MS,
       );
       for (const path of backendPaths) {
+        if (settled.has(path)) continue;
         if (getPathEpoch(path) !== batchEpochs.get(path)) continue;
-        const key = keyFor(path, size);
-        const dataUrl = results[path];
-        // The backend reports a missing thumbnail as an empty string. That is
-        // terminal (unsupported/decoder failure/no cover art), not a reason to
-        // shimmer through five retries.
-        if (dataUrl) complete(key, dataUrl);
-        else failTerminal(key);
+        failTerminal(keyFor(path, size));
       }
     }
 
@@ -311,7 +416,8 @@ async function runBatch(paths: string[], size: number): Promise<void> {
       }
     }
   } finally {
-    inflight--;
+    if (slow) slowInflight--;
+    else fastInflight--;
     for (const path of paths) {
       if (getPathEpoch(path) === batchEpochs.get(path)) {
         active.delete(keyFor(path, size));
@@ -327,10 +433,8 @@ export function getCached(
   path: string,
   size: number = 120,
 ): string | undefined {
-  const key = keyFor(path, size);
-  const entry = entries[key];
+  const entry = entries[keyFor(path, size)];
   if (entry?.status !== "ready") return undefined;
-  touch(key);
   return entry.dataUrl;
 }
 
@@ -368,10 +472,12 @@ export function invalidatePath(path: string): void {
     if (!key.startsWith(prefix)) continue;
     queued.delete(key);
   }
-  for (let i = queue.length - 1; i >= 0; i--) {
-    if (!queue[i].startsWith(prefix)) continue;
-    queue.splice(i, 1);
-    pending = Math.max(0, pending - 1);
+  for (const targetQueue of [fastQueue, slowQueue]) {
+    for (let i = targetQueue.length - 1; i >= 0; i--) {
+      if (!targetQueue[i].startsWith(prefix)) continue;
+      targetQueue.splice(i, 1);
+      pending = Math.max(0, pending - 1);
+    }
   }
   for (const key of [...active]) {
     if (!key.startsWith(prefix)) continue;
@@ -381,10 +487,15 @@ export function invalidatePath(path: string): void {
 
 /** True while any thumbnail work is queued or running. Reactive. */
 export function isGenerating(): boolean {
-  return pending > 0 || inflight > 0;
+  return pending > 0 || fastInflight > 0 || slowInflight > 0;
 }
 
-function requestPath(path: string, size: number): string {
+function requestPath(
+  path: string,
+  size: number,
+  priority: ThumbPriority = "high",
+  deferPump = false,
+): string {
   if (isDiscPath(path)) {
     markUnsupported(path, size);
     return "";
@@ -416,31 +527,44 @@ function requestPath(path: string, size: number): string {
       lru.delete(key);
       delete entries[key];
       attempts.delete(key);
-      enqueue(key);
+      enqueue(key, priority, deferPump);
     }
     return "";
   }
-  enqueue(key);
+  enqueue(key, priority, deferPump);
   return "";
 }
 
 /**
- * Ask for a thumbnail and return the data URL if it is already available.
+ * Ask for a thumbnail and return the URL if it is already available.
  * Repeated calls are idempotent.
  */
-export function requestThumbnail(path: string, size: number = 120): string {
+export function requestThumbnail(
+  path: string,
+  size: number = 120,
+  priority: ThumbPriority = "high",
+): string {
   // Requests are imperative: never subscribe the calling effect to the cache,
   // or every completed thumbnail would re-trigger the whole folder prefetch.
-  return untrack(() => requestPath(path, size));
+  return untrack(() => requestPath(path, size, priority, false));
 }
 
-/** Queue several paths at once (keeps the shared queue in request order). */
+/** Queue several paths at once, pumping once so full batches are dispatched. */
 export function requestThumbnails(
   paths: readonly string[],
   size: number = 120,
+  priority: ThumbPriority = "high",
 ): void {
   untrack(() => {
-    for (const path of paths) requestPath(path, size);
+    if (priority === "high") {
+      // Iterate in reverse when unshifting so paths[0] lands at the very front.
+      for (let i = paths.length - 1; i >= 0; i--) {
+        requestPath(paths[i], size, "high", true);
+      }
+    } else {
+      for (const path of paths) requestPath(path, size, "low", true);
+    }
+    pump();
   });
 }
 

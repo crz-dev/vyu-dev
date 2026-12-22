@@ -240,10 +240,16 @@ export function translateSectionLabel(label: string): string {
   return label;
 }
 
-function dateGroupKey(t: Tier, ms: number, now: Date): string {
-  if (!ms) return "Unknown";
-  const d = new Date(ms);
+interface DateBounds {
+  today: number;
+  yesterday: number;
+  weekStart: number;
+  lastWeekStart: number;
+  monthStart: number;
+  lastMonthStart: number;
+}
 
+function makeDateBounds(now: Date): DateBounds {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
@@ -253,18 +259,30 @@ function dateGroupKey(t: Tier, ms: number, now: Date): string {
   lastWeekStart.setDate(lastWeekStart.getDate() - 7);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0);
+  return {
+    today: today.getTime(),
+    yesterday: yesterday.getTime(),
+    weekStart: weekStart.getTime(),
+    lastWeekStart: lastWeekStart.getTime(),
+    monthStart: monthStart.getTime(),
+    lastMonthStart: lastMonthStart.getTime(),
+  };
+}
 
-  // Check known labels in order from most recent to oldest
-  if (d >= today) return "Today";
-  if (d >= yesterday) return "Yesterday";
-  if (d >= weekStart) return "This Week";
-  if (t !== "small" && d >= lastWeekStart) return "Last Week";
-  if (d >= monthStart) return "This Month";
-  if (t !== "small" && d >= lastMonthStart) return "Last Month";
+function dateGroupKey(t: Tier, ms: number, bounds: DateBounds): string {
+  if (!ms) return "Unknown";
+
+  // Check known labels in order from most recent to oldest using precomputed bounds
+  if (ms >= bounds.today) return "Today";
+  if (ms >= bounds.yesterday) return "Yesterday";
+  if (ms >= bounds.weekStart) return "This Week";
+  if (t !== "small" && ms >= bounds.lastWeekStart) return "Last Week";
+  if (ms >= bounds.monthStart) return "This Month";
+  if (t !== "small" && ms >= bounds.lastMonthStart) return "Last Month";
 
   // Large tier: group older items by month/year
   if (t === "large") {
+    const d = new Date(ms);
     return `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
   }
 
@@ -312,6 +330,13 @@ export function getSections(
 
   const t = getTier(files.length);
   const groups = new Map<string, string[]>();
+  const dateBounds =
+    sortMode === "date-modified" ||
+    sortMode === "date-opened" ||
+    sortMode === "date-created" ||
+    sortMode === "date-favorited"
+      ? makeDateBounds(new Date())
+      : null;
 
   for (const path of files) {
     let key: string;
@@ -324,16 +349,16 @@ export function getSections(
       const size = stats[path]?.size ?? -1;
       key = size >= 0 ? sizeLabel(t, size) : "Other";
     } else if (sortMode === "date-modified") {
-      key = dateGroupKey(t, stats[path]?.mtime_ms ?? 0, new Date());
+      key = dateGroupKey(t, stats[path]?.mtime_ms ?? 0, dateBounds!);
     } else if (sortMode === "date-opened") {
       const ts = openTimestamps?.[path] ?? 0;
-      key = dateGroupKey(t, ts, new Date());
+      key = dateGroupKey(t, ts, dateBounds!);
     } else if (sortMode === "date-created") {
       const ts = stats[path]?.birthtime_ms ?? 0;
-      key = dateGroupKey(t, ts, new Date());
+      key = dateGroupKey(t, ts, dateBounds!);
     } else if (sortMode === "date-favorited") {
       const ts = openTimestamps?.[path] ?? 0;
-      key = dateGroupKey(t, ts, new Date());
+      key = dateGroupKey(t, ts, dateBounds!);
     } else {
       key = "Other";
     }
