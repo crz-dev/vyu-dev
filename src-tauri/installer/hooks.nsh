@@ -4,6 +4,22 @@
 ; The header text sits on the left, so the logo goes on the right.
 !define MUI_HEADERIMAGE_RIGHT
 
+!define MUI_WELCOMEPAGE_TEXT "Photos, videos, music, PDFs and comics in one app.$\r$\n$\r$\nVyu installs for your account only, so it needs no administrator password. If you already have Vyu, this updates it and keeps your settings.$\r$\n$\r$\nClick Next to continue."
+
+; When an older Vyu is found, Tauri's installer asks whether to uninstall it first
+; and preselects yes. Leaving that page while its title is set skips it, so an
+; update simply installs over the old version.
+!macroundef MUI_HEADER_TEXT
+!macro MUI_HEADER_TEXT TEXT SUBTEXT
+  !if "${SUBTEXT}" == "$(choowHowToInstall)"
+    ${If} $R0 = 1
+      Abort
+    ${EndIf}
+  !endif
+  SendMessage $mui.Header.Text ${WM_SETTEXT} 0 "STR:${TEXT}"
+  SendMessage $mui.Header.SubText ${WM_SETTEXT} 0 "STR:${SUBTEXT}"
+!macroend
+
 !define VYU_CAPABILITIES "Software\${MANUFACTURER}\${PRODUCTNAME}\Capabilities"
 
 !macro VYU_FILE_TYPES ACTION
@@ -107,6 +123,8 @@
   !insertmacro VYU_FILE_TYPES VYU_REGISTER
   WriteRegStr SHCTX "Software\RegisteredApplications" "${PRODUCTNAME}" "${VYU_CAPABILITIES}"
   !insertmacro VYU_NOTIFY_SHELL
+  ; Goes straight to the last page instead of waiting on "Completed".
+  SetAutoClose true
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
