@@ -352,7 +352,9 @@ fn strip_verbatim_prefix(path: &Path) -> PathBuf {
 #[cfg(target_os = "windows")]
 fn trash_file_inner(p: &std::path::Path) -> Result<(), String> {
     use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FO_DELETE, SHFILEOPSTRUCTW};
+    use windows::Win32::UI::Shell::{
+        SHFileOperationW, FOF_ALLOWUNDO, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW,
+    };
 
     let shell_path = strip_verbatim_prefix(p);
     let wide: Vec<u16> = OsStr::new(shell_path.as_os_str())
@@ -366,14 +368,17 @@ fn trash_file_inner(p: &std::path::Path) -> Result<(), String> {
         wFunc: FO_DELETE,
         pFrom: windows::core::PCWSTR::from_raw(wide.as_ptr()),
         pTo: windows::core::PCWSTR::null(),
-        fFlags: FOF_ALLOWUNDO.0 as u16,
+        // Warn before a file that cannot be recycled is destroyed instead.
+        fFlags: (FOF_ALLOWUNDO.0 | FOF_WANTNUKEWARNING.0) as u16,
         fAnyOperationsAborted: false.into(),
         hNameMappings: std::ptr::null_mut(),
         lpszProgressTitle: windows::core::PCWSTR::null(),
     };
 
     let result = unsafe { SHFileOperationW(&mut op) };
-    if result == 0 {
+    if result == 0 && op.fAnyOperationsAborted.as_bool() {
+        Err("The file was not deleted".into())
+    } else if result == 0 {
         Ok(())
     } else {
         Err(format!("Failed to move to trash: error code {result}"))

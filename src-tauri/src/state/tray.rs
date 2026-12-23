@@ -66,6 +66,8 @@ pub fn apply(app: &AppHandle, config: &SystemConfig) {
 
     if !config.show_tray_icon {
         *icon = None;
+        // Tauri keeps its own handle, so dropping ours leaves the icon visible.
+        let _ = app.remove_tray_by_id(TRAY_ID);
         return;
     }
 

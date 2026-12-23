@@ -12,6 +12,7 @@ use crate::util::{
     ensure_safe_ffmpeg_output, ffmpeg_binary_path, ffmpeg_command, ffmpeg_version,
     ffprobe_binary_path, ffprobe_command, ffprobe_version, hardware_h264_encoders, hash_path_xxh3,
     open_image_auto, resolve_hardware_h264_encoder, resolve_output_path, unique_path,
+    write_staged,
 };
 
 // Write PSD file — binary header follows the PSD spec (magic "8BPS", version 1, RGB color mode, 8-bit channel)
@@ -423,7 +424,9 @@ pub async fn convert_media(
             let img =
                 open_image_auto(&input).map_err(|e| format!("Failed to decode image: {e}"))?;
             let rgb = img.to_rgb8();
-            write_psd_flat(&output_path, rgb.width(), rgb.height(), &rgb)?;
+            write_staged(&output_path, |temp| {
+                write_psd_flat(temp, rgb.width(), rgb.height(), &rgb)
+            })?;
             return Ok(output_path.to_string_lossy().to_string());
         }
 
@@ -433,50 +436,33 @@ pub async fn convert_media(
             None
         };
         let encoder = hardware_encoder.unwrap_or("libx264");
-        let args = build_convert_args(
-            &input,
-            &output_path,
-            &ext,
-            &preset,
-            audio_bitrate,
-            preserve_metadata,
-            scrub_metadata,
-            encoder,
-            subtitle.as_deref(),
-        );
-
-        let output = ffmpeg_command()
-            .args(&args)
-            .output()
-            .map_err(|e| format!("Failed to start ffmpeg: {e}"))?;
-
-        if output.status.success() {
-            return Ok(output_path.to_string_lossy().to_string());
-        }
-
-        if hardware_encoder.is_some() {
-            let fallback_args = build_convert_args(
+        let convert = |temp: &Path, encoder: &str| -> Result<(), String> {
+            let args = build_convert_args(
                 &input,
-                &output_path,
+                temp,
                 &ext,
                 &preset,
                 audio_bitrate,
                 preserve_metadata,
                 scrub_metadata,
-                "libx264",
+                encoder,
                 subtitle.as_deref(),
             );
-            let fallback = ffmpeg_command()
-                .args(&fallback_args)
+            let output = ffmpeg_command()
+                .args(&args)
                 .output()
-                .map_err(|e| format!("Failed to start ffmpeg fallback: {e}"))?;
-            if fallback.status.success() {
-                return Ok(output_path.to_string_lossy().to_string());
+                .map_err(|e| format!("Failed to start ffmpeg: {e}"))?;
+            if output.status.success() {
+                Ok(())
+            } else {
+                Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
             }
-            return Err(String::from_utf8_lossy(&fallback.stderr).trim().to_string());
-        }
-
-        Err(String::from_utf8_lossy(&output.stderr).trim().to_string())
+        };
+        write_staged(&output_path, |temp| match convert(temp, encoder) {
+            Err(_) if hardware_encoder.is_some() => convert(temp, "libx264"),
+            result => result,
+        })?;
+        Ok(output_path.to_string_lossy().to_string())
     })
     .await
     .map_err(|e| format!("Thread join error: {e}"))?
@@ -637,105 +623,108 @@ fn convert_audio_to_waveform_video_sync(
         .unwrap_or(0.0);
 
     // Step 3: Create video from image + audio with progress
-    let (encoder_preset, encoder_crf) = preset_values(&preset);
-    let mut args: Vec<String> = vec![
-        "-y".into(),
-        "-hide_banner".into(),
-        "-loglevel".into(),
-        "error".into(),
-        "-progress".into(),
-        "pipe:1".into(),
-        "-loop".into(),
-        "1".into(),
-        "-i".into(),
-        temp_image.to_string_lossy().to_string(),
-        "-i".into(),
-        input.to_string_lossy().to_string(),
-        "-filter_complex".into(),
-        "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p[v]"
-            .into(),
-        "-map".into(),
-        "[v]".into(),
-        "-map".into(),
-        "1:a".into(),
-        "-c:v".into(),
-        "libx264".into(),
-        "-preset".into(),
-        encoder_preset.into(),
-        "-crf".into(),
-        encoder_crf.into(),
-        "-c:a".into(),
-        "aac".into(),
-        "-b:a".into(),
-        format!("{audio_bitrate}k"),
-        "-pix_fmt".into(),
-        "yuv420p".into(),
-        "-movflags".into(),
-        "+faststart".into(),
-        "-shortest".into(),
-    ];
-    if scrub_metadata {
-        append_scrub_metadata_args(&mut args);
-    }
-    args.push(output_path.to_string_lossy().to_string());
+    write_staged(&output_path, |staged| {
+        let (encoder_preset, encoder_crf) = preset_values(&preset);
+        let mut args: Vec<String> = vec![
+            "-y".into(),
+            "-hide_banner".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-progress".into(),
+            "pipe:1".into(),
+            "-loop".into(),
+            "1".into(),
+            "-i".into(),
+            temp_image.to_string_lossy().to_string(),
+            "-i".into(),
+            input.to_string_lossy().to_string(),
+            "-filter_complex".into(),
+            "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p[v]"
+                .into(),
+            "-map".into(),
+            "[v]".into(),
+            "-map".into(),
+            "1:a".into(),
+            "-c:v".into(),
+            "libx264".into(),
+            "-preset".into(),
+            encoder_preset.into(),
+            "-crf".into(),
+            encoder_crf.into(),
+            "-c:a".into(),
+            "aac".into(),
+            "-b:a".into(),
+            format!("{audio_bitrate}k"),
+            "-pix_fmt".into(),
+            "yuv420p".into(),
+            "-movflags".into(),
+            "+faststart".into(),
+            "-shortest".into(),
+        ];
+        if scrub_metadata {
+            append_scrub_metadata_args(&mut args);
+        }
+        args.push(staged.to_string_lossy().to_string());
 
-    let mut child = ffmpeg_command()
-        .args(&args)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            let _ = fs::remove_file(&temp_image);
-            format!("Failed to start ffmpeg: {e}")
-        })?;
+        let mut child = ffmpeg_command()
+            .args(&args)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| {
+                let _ = fs::remove_file(&temp_image);
+                format!("Failed to start ffmpeg: {e}")
+            })?;
 
-    let stderr_thread = child.stderr.take().map(|mut s| {
-        std::thread::spawn(move || {
-            let mut buf = String::new();
-            let _ = std::io::Read::read_to_string(&mut s, &mut buf);
-            buf
-        })
-    });
+        let stderr_thread = child.stderr.take().map(|mut s| {
+            std::thread::spawn(move || {
+                let mut buf = String::new();
+                let _ = std::io::Read::read_to_string(&mut s, &mut buf);
+                buf
+            })
+        });
 
-    if let Some(stdout) = child.stdout.take() {
-        let reader = std::io::BufReader::new(stdout);
-        for line in reader.lines() {
-            if let Ok(line) = line {
-                if let Some(us_str) = line.strip_prefix("out_time_ms=") {
-                    if let Ok(current_us) = us_str.trim().parse::<f64>() {
-                        let pct = if duration_us > 0.0 {
-                            ((current_us / duration_us) * 100.0).clamp(0.0, 99.0) as u32
-                        } else {
-                            0
-                        };
-                        let _ = app.emit("conversion-progress", pct);
+        if let Some(stdout) = child.stdout.take() {
+            let reader = std::io::BufReader::new(stdout);
+            for line in reader.lines() {
+                if let Ok(line) = line {
+                    if let Some(us_str) = line.strip_prefix("out_time_ms=") {
+                        if let Ok(current_us) = us_str.trim().parse::<f64>() {
+                            let pct = if duration_us > 0.0 {
+                                ((current_us / duration_us) * 100.0).clamp(0.0, 99.0) as u32
+                            } else {
+                                0
+                            };
+                            let _ = app.emit("conversion-progress", pct);
+                        }
                     }
                 }
             }
         }
-    }
 
-    let status = child.wait().map_err(|e| {
+        let status = child.wait().map_err(|e| {
+            let _ = fs::remove_file(&temp_image);
+            format!("Failed to wait for ffmpeg: {e}")
+        })?;
+        let stderr_output = stderr_thread
+            .and_then(|handle| handle.join().ok())
+            .unwrap_or_default();
+
         let _ = fs::remove_file(&temp_image);
-        format!("Failed to wait for ffmpeg: {e}")
-    })?;
-    let stderr_output = stderr_thread
-        .and_then(|handle| handle.join().ok())
-        .unwrap_or_default();
 
-    let _ = fs::remove_file(&temp_image);
-
-    if status.success() {
-        let _ = app.emit("conversion-progress", 100u32);
-        Ok(output_path.to_string_lossy().to_string())
-    } else {
-        let err_msg = if stderr_output.trim().is_empty() {
-            "Conversion failed".to_string()
+        if status.success() {
+            let _ = app.emit("conversion-progress", 100u32);
+            Ok(())
         } else {
-            stderr_output.trim().to_string()
-        };
-        Err(err_msg)
-    }
+            let err_msg = if stderr_output.trim().is_empty() {
+                "Conversion failed".to_string()
+            } else {
+                stderr_output.trim().to_string()
+            };
+            Err(err_msg)
+        }
+    })?;
+    Ok(output_path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -817,7 +806,9 @@ pub async fn convert_image_to_pdf(
                 .as_bytes(),
         );
 
-        fs::write(&output_path, &pdf).map_err(|e| format!("Failed to write PDF: {e}"))?;
+        write_staged(&output_path, |temp| {
+            fs::write(temp, &pdf).map_err(|e| format!("Failed to write PDF: {e}"))
+        })?;
         Ok(output_path.to_string_lossy().to_string())
     })
     .await

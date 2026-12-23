@@ -86,14 +86,11 @@ pub fn persist_window_state(window: &tauri::WebviewWindow, skip: &Arc<AtomicBool
         return;
     };
 
-    let (x, y) = if maximized {
-        (0, 0)
-    } else {
-        let Ok(pos) = window.outer_position() else {
-            return;
-        };
-        (pos.x, pos.y)
+    // Kept while maximized too, so the window returns to the same monitor.
+    let Ok(pos) = window.outer_position() else {
+        return;
     };
+    let (x, y) = (pos.x, pos.y);
 
     let state = SavedWindowState {
         x,

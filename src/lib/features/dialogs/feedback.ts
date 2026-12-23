@@ -4,7 +4,7 @@
 // reports open a prefilled GitHub issue; security reports go through GitHub
 // private vulnerability reporting. Change REPO and FEEDBACK_ENDPOINT here.
 
-const REPO = "crz-dev/vyu-dev";
+const REPO = "vyumedia/vyu";
 
 export const ISSUE_URL = `https://github.com/${REPO}/issues/new`;
 export const SECURITY_URL = `https://github.com/${REPO}/security/advisories/new`;

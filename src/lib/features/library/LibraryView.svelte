@@ -2080,13 +2080,20 @@
   $effect(() => () => {
     destroyed = true;
     library.clearViewInfo();
+    library.setVisibleFiles([]);
   });
 
   // Load file stats for sort by size/date-modified
   $effect(() => {
-    if (fileList.length > 0) {
-      library.loadStats(fileList);
+    if (displayFilesRaw.length > 0) {
+      library.loadStats(displayFilesRaw);
     }
+  });
+
+  // The selection bar and collage act on what this view shows, which is not
+  // always the viewer's folder.
+  $effect(() => {
+    library.setVisibleFiles(showFileGrid ? sortedFiles : []);
   });
 
   // Resume badges are refreshed each time the library opens.
@@ -2254,12 +2261,6 @@
         }
       }
     })();
-  });
-
-  $effect(() => {
-    if (isViewingCollection && collectionFiles.length > 0) {
-      library.loadStats(collectionFiles);
-    }
   });
 
   const pendingCollectionCoverScans = new Set<string>();

@@ -854,16 +854,21 @@ function createMarkupStore() {
     currentStroke = null;
     selectedIndex = null;
     selectedIndices = [];
-    if (filePath) {
-      const prefix = `${filePath}#page=`;
+    discardFileStrokes(filePath);
+  }
+
+  /** Drop the stored strokes of a file, which may no longer be the open one. */
+  function discardFileStrokes(path: string) {
+    if (path) {
+      const prefix = `${path}#page=`;
       for (const key of [...sessionStrokes.keys()]) {
-        if (samePath(key, filePath) || key.startsWith(prefix)) {
+        if (samePath(key, path) || key.startsWith(prefix)) {
           sessionStrokes.delete(key);
         }
       }
       for (let i = sessionStrokesOrder.length - 1; i >= 0; i--) {
         const key = sessionStrokesOrder[i];
-        if (samePath(key, filePath) || key.startsWith(prefix)) {
+        if (samePath(key, path) || key.startsWith(prefix)) {
           sessionStrokesOrder.splice(i, 1);
         }
       }
@@ -1298,9 +1303,15 @@ function createMarkupStore() {
   function saveToSession() {
     if (!filePath) return;
     const key = sessionKey(filePath, currentPage);
-    sessionStrokes.set(key, [...strokes]);
     const existing = sessionStrokesOrder.indexOf(key);
     if (existing !== -1) sessionStrokesOrder.splice(existing, 1);
+    // Storing empty pages would push pages with real markup out of the cap.
+    if (strokes.length === 0) {
+      sessionStrokes.delete(key);
+      refreshSessionHasStrokes();
+      return;
+    }
+    sessionStrokes.set(key, [...strokes]);
     sessionStrokesOrder.push(key);
     if (sessionStrokesOrder.length > SESSION_STROKES_MAX) {
       const oldest = sessionStrokesOrder.shift();
@@ -1681,6 +1692,7 @@ function createMarkupStore() {
     undoLastStroke,
     deleteSelectedShape,
     clearAllStrokes,
+    discardFileStrokes,
     insertSignature,
     findStrokeAt,
     deleteStrokeAt,

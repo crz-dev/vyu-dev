@@ -113,7 +113,7 @@
         const fileName = getFileName(p);
         const dest = `${dir}\\${fileName}`;
         await invokeRenameFile(p, dest);
-        queue.replacePath(p, dest);
+        await library.notifyFileMoved(p, dest);
         successCount++;
       } catch {
         failCount++;

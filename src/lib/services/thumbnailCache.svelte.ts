@@ -103,7 +103,7 @@ function isSlowPath(path: string): boolean {
   return SLOW_EXTS.has(getFileExt(path));
 }
 
-function resolveBackendThumbUrl(raw: string): string {
+function resolveBackendThumbUrl(raw: string, path: string): string {
   if (!raw) return "";
   if (
     raw.startsWith("data:") ||
@@ -117,7 +117,11 @@ function resolveBackendThumbUrl(raw: string): string {
   // Flat cache filenames (e.g. `abc_123_v3_384.jpg`) are served by our
   // off-UI-thread `vyuthumb` protocol with `Cache-Control: immutable`.
   if (!raw.includes("\\") && !raw.includes("/")) {
-    return convertFileSrc(raw, "vyuthumb");
+    const url = convertFileSrc(raw, "vyuthumb");
+    // Edits keep the original date by default, so a regenerated thumbnail can
+    // have the same file name as the image the webview already cached.
+    const epoch = getPathEpoch(path);
+    return epoch > 0 ? `${url}?v=${epoch}` : url;
   }
   return convertFileSrc(raw);
 }
@@ -363,7 +367,7 @@ async function runBatch(
           settled.add(path);
           if (getPathEpoch(path) !== batchEpochs.get(path)) return;
           const key = keyFor(path, size);
-          const url = resolveBackendThumbUrl(thumb);
+          const url = resolveBackendThumbUrl(thumb, path);
           // The backend reports a missing thumbnail as an empty string. That is
           // terminal (unsupported/decoder failure/no cover art), not a reason to
           // shimmer through five retries.

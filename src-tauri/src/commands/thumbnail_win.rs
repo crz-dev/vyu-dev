@@ -833,11 +833,12 @@ fn find_mp4_covr_atom(file: &mut File, start: u64, end: u64, depth: u8) -> Optio
         } else if size == 0 {
             size = end - pos;
         }
-        if size < header_len || pos + size > end {
+        // A 64-bit size can wrap around and send the walk backwards forever.
+        let body_end = pos.checked_add(size).filter(|atom_end| *atom_end <= end)?;
+        if size < header_len {
             return None;
         }
         let body_start = pos + header_len;
-        let body_end = pos + size;
 
         match kind {
             b"moov" | b"udta" | b"ilst" | b"covr" => {

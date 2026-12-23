@@ -24,37 +24,47 @@ export interface MarkupActionsDeps {
     startWatching: (path: string) => void;
   };
   getPdfPageCanvas?: () => HTMLCanvasElement | null;
+  getPdfRotation?: () => number;
   getIsComic?: () => boolean;
   getComicPagePath?: () => string;
 }
 
 export function createMarkupActions(deps: MarkupActionsDeps) {
   async function handleMarkupApply(keepBackup?: boolean) {
+    // A PDF can have markup on other pages while the current one is empty.
+    if (!deps.getIsComic?.() && markup.currentPage > 0) {
+      await applyPdfMarkup(keepBackup);
+      return;
+    }
     if (markup.strokes.length === 0) return;
     if (deps.getIsComic?.()) {
       const saved = await exportComicPageMarkup();
       if (saved) markup.clearAllStrokes();
       return;
     }
-    if (markup.currentPage > 0) {
-      await applyPdfMarkup(keepBackup);
-      return;
-    }
+    // The user can navigate while this runs; never write to the newer file.
+    const path = deps.getFilePath();
+    const strokes = [...markup.strokes];
+    const { displayWidth, displayHeight } = markup;
     try {
       deps.folderWatcher.stopWatching();
       const shouldBackup = keepBackup ?? editing.backupMode === "always";
       if (shouldBackup) {
-        await editing.backupOriginal(deps.getFilePath(), true);
+        await editing.backupOriginal(path, true);
       }
       await renderMarkupOnImage(
-        deps.getFilePath(),
-        markup.strokes,
-        deps.getFilePath(),
-        markup.displayWidth,
-        markup.displayHeight,
+        path,
+        strokes,
+        path,
+        displayWidth,
+        displayHeight,
       );
-      markup.clearAllStrokes();
-      await deps.loadFile(deps.getFilePath(), true);
+      if (deps.getFilePath() === path) {
+        markup.clearAllStrokes();
+        await deps.loadFile(path, true);
+      } else {
+        markup.discardFileStrokes(path);
+      }
       deps.folderWatcher.startWatching(
         getParentFolder(deps.getFilePath()) || "",
       );
@@ -75,20 +85,27 @@ export function createMarkupActions(deps: MarkupActionsDeps) {
   }
 
   async function applyPdfMarkup(keepBackup?: boolean) {
+    const path = deps.getFilePath();
+    const viewRotation = deps.getPdfRotation?.() ?? 0;
     const pages = markup.collectAllPageStrokes();
     if (pages.every((p) => p.strokes.length === 0)) return;
     try {
       deps.folderWatcher.stopWatching();
       const shouldBackup = keepBackup ?? editing.backupMode === "always";
       if (shouldBackup) {
-        await editing.backupOriginal(deps.getFilePath(), true);
+        await editing.backupOriginal(path, true);
       }
       await invokeApplyMarkupToPdf({
-        filePath: deps.getFilePath(),
+        filePath: path,
+        viewRotation,
         pages,
       });
-      markup.clearAllStrokes();
-      await deps.loadFile(deps.getFilePath(), true);
+      if (deps.getFilePath() === path) {
+        markup.clearAllStrokes();
+        await deps.loadFile(path, true);
+      } else {
+        markup.discardFileStrokes(path);
+      }
       deps.folderWatcher.startWatching(
         getParentFolder(deps.getFilePath()) || "",
       );

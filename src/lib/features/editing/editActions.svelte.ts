@@ -326,7 +326,13 @@ export function createEditActions(deps: EditActionsDeps) {
           conversionPrefs.gpuEncoding,
         );
       } else if (pngOverride) {
-        const pngPath = filePath.replace(/\.\w+$/, ".png");
+        const outputDir = getParentFolder(filePath);
+        const stem = deps.getFileName().replace(/\.[^.]+$/, "");
+        let pngPath = joinPath(outputDir, `${stem}.png`);
+        await allowMediaPathSafe(outputDir);
+        for (let copy = 1; await exists(pngPath); copy++) {
+          pngPath = joinPath(outputDir, `${stem}(${copy}).png`);
+        }
         await exportEditedImage(filePath, s, pngPath, quality);
         invalidatePath(pngPath);
         requestThumbnail(pngPath);

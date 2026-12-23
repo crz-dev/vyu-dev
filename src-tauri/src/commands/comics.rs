@@ -512,7 +512,14 @@ fn extract_rar_pages(
         }
         let bytes = writer.into_inner();
         total_bytes = total_bytes.saturating_add(bytes.len() as u64);
-        let jpeg = normalize_page(&bytes, MAX_DISPLAY_DIMENSION)?;
+        let jpeg = match normalize_page(&bytes, MAX_DISPLAY_DIMENSION) {
+            Ok(jpeg) => jpeg,
+            // One damaged page must not make the pages after it unreadable.
+            Err(error) => {
+                eprintln!("Skipping CBR page {}: {error}", page_index + 1);
+                continue;
+            }
+        };
         fs::write(&cached, &jpeg).map_err(|e| format!("Failed to cache comic page: {e}"))?;
         record_display_cache_write(jpeg.len() as u64, &display_cache_dir(app));
     }

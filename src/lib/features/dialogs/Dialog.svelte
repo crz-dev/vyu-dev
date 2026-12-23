@@ -1810,6 +1810,8 @@
   }
 
   async function finalizeSave(
+    sourcePath: string,
+    deleteOriginal: boolean,
     success: boolean,
     resultPath: string | null,
     revealDir: string,
@@ -1825,15 +1827,10 @@
         // revealing the output is best-effort
       }
     }
-    if (
-      success &&
-      shareDeleteOriginal &&
-      resultPath &&
-      resultPath !== filePath
-    ) {
+    if (success && deleteOriginal && resultPath && resultPath !== sourcePath) {
       try {
-        await invokeTrashFile(filePath);
-        library.removeRecent(filePath);
+        await invokeTrashFile(sourcePath);
+        library.removeRecent(sourcePath);
       } catch (e) {
         console.error("Failed to delete original:", e);
         showToast({
@@ -1858,13 +1855,17 @@
       requestShareConfirm("gifLimit");
       return;
     }
+    // The dialog can be closed and another file opened while this runs.
+    const sourcePath = filePath;
+    const sourceName = fileName;
+    const sourceExt = fileExt().toLowerCase().replace(".", "");
+    const deleteOriginal = shareDeleteOriginal;
     const modifiedMs = await sourceModifiedMs();
     shareConverting = true;
     let success = false;
     let resultPath: string | null = null;
     let unlisten: (() => void) | undefined;
     try {
-      const sourceExt = fileExt().toLowerCase().replace(".", "");
       const isImage = !isVideo && !isAudio && !isPdf;
       const isWaveformConvert = isAudio && format === "mp4";
       const burnActive =
@@ -1887,34 +1888,34 @@
         !conversionPrefs.scrubMetadata
       ) {
         if (outputPath) {
-          await invokeCopyFile(filePath, outputPath);
+          await invokeCopyFile(sourcePath, outputPath);
           resultPath = outputPath;
         } else if (conversionPrefs.overwriteExisting) {
-          const destination = joinPath(outputDir, fileName);
-          if (destination !== filePath) {
-            await invokeCopyFile(filePath, destination);
+          const destination = joinPath(outputDir, sourceName);
+          if (destination !== sourcePath) {
+            await invokeCopyFile(sourcePath, destination);
           }
           resultPath = destination;
         } else {
-          resultPath = await invokeCopyFileUnique(filePath, outputDir);
+          resultPath = await invokeCopyFileUnique(sourcePath, outputDir);
         }
       } else if (isWaveformConvert) {
         resultPath = await invokeConvertAudioToWaveformVideo(
-          filePath,
+          sourcePath,
           outputDir,
           outputPath,
           conversionOptions(),
         );
       } else if (isImage && format === "pdf") {
         resultPath = await invokeConvertImageToPdf(
-          filePath,
+          sourcePath,
           outputDir,
           outputPath,
           conversionPrefs.overwriteExisting,
         );
       } else {
         resultPath = await invokeConvertMedia(
-          filePath,
+          sourcePath,
           outputDir,
           format,
           conversionPreset(),
@@ -1950,7 +1951,14 @@
       convertProgress = 0;
       unlisten?.();
     }
-    await finalizeSave(success, resultPath, revealDir, modifiedMs);
+    await finalizeSave(
+      sourcePath,
+      deleteOriginal,
+      success,
+      resultPath,
+      revealDir,
+      modifiedMs,
+    );
     closeShare();
   }
 

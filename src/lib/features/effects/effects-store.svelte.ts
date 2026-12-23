@@ -100,9 +100,12 @@ function createEffectsStore(): EffectsStore {
       backgroundPlaybackSpeedFn?.(savedPlaybackSpeed);
       savedPlaybackSpeed = null;
     }
-    if (fxEngine.isInitialized()) {
-      fxEngine.setFilter(null);
-    }
+    // Reset even while disconnected: init() replays the engine's last values.
+    fxEngine.setPitch(0);
+    fxEngine.setReverb(0);
+    fxEngine.setChorus(0);
+    fxEngine.setDistortion(0);
+    fxEngine.setFilter(null);
   }
 
   function setPitch(value: number) {

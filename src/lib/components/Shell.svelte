@@ -1031,11 +1031,11 @@
     fullscreen={viewerStateIsFullscreen}
     {libraryOpen}
     selectedCount={library.selectedCount}
-    allFilesSelected={fileList.length > 0 &&
-      fileList.every((path) => library.isSelected(path))}
+    allFilesSelected={library.visibleFiles.length > 0 &&
+      library.visibleFiles.every((path) => library.isSelected(path))}
     {selectMenuVisible}
     getSelectedPaths={library.getSelectedPaths}
-    onSelectAll={() => library.selectRange(fileList)}
+    onSelectAll={() => library.selectRange(library.visibleFiles)}
     onClearSelection={() => library.clearSelection()}
     onCloseSelectMenu={() => library.clearSelection()}
     onSelectMenuMoved={() => (selectMenuMoved = true)}
@@ -1147,7 +1147,7 @@
     open={libraryPropertiesOpen}
     openMode={libraryPropertiesMode}
     viewInfo={library.viewInfo}
-    files={fileList}
+    files={libraryOpen ? library.visibleFiles : fileList}
     onClose={onCloseLibraryProperties}
     onOpenFolder={viewPropsOpenFolder}
     onCopyPath={viewPropsCopyPath}

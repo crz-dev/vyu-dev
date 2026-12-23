@@ -528,6 +528,7 @@ pub struct PdfPageAnnotations {
 #[serde(rename_all = "camelCase")]
 pub struct ApplyMarkupRequest {
     pub file_path: String,
+    pub view_rotation: i32,
     pub pages: Vec<PdfPageAnnotations>,
 }
 

@@ -567,14 +567,14 @@ fn prepare_bitmap_stream(
         ));
     }
 
+    let data = read_limited(&temp_path, MAX_SUBTITLE_BYTES);
+    let _ = fs::remove_file(&temp_path);
+    let data = data?;
     let decoded = if extension == "sup" {
-        let data = read_limited(&temp_path, MAX_SUBTITLE_BYTES)?;
         bitmap::decode_pgs(&data, &cache_dir, &key)
     } else {
-        let data = read_limited(&temp_path, MAX_SUBTITLE_BYTES)?;
         bitmap::decode_vobsub_mks(&data, &cache_dir, &key)
     };
-    let _ = fs::remove_file(&temp_path);
     let source = decoded?;
     let manifest_bytes = bitmap::save_manifest(&manifest_path, &source)?;
     pin_bitmap_source(&source);

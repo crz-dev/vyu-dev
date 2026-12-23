@@ -39,7 +39,7 @@ export function releaseNetworkFile(url: string): Promise<void> {
 
 /** Hide any user:password@ login part before showing a network link. */
 export function sanitizeNetworkUrl(url: string): string {
-  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)(?:[^/@]*@)/i, "$1");
+  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/]*@/i, "$1");
 }
 
 export function stopNetworkStream(sessionId: string): Promise<void> {

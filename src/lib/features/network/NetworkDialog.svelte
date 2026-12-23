@@ -437,7 +437,9 @@
       }
     });
     if (pendingBrowse) void browse(pendingBrowse);
-    if (linkType !== "disc") setTimeout(() => inputEl?.focus(), 30);
+    // Untracked: changing the link type must not reset the typed address.
+    if (untrack(() => linkType) !== "disc")
+      setTimeout(() => inputEl?.focus(), 30);
   });
 
   $effect(() => {

@@ -36,17 +36,15 @@ fn find_ffmpeg_dir(dir: &Path) -> Option<PathBuf> {
 
 // Bundled FFmpeg path
 pub fn init_ffmpeg_path(resource_dir: &Path) {
-    let dir = find_ffmpeg_dir(resource_dir)
-        .or_else(|| {
-            // Nested resources/ (some Tauri configurations use a subdirectory)
-            find_ffmpeg_dir(&resource_dir.join("resources"))
-        })
-        .or_else(|| {
-            // Dev mode: resource_dir is the binary dir (target/debug),
-            // real resources live in the source tree at CARGO_MANIFEST_DIR/resources/
-            let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
-            find_ffmpeg_dir(&src)
-        });
+    let dir = find_ffmpeg_dir(resource_dir).or_else(|| {
+        // Nested resources/ (some Tauri configurations use a subdirectory)
+        find_ffmpeg_dir(&resource_dir.join("resources"))
+    });
+    // Dev mode: resource_dir is the binary dir (target/debug), real resources
+    // live in the source tree. Debug-only: env! embeds the local build path.
+    #[cfg(debug_assertions)]
+    let dir = dir
+        .or_else(|| find_ffmpeg_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("resources")));
     _ = BUNDLED_FFMPEG_DIR.set(dir);
 }
 
@@ -223,6 +221,33 @@ pub fn replace_with_temp(temp: &Path, target: &Path) -> Result<(), String> {
         }
     }
     Err(format!("Failed to replace original file: {last_error}"))
+}
+
+/// Produces `target` through a staged file, so a failed or interrupted write
+/// never leaves a truncated file at the final path or destroys an existing one.
+pub fn write_staged<T>(
+    target: &Path,
+    write: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
+    let parent = target
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = target.file_name().ok_or("Output path has no file name")?;
+    // Stage inside a subdirectory so the folder watcher never sees a
+    // media-extension temp file as a new sibling.
+    let stage = parent.join(format!(".vyu-out-{}", uuid::Uuid::new_v4().simple()));
+    fs::create_dir_all(&stage).map_err(|e| format!("Failed to create output folder: {e}"))?;
+    let temp = stage.join(name);
+    let result = write(&temp).and_then(|value| {
+        if fs::metadata(&temp).map(|meta| meta.len()).unwrap_or(0) == 0 {
+            return Err("The output file is empty".into());
+        }
+        replace_with_temp(&temp, target)?;
+        Ok(value)
+    });
+    let _ = fs::remove_dir_all(&stage);
+    result
 }
 
 pub fn unique_path(path: PathBuf) -> Result<PathBuf, String> {
@@ -610,6 +635,8 @@ pub fn ffmpeg_extract_segment(
     if fallback.status.success() {
         Ok(())
     } else {
+        // Every caller passes a new or temporary path, so this is our partial file.
+        let _ = fs::remove_file(output);
         let fallback_err = String::from_utf8_lossy(&fallback.stderr).trim().to_string();
         Err(format!(
             "Stream copy failed ({fast_err}); fallback re-encode also failed ({fallback_err})"
@@ -712,6 +739,30 @@ mod tests {
         assert_eq!(rgb.get_pixel(0, 0)[0], 0);
         assert_eq!(rgb.get_pixel(1, 1)[0], 200);
         assert_eq!(rgb.get_pixel(1, 1)[1], 40);
+    }
+
+    #[test]
+    fn staged_write_keeps_existing_file_on_failure() {
+        let dir = std::env::temp_dir().join(format!("vyu-staged-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("clip.mp4");
+        fs::write(&target, b"original").unwrap();
+
+        let failed = write_staged(&target, |temp| {
+            fs::write(temp, b"partial").unwrap();
+            Err::<(), _>("boom".to_string())
+        });
+        assert!(failed.is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+
+        let empty = write_staged(&target, |temp| fs::write(temp, b"").map_err(|e| e.to_string()));
+        assert!(empty.is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+
+        write_staged(&target, |temp| fs::write(temp, b"new").map_err(|e| e.to_string())).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

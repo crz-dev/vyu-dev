@@ -1446,16 +1446,6 @@ fn start_recording(
     Ok(())
 }
 
-fn kill_recording(inner: &Arc<Mutex<NetworkInner>>) {
-    let Ok(mut guard) = inner.lock() else {
-        return;
-    };
-    if let Some(mut session) = guard.recording.take() {
-        let _ = session.child.kill();
-        let _ = session.child.wait();
-    }
-}
-
 fn stop_recording(inner: &Arc<Mutex<NetworkInner>>) -> Result<(), String> {
     let session = inner
         .lock()
@@ -2042,10 +2032,11 @@ pub fn stop_network_recording(state: State<'_, NetworkState>) -> Result<(), Stri
     stop_recording(&state.inner)
 }
 
-/// Called from the app exit hook; kills any FFmpeg relay still running.
+/// Called from the app exit hook; finishes a running recording so its file stays
+/// playable, then kills any FFmpeg relay still running.
 pub fn shutdown(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<NetworkState>() {
-        kill_recording(&state.inner);
+        let _ = stop_recording(&state.inner);
         stop_all_streams(&state.inner);
     }
 }

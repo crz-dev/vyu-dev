@@ -85,8 +85,9 @@ export function createPlaybackUI(
 ) {
   function setVolumeOnMedia(val: number) {
     const mediaEl = mediaElRef();
-    if (mediaEl) applyVolume(mediaEl, val);
-    setVolume(val);
+    const next = Math.max(0, Math.min(1, val));
+    if (mediaEl) applyVolume(mediaEl, next);
+    setVolume(next);
   }
   let volumeHovered = $state(false);
   let speedHovered = $state(false);

@@ -761,6 +761,8 @@ export interface ApplyMarkupPageData {
 
 export interface ApplyMarkupRequest {
   filePath: string;
+  /** Viewer rotation in degrees, on top of each page's own /Rotate. */
+  viewRotation: number;
   pages: ApplyMarkupPageData[];
 }
 

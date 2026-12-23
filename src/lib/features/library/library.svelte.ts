@@ -221,6 +221,11 @@ function createLibrary() {
   const searchActive = $derived(searchQuery.trim().length > 0);
 
   let viewInfo = $state<LibraryViewInfo | null>(null);
+  let visibleFiles = $state.raw<string[]>([]);
+  let statsRequestId = 0;
+  let migrateMovedFile:
+    | ((oldPath: string, newPath: string) => Promise<void>)
+    | null = null;
   let viewInfoRequestId = 0;
 
   // Folder handoff for drops and external opens; LibraryView consumes it.
@@ -681,6 +686,7 @@ function createLibrary() {
   }
 
   async function loadStats(paths: string[]) {
+    const requestId = ++statsRequestId;
     if (paths.length === 0) {
       stats = {};
       return;
@@ -688,16 +694,32 @@ function createLibrary() {
     statsLoading = true;
     try {
       const items = await invokeBatchStat(paths);
+      if (requestId !== statsRequestId) return;
       const map: Record<string, BatchStatItem> = {};
       for (const item of items) {
         map[item.path] = item;
       }
       stats = map;
     } catch {
-      stats = {};
+      if (requestId === statsRequestId) stats = {};
     } finally {
-      statsLoading = false;
+      if (requestId === statsRequestId) statsLoading = false;
     }
+  }
+
+  function setVisibleFiles(paths: string[]) {
+    visibleFiles = paths;
+  }
+
+  /** The page owns every per-file store, so it registers how to migrate them. */
+  function setMovedFileMigrator(
+    migrate: (oldPath: string, newPath: string) => Promise<void>,
+  ) {
+    migrateMovedFile = migrate;
+  }
+
+  async function notifyFileMoved(oldPath: string, newPath: string) {
+    await migrateMovedFile?.(oldPath, newPath);
   }
 
   function toggleSelect(path: string) {
@@ -984,8 +1006,7 @@ function createLibrary() {
     for (const p of paths) {
       try {
         if (deleteOriginalAfterCopy) {
-          await invokeMoveFileUnique(p, colPath);
-          removeRecent(p);
+          await notifyFileMoved(p, await invokeMoveFileUnique(p, colPath));
         } else {
           await invokeCopyFileUnique(p, colPath);
         }
@@ -1161,6 +1182,12 @@ function createLibrary() {
       return stats;
     },
     loadStats,
+    setVisibleFiles,
+    get visibleFiles() {
+      return visibleFiles;
+    },
+    setMovedFileMigrator,
+    notifyFileMoved,
     toggleSelect,
     selectRange,
     getSelectedPaths,

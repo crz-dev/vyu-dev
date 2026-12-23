@@ -249,28 +249,38 @@ fn prune_acroform_fields(
     // XFA duplicates page content and cannot be partially redacted.
     acroform.remove(b"XFA");
 
-    let fields = match acroform.get(b"Fields") {
-        Ok(Object::Array(items)) => items.clone(),
-        Ok(Object::Reference(id)) => match doc.get_object(*id) {
-            Ok(Object::Array(items)) => items.clone(),
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    };
-
-    let kept: Vec<Object> = fields
+    let mut removed = HashSet::new();
+    let mut seen = HashSet::new();
+    let kept: Vec<Object> = array_items(doc, acroform.get(b"Fields").ok())
         .into_iter()
         .filter(|item| match item {
-            Object::Reference(id) => !field_is_redacted(
+            Object::Reference(id) => prune_field(
                 doc,
                 *id,
                 redacted_pages,
                 redacted_widgets,
-                &mut HashSet::new(),
+                &mut removed,
+                &mut seen,
             ),
             _ => true,
         })
         .collect();
+
+    // The calculation order also references fields and would keep the removed
+    // ones, including their values, in the file.
+    if acroform.has(b"CO") {
+        let order: Vec<Object> = array_items(doc, acroform.get(b"CO").ok())
+            .into_iter()
+            .filter(|item| match item {
+                Object::Reference(id) => {
+                    !removed.contains(id)
+                        && !is_redacted_widget(doc, *id, redacted_pages, redacted_widgets)
+                }
+                _ => true,
+            })
+            .collect();
+        acroform.set("CO", order);
+    }
 
     if kept.is_empty() {
         if let Some(id) = acroform_id {
@@ -291,51 +301,83 @@ fn prune_acroform_fields(
     Ok(())
 }
 
-fn field_is_redacted(
-    doc: &Document,
-    field_id: ObjectId,
-    redacted_pages: &HashSet<ObjectId>,
-    redacted_widgets: &HashSet<ObjectId>,
-    seen: &mut HashSet<ObjectId>,
-) -> bool {
-    if !seen.insert(field_id) {
-        return false;
-    }
-    if redacted_widgets.contains(&field_id) {
-        return true;
-    }
-    let Ok(dict) = doc.get_dictionary(field_id) else {
-        return false;
-    };
-    if is_widget(dict) {
-        if let Ok(Object::Reference(page_id)) = dict.get(b"P") {
-            if redacted_pages.contains(page_id) {
-                return true;
-            }
-        }
-    }
-    let kids = match dict.get(b"Kids") {
-        Ok(Object::Array(items)) => items.clone(),
-        Ok(Object::Reference(id)) => match doc.get_object(*id) {
+fn array_items(doc: &Document, value: Option<&Object>) -> Vec<Object> {
+    match value {
+        Some(Object::Array(items)) => items.clone(),
+        Some(Object::Reference(id)) => match doc.get_object(*id) {
             Ok(Object::Array(items)) => items.clone(),
             _ => Vec::new(),
         },
         _ => Vec::new(),
+    }
+}
+
+fn is_redacted_widget(
+    doc: &Document,
+    id: ObjectId,
+    redacted_pages: &HashSet<ObjectId>,
+    redacted_widgets: &HashSet<ObjectId>,
+) -> bool {
+    if redacted_widgets.contains(&id) {
+        return true;
+    }
+    let Ok(dict) = doc.get_dictionary(id) else {
+        return false;
     };
-    for kid in kids {
-        if let Object::Reference(kid_id) = kid {
-            if field_is_redacted(
+    is_widget(dict)
+        && matches!(dict.get(b"P"), Ok(Object::Reference(page_id)) if redacted_pages.contains(page_id))
+}
+
+/// Removes redacted widgets from a field tree and returns whether the field
+/// still has anything left. Widgets on untouched pages point back at their
+/// parent, so a parent that kept its redacted kids would keep their values too.
+fn prune_field(
+    doc: &mut Document,
+    id: ObjectId,
+    redacted_pages: &HashSet<ObjectId>,
+    redacted_widgets: &HashSet<ObjectId>,
+    removed: &mut HashSet<ObjectId>,
+    seen: &mut HashSet<ObjectId>,
+) -> bool {
+    if !seen.insert(id) {
+        return !removed.contains(&id);
+    }
+    if is_redacted_widget(doc, id, redacted_pages, redacted_widgets) {
+        removed.insert(id);
+        return false;
+    }
+    let kids = match doc.get_dictionary(id) {
+        Ok(dict) => array_items(doc, dict.get(b"Kids").ok()),
+        Err(_) => return true,
+    };
+    if kids.is_empty() {
+        return true;
+    }
+    let total = kids.len();
+    let kept: Vec<Object> = kids
+        .into_iter()
+        .filter(|kid| match kid {
+            Object::Reference(kid_id) => prune_field(
                 doc,
-                kid_id,
+                *kid_id,
                 redacted_pages,
                 redacted_widgets,
+                removed,
                 seen,
-            ) {
-                return true;
-            }
+            ),
+            _ => true,
+        })
+        .collect();
+    if kept.is_empty() {
+        removed.insert(id);
+        return false;
+    }
+    if kept.len() != total {
+        if let Ok(dict) = doc.get_dictionary_mut(id) {
+            dict.set("Kids", kept);
         }
     }
-    false
+    true
 }
 
 fn is_widget(dict: &Dictionary) -> bool {
@@ -502,6 +544,83 @@ mod tests {
             }
         }
         assert!(keep);
+    }
+
+    #[test]
+    fn redaction_removes_nested_field_values() {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let form_id = doc.new_object_id();
+        let mut page_ids = Vec::new();
+        let mut widget_ids = Vec::new();
+        for value in ["SECRETVALUE", "KEEPVALUE"] {
+            let page_id = doc.new_object_id();
+            let widget = doc.add_object(dictionary! {
+                "Type" => "Annot",
+                "Subtype" => "Widget",
+                "FT" => "Tx",
+                "T" => Object::string_literal("field"),
+                "V" => Object::string_literal(value),
+                "Parent" => Object::Reference(form_id),
+                "P" => Object::Reference(page_id),
+            });
+            doc.objects.insert(
+                page_id,
+                Object::Dictionary(dictionary! {
+                    "Type" => "Page",
+                    "Parent" => Object::Reference(pages_id),
+                    "MediaBox" => vec![Object::Integer(0), Object::Integer(0), Object::Integer(595), Object::Integer(842)],
+                    "Annots" => vec![Object::Reference(widget)],
+                }),
+            );
+            page_ids.push(Object::Reference(page_id));
+            widget_ids.push(Object::Reference(widget));
+        }
+        doc.objects.insert(
+            form_id,
+            Object::Dictionary(dictionary! {
+                "T" => Object::string_literal("form"),
+                "Kids" => widget_ids.clone(),
+            }),
+        );
+        doc.objects.insert(
+            pages_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => page_ids,
+                "Count" => Object::Integer(2),
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => Object::Reference(pages_id),
+            "AcroForm" => dictionary! {
+                "Fields" => vec![Object::Reference(form_id)],
+                "CO" => widget_ids,
+            },
+        });
+        doc.trailer.set("Root", Object::Reference(catalog_id));
+
+        let pages = vec![PreparedPage {
+            page_num: 1,
+            bytes: vec![0xFF, 0xD8, 0xFF, 0xD9],
+            width: 8,
+            height: 8,
+            width_pt: 595.0,
+            height_pt: 842.0,
+        }];
+        apply_redaction(&mut doc, &pages, false).unwrap();
+
+        let values: Vec<Vec<u8>> = doc
+            .objects
+            .values()
+            .filter_map(|object| object.as_dict().ok())
+            .filter_map(|dict| match dict.get(b"V") {
+                Ok(Object::String(value, _)) => Some(value.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(values, vec![b"KEEPVALUE".to_vec()]);
     }
 
     #[test]

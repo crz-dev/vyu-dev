@@ -349,11 +349,14 @@ fn parse_dialogue_text(
     let mut line: Vec<SubtitleTextRun> = Vec::new();
     let mut buffer = String::new();
     let chars: Vec<char> = raw.chars().collect();
+    // Without a closing brace ahead, '{' is literal; rescanning the rest of the
+    // line for each one is quadratic.
+    let last_close = chars.iter().rposition(|ch| *ch == '}').unwrap_or(0);
     let mut index = 0;
 
     while index < chars.len() {
         let ch = chars[index];
-        if ch == '{' {
+        if ch == '{' && index < last_close {
             flush_run(&mut buffer, &mut line, &current);
             let mut end = index + 1;
             let mut block = String::new();
@@ -361,24 +364,19 @@ fn parse_dialogue_text(
                 block.push(chars[end]);
                 end += 1;
             }
-            if end < chars.len() {
-                apply_tags(
-                    &block,
-                    &mut current,
-                    base,
-                    styles,
-                    &mut anchor,
-                    &mut explicit_position,
-                    &mut drawing,
-                    play_x,
-                    play_y,
-                    is_v4,
-                );
-                index = end + 1;
-            } else {
-                buffer.push('{');
-                index += 1;
-            }
+            apply_tags(
+                &block,
+                &mut current,
+                base,
+                styles,
+                &mut anchor,
+                &mut explicit_position,
+                &mut drawing,
+                play_x,
+                play_y,
+                is_v4,
+            );
+            index = end + 1;
             continue;
         }
 

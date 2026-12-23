@@ -112,7 +112,7 @@ export function loadVolume(): number {
   const saved = localStorage.getItem("vyu-volume");
   if (saved !== null) {
     const v = parseFloat(saved);
-    if (Number.isFinite(v)) return v;
+    if (Number.isFinite(v)) return Math.max(0, Math.min(1, v));
   }
   return loadDefaultVolume();
 }
@@ -2177,6 +2177,8 @@ const PROFILE_SHARED_KEYS = new Set([
   "vyu-system-vlc-path",
   "vyu-system-spotify-path",
   "vyu-system-paint-path",
+  // Executable paths: an imported profile must never choose what gets launched.
+  "vyu-export-custom-apps",
   "vyu-process-gpu",
   "vyu-debug-overlay",
 ]);
@@ -2515,8 +2517,21 @@ export function sanitizeProfileSettings(raw: unknown): Record<string, string> {
   return normalizeProfileSettings(raw);
 }
 
+const PROFILE_SWITCH_RELOAD_KEY = "vyu-profile-switch-reload";
+
+/** Call before reloading for an explicit profile change. */
+export function markProfileSwitchReload(): void {
+  sessionStorage.setItem(PROFILE_SWITCH_RELOAD_KEY, "1");
+}
+
 export function applyStartupProfilePreference(): ProfileRegistry {
   const registry = loadProfileRegistry();
+  // The startup profile applies to launches, not to the reload that follows a
+  // manual switch, which would undo it.
+  if (sessionStorage.getItem(PROFILE_SWITCH_RELOAD_KEY) !== null) {
+    sessionStorage.removeItem(PROFILE_SWITCH_RELOAD_KEY);
+    return registry;
+  }
   if (registry.preferences.rememberLast) return registry;
 
   const targetId = registry.preferences.startupProfileId;

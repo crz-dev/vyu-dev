@@ -507,7 +507,7 @@ export function createPdf() {
     container.style.setProperty("--scale-factor", String(state.scale));
     const viewport = pdfPage.getViewport({
       scale: state.scale,
-      rotation: state.rotation,
+      rotation: pageRotation(pdfPage),
     });
 
     try {
@@ -687,7 +687,10 @@ export function createPdf() {
       if (disposed) break;
       const proxy = await ensurePageLoaded(i);
       if (!proxy) continue;
-      const viewport = proxy.getViewport({ scale, rotation: state.rotation });
+      const viewport = proxy.getViewport({
+        scale,
+        rotation: pageRotation(proxy),
+      });
       const canvas = document.createElement("canvas");
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -714,7 +717,7 @@ export function createPdf() {
 
     const viewport = pdfPage.getViewport({
       scale: state.scale,
-      rotation: state.rotation,
+      rotation: pageRotation(pdfPage),
     });
 
     const dpr = window.devicePixelRatio || 1;
@@ -810,7 +813,7 @@ export function createPdf() {
     container.style.setProperty("--scale-factor", String(state.scale));
     const viewport = pdfPage.getViewport({
       scale: state.scale,
-      rotation: state.rotation,
+      rotation: pageRotation(pdfPage),
     });
     const task = new lib.TextLayer({
       textContentSource: textContent,
@@ -1034,10 +1037,16 @@ export function createPdf() {
     state.currentPage = closest;
   }
 
+  // PDF.js replaces the page's own /Rotate when a rotation is passed, so the
+  // viewer rotation has to be added on top of it.
+  function pageRotation(proxy: PDFPageProxy): number {
+    return (proxy.rotate + state.rotation) % 360;
+  }
+
   function applyPageSize(proxy: PDFPageProxy, page: PdfPage) {
     let viewport;
     try {
-      viewport = proxy.getViewport({ scale: 1, rotation: state.rotation });
+      viewport = proxy.getViewport({ scale: 1, rotation: pageRotation(proxy) });
     } catch {
       return;
     }
@@ -1248,7 +1257,7 @@ export function createPdf() {
         firstPage = await pdfDocument.getPage(1);
         const viewport = firstPage.getViewport({
           scale: 1,
-          rotation: state.rotation,
+          rotation: pageRotation(firstPage),
         });
         estimateWidth = viewport.width;
         estimateHeight = viewport.height;
@@ -1661,7 +1670,7 @@ export function createPdf() {
       try {
         const viewport = proxy.getViewport({
           scale: 1,
-          rotation: state.rotation,
+          rotation: pageRotation(proxy),
         });
         page.width = viewport.width;
         page.height = viewport.height;
@@ -1992,10 +2001,11 @@ export function createPdf() {
     for (const [pageNum, rects] of byPage) {
       if (disposed || pdfDoc !== doc) return [];
       const pdfPage = await ensurePageLoaded(pageNum);
-      if (!pdfPage) continue;
+      // Skipping a page would report success while its content stays readable.
+      if (!pdfPage) throw new Error(`Page ${pageNum} could not be loaded`);
       const pointViewport = pdfPage.getViewport({
         scale: 1,
-        rotation: state.rotation,
+        rotation: pageRotation(pdfPage),
       });
       const targetScale = Math.min(
         300 / 72,
@@ -2005,13 +2015,13 @@ export function createPdf() {
       );
       const viewport = pdfPage.getViewport({
         scale: Math.max(1, targetScale),
-        rotation: state.rotation,
+        rotation: pageRotation(pdfPage),
       });
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.floor(viewport.width));
       canvas.height = Math.max(1, Math.floor(viewport.height));
       const ctx = canvas.getContext("2d");
-      if (!ctx) continue;
+      if (!ctx) throw new Error(`Page ${pageNum} could not be rendered`);
       await pdfPage.render({
         canvasContext: ctx,
         viewport,
@@ -2279,7 +2289,7 @@ export function createPdf() {
         if (runId !== findRunId || disposed || pdfDoc !== doc) return;
         const vp = page.getViewport({
           scale: state.scale,
-          rotation: state.rotation,
+          rotation: pageRotation(page),
         });
         let items = findItemsCache.get(i);
         if (items === undefined) {

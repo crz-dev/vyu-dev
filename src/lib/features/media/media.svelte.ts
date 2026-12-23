@@ -503,9 +503,12 @@ export function createMedia(
       if (!discSrc) return false;
     }
 
-    // Reuse prefetch cache without deleting on read so toggling Left/Right is instant.
     const cached = prefetchCache.get(path);
-    if (refresh && cached) prefetchCache.delete(path);
+    if (refresh) prefetchCache.delete(path);
+    // Keep the source for instant Left/Right toggling, but use the metadata
+    // once: markers and resume points change while the file is open.
+    else if (cached?.meta)
+      prefetchCache.set(path, { ...cached, meta: undefined });
     if (refresh) {
       // The file changed on disk; drop every cached representation of it.
       statCache.delete(path);
@@ -567,6 +570,7 @@ export function createMedia(
     let cutMarkers: CutMarkers = { start: null, end: null };
     let chapters: MediaChapter[] = [];
     let resumePoint: number | null = null;
+    let metadataReady: Promise<void> | null = null;
     const needsChapters =
       (isVideo || isAudio) &&
       !isDisc &&
@@ -579,7 +583,7 @@ export function createMedia(
       chapters = cached.meta.chapters ?? [];
       resumePoint = cached.meta.resumePoint;
     } else if (isVideo || isAudio) {
-      void getFileMetadataLight(path)
+      metadataReady = getFileMetadataLight(path)
         .then((meta) => {
           if (gen !== loadGen) return;
           let ts: VideoMarker[] = [];
@@ -710,6 +714,9 @@ export function createMedia(
     } else if (rafPromise) {
       await rafPromise;
     }
+    // The element resumes on loadedmetadata, so the saved position must be known
+    // before it gets a source.
+    if (metadataReady) await metadataReady;
     if (gen !== loadGen) return false;
     if (!src) return false;
     set({

@@ -61,6 +61,7 @@ fn page_geometry(
     page_id: ObjectId,
     fallback_width: f64,
     fallback_height: f64,
+    view_rotation: i32,
 ) -> PageGeometry {
     let rotation = inherited_page_entry(doc, page_id, b"Rotate")
         .and_then(|value| match value {
@@ -68,8 +69,10 @@ fn page_geometry(
             Object::Real(value) => Some(value.round() as i32),
             _ => None,
         })
-        .map(|value| ((value % 360) + 360) % 360)
         .unwrap_or(0);
+    // Strokes are normalized to the page as displayed: its own /Rotate plus
+    // the rotation applied in the viewer.
+    let rotation = (rotation % 360 + view_rotation % 360).rem_euclid(360);
 
     let box_values = inherited_page_entry(doc, page_id, b"CropBox")
         .and_then(|value| page_box(doc, &value))
@@ -146,7 +149,7 @@ pub async fn apply_markup_to_pdf(request: ApplyMarkupRequest) -> Result<(), Stri
                     continue;
                 }
             };
-            let geo = page_geometry(&doc, page_id, pw, ph);
+            let geo = page_geometry(&doc, page_id, pw, ph, req.view_rotation);
 
             let mut annot_ids = Vec::new();
 
@@ -599,10 +602,15 @@ fn text_to_freetext(
         Object::Real(b as f32),
     ];
 
+    let (display_width, display_height) = if geo.rotation == 90 || geo.rotation == 270 {
+        (geo.height, geo.width)
+    } else {
+        (geo.width, geo.height)
+    };
     // Estimate text box dimensions from font size (approximate)
     let est_text_width =
-        (s.text.chars().count() as f64 * s.font_size * 0.55 + s.box_extra_width) / geo.width;
-    let est_text_height = (s.font_size * 1.4) / geo.height;
+        (s.text.chars().count() as f64 * s.font_size * 0.55 + s.box_extra_width) / display_width;
+    let est_text_height = (s.font_size * 1.4) / display_height;
 
     let half_w = est_text_width / 2.0;
     let half_h = est_text_height / 2.0;
@@ -653,6 +661,19 @@ mod tests {
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 0.001
+    }
+
+    #[test]
+    fn geometry_adds_viewer_rotation_to_page_rotation() {
+        let mut doc = Document::with_version("1.5");
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Rotate" => Object::Integer(270),
+            "MediaBox" => vec![Object::Integer(0), Object::Integer(0), Object::Integer(100), Object::Integer(200)],
+        });
+        assert_eq!(page_geometry(&doc, page_id, 0.0, 0.0, 0).rotation, 270);
+        assert_eq!(page_geometry(&doc, page_id, 0.0, 0.0, 90).rotation, 0);
+        assert_eq!(page_geometry(&doc, page_id, 0.0, 0.0, 180).rotation, 90);
     }
 
     #[test]

@@ -6,6 +6,7 @@ import {
   collectLibrarySettings,
   collectProfileSettings,
   loadProfileRegistry,
+  markProfileSwitchReload,
   replaceProfileSettings,
   saveProfileRegistry,
   type ProfileIcon,
@@ -60,6 +61,7 @@ function createProfiles() {
 
   function reloadNow(): void {
     switching = true;
+    markProfileSwitchReload();
     window.location.reload();
   }
 
@@ -310,7 +312,7 @@ function createProfiles() {
         registry.preferences.universalAccessibility,
       );
       switching = true;
-      window.setTimeout(() => window.location.reload(), 400);
+      window.setTimeout(reloadNow, 400);
       return;
     }
 

@@ -1038,9 +1038,9 @@ pub async fn stream_thumbnails(
 
     while let Some((path, result)) = tasks.next().await {
         let thumb = result.unwrap_or_default();
-        if on_event.send(ThumbStreamItem { path, thumb }).is_err() {
-            break;
-        }
+        // Keep draining after a page reload closes the channel: dropping the
+        // remaining jobs would leave their in-flight entries registered forever.
+        let _ = on_event.send(ThumbStreamItem { path, thumb });
     }
     Ok(())
 }

@@ -801,8 +801,8 @@ pub async fn check_for_updates(app: AppHandle) -> UpdateCheckResult {
 }
 
 fn fetch_latest_release(current_version: &str) -> UpdateCheckResult {
-    let url = "https://api.github.com/repos/crz-dev/vyu-dev/releases/latest";
-    let fallback_url = "https://github.com/crz-dev/vyu-dev/releases";
+    let url = "https://api.github.com/repos/vyumedia/vyu/releases/latest";
+    let fallback_url = "https://github.com/vyumedia/vyu/releases";
     let response = ureq::get(url)
         .set("User-Agent", "vyu-updater")
         .set("Accept", "application/vnd.github+json")
@@ -844,7 +844,7 @@ fn fetch_latest_release(current_version: &str) -> UpdateCheckResult {
             let release_url = value
                 .get("html_url")
                 .and_then(|v| v.as_str())
-                .filter(|url| url.starts_with("https://github.com/crz-dev/vyu-dev/"))
+                .filter(|url| url.starts_with("https://github.com/vyumedia/vyu/"))
                 .unwrap_or(fallback_url)
                 .to_string();
             if tag.is_empty() {

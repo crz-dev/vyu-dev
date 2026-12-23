@@ -1982,6 +1982,7 @@
             ? pdf.state.pages[idx].canvasRef
             : null;
         },
+        getPdfRotation: () => pdf.state.rotation,
         getIsComic: () => isComic,
         getComicPagePath: () => {
           const idx = comic.state.currentPage - 1;
@@ -2466,7 +2467,11 @@
     invokeOpenDirectory,
   });
 
-  async function migrateFilePathState(oldPath: string, newPath: string) {
+  async function migrateFilePathState(
+    oldPath: string,
+    newPath: string,
+    reopen = true,
+  ) {
     if (!oldPath || !newPath || oldPath === newPath) return;
     try {
       await dbMigrateFilePath(oldPath, newPath);
@@ -2480,11 +2485,15 @@
     migrateFilePathStorage(oldPath, newPath);
     clearFolderCache(getParentFolder(oldPath));
     clearFolderCache(getParentFolder(newPath));
-    if (samePath(filePath, oldPath)) {
+    if (reopen && samePath(filePath, oldPath)) {
       filePath = newPath;
       await loadFile(newPath);
     }
   }
+  // Bulk moves run from the library; reopening the file would leave it.
+  library.setMovedFileMigrator((oldPath, newPath) =>
+    migrateFilePathState(oldPath, newPath, false),
+  );
 
   async function migrateFolderPathState(oldFolder: string, newFolder: string) {
     if (!oldFolder || !newFolder || oldFolder === newFolder) return;
@@ -2511,7 +2520,8 @@
     return (
       editing.getHasEdits() ||
       editing.getCropBounds() !== null ||
-      markup.hasUnapplied
+      markup.hasUnapplied ||
+      (isPdf && (pdf.state.formDirty || pdf.state.redactions.length > 0))
     );
   }
 

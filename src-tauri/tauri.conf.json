@@ -45,7 +45,17 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "resources": ["resources/ffmpeg.exe", "resources/ffprobe.exe"],
+    "publisher": "Vyu",
+    "copyright": "Copyright (c) 2026 crz-dev",
+    "license": "MIT",
+    "homepage": "https://github.com/vyumedia/vyu",
+    "shortDescription": "A modern lightweight media viewer for Windows",
+    "resources": [
+      "resources/ffmpeg.exe",
+      "resources/ffprobe.exe",
+      "legal/LICENSE.txt",
+      "legal/THIRD_PARTY_NOTICES.txt"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -53,6 +63,11 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer/hooks.nsh"
+      }
+    },
     "fileAssociations": [
       {
         "ext": [
@@ -93,7 +108,7 @@
           "x3f",
           "gpr"
         ],
-        "name": "Image",
+        "name": "Vyu.Image",
         "description": "Image files",
         "role": "Viewer"
       },
@@ -107,12 +122,11 @@
           "wmv",
           "mpeg",
           "mpg",
-          "ts",
           "m2ts",
           "m4v",
           "vob"
         ],
-        "name": "Video",
+        "name": "Vyu.Video",
         "description": "Video files",
         "role": "Viewer"
       },
@@ -130,19 +144,19 @@
           "aiff",
           "alac"
         ],
-        "name": "Audio",
+        "name": "Vyu.Audio",
         "description": "Audio files",
         "role": "Viewer"
       },
       {
         "ext": ["pdf"],
-        "name": "Document",
+        "name": "Vyu.Document",
         "description": "PDF documents",
         "role": "Viewer"
       },
       {
         "ext": ["cbz", "cbr"],
-        "name": "Comic",
+        "name": "Vyu.Comic",
         "description": "Comic archives",
         "role": "Viewer"
       }

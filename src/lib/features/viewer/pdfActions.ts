@@ -66,7 +66,7 @@ export function createPdfActions(deps: PdfActionsDeps) {
     deps.folderWatcher.stopWatching();
     try {
       const pages = await pdf.renderRedactionPages();
-      if (pages.length === 0) return;
+      if (pages.length === 0) throw new Error("No pages were rendered");
       if (keepBackup) {
         await editing.backupOriginal(path, true);
       }

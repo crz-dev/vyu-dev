@@ -168,22 +168,20 @@ fn parse_text(raw: &str) -> Vec<Vec<SubtitleTextRun>> {
     let mut format = RunFormat::default();
     let mut skip_ruby_text = false;
     let chars: Vec<char> = raw.chars().collect();
+    // Without a closing bracket ahead, '<' is literal; rescanning the rest of
+    // the cue for each one is quadratic.
+    let last_close = chars.iter().rposition(|ch| *ch == '>').unwrap_or(0);
     let mut index = 0;
 
     while index < chars.len() {
         let ch = chars[index];
-        if ch == '<' {
+        if ch == '<' && index < last_close {
             flush_run(&mut buffer, &mut line, format);
             let mut end = index + 1;
             let mut tag = String::new();
             while end < chars.len() && chars[end] != '>' {
                 tag.push(chars[end]);
                 end += 1;
-            }
-            if end >= chars.len() {
-                buffer.push('<');
-                index += 1;
-                continue;
             }
             if tag
                 .trim()

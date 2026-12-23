@@ -44,7 +44,9 @@ export function createScrubbingActions(deps: ScrubbingDeps) {
     e.stopPropagation();
     cleanupWindowListeners();
     const mediaEl = deps.getIsVideo() ? deps.getVideoEl() : deps.getAudioEl();
-    if (!mediaEl || !mediaEl.duration) return;
+    // Live streams report an infinite duration and cannot be scrubbed.
+    if (!mediaEl || !mediaEl.duration || !Number.isFinite(mediaEl.duration))
+      return;
     const bar = e.currentTarget as HTMLElement;
     const wasPlaying = !mediaEl.paused;
     mediaEl.pause();
@@ -174,7 +176,8 @@ export function createScrubbingActions(deps: ScrubbingDeps) {
 
   function startDiscScrubbing(e: MouseEvent | TouchEvent) {
     const audioEl = deps.getAudioEl();
-    if (!audioEl || !audioEl.duration) return;
+    if (!audioEl || !audioEl.duration || !Number.isFinite(audioEl.duration))
+      return;
     const wasPlaying = !audioEl.paused;
     audioEl.pause();
     deps.setIsScrubbing(true);
