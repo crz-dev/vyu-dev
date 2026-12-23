@@ -467,11 +467,12 @@ pub fn cleanup_temp_folder() {
 /// Extend the filesystem and asset-protocol scopes for a user-opened path.
 /// Dialog and drag-drop already add their selections; this covers stored,
 /// recent, CLI, and other paths that do not pass through those APIs.
+/// Returns `true` when `path` is a directory (granted recursively) and `false` for a single file.
 #[tauri::command]
-pub async fn allow_media_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
+pub async fn allow_media_path(app: tauri::AppHandle, path: String) -> Result<bool, String> {
     // Canonicalizing a UNC path can block for seconds when the share is slow,
     // so keep scope extension off the UI thread.
-    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
         let canonical = canonicalize_path(&path)?;
         let fs_scope = app.fs_scope();
         let asset_scope = app.asset_protocol_scope();
@@ -482,6 +483,7 @@ pub async fn allow_media_path(app: tauri::AppHandle, path: String) -> Result<(),
             asset_scope
                 .allow_directory(&canonical, true)
                 .map_err(|e| e.to_string())?;
+            Ok(true)
         } else {
             fs_scope
                 .allow_file(&canonical)
@@ -489,8 +491,8 @@ pub async fn allow_media_path(app: tauri::AppHandle, path: String) -> Result<(),
             asset_scope
                 .allow_file(&canonical)
                 .map_err(|e| e.to_string())?;
+            Ok(false)
         }
-        Ok(())
     })
     .await
     .map_err(|e| format!("Thread join error: {e}"))?

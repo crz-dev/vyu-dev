@@ -1,4 +1,8 @@
-import { rescanFolder, watchFolderChanges } from "$lib/services/files";
+import {
+  rescanFolder,
+  samePath,
+  watchFolderChanges,
+} from "$lib/services/files";
 import type { SortMode } from "$lib/shared/constants";
 
 /** Events this soon after a watch starts are startup noise, not user changes. */
@@ -63,7 +67,7 @@ export function createFolderWatcher(opts: {
       );
       if (gen !== watchGen || opts.getFilePath() !== prevPath) return;
 
-      const stillHere = newList.indexOf(prevPath);
+      const stillHere = newList.findIndex((p) => samePath(p, prevPath));
       if (stillHere !== -1) {
         if (!listsEqual(newList, opts.getFileList())) {
           opts.setFileList(newList);

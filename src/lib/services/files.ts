@@ -12,44 +12,64 @@ import type { SortMode } from "$lib/shared/constants";
 import type { BatchStatItem } from "$lib/shared/types";
 import type { SubtitleSidecar } from "$lib/shared/types";
 
-/** Extend the Tauri fs and asset scopes to a stored or recent path. */
-export async function allowMediaPath(path: string): Promise<void> {
-  if (!path) return;
-  return invoke("allow_media_path", { path });
+/** Extend the Tauri fs and asset scopes to a stored or recent path. Returns true when a directory was granted recursively. */
+export async function allowMediaPath(path: string): Promise<boolean> {
+  if (!path) return false;
+  return invoke<boolean>("allow_media_path", { path });
 }
 
 let scopeWarningLogged = false;
 const allowedScopePaths = new Set<string>();
 const allowedScopeFolders = new Set<string>();
+const pendingScopePaths = new Map<string, Promise<void>>();
 
-function parentDirOf(path: string): string {
-  const sep = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
-  return sep > 0 ? path.slice(0, sep) : "";
+function normalizePathKey(path: string): string {
+  const unified = path.replace(/\//g, "\\");
+  const trimmed = unified.replace(/\\+$/, "");
+  if (/^[A-Za-z]:\\+$/.test(unified)) return `${trimmed.toLowerCase()}\\`;
+  return trimmed.toLowerCase();
+}
+
+function isCoveredByAllowedFolder(normalizedPath: string): boolean {
+  if (allowedScopeFolders.has(normalizedPath)) return true;
+  let current = normalizedPath;
+  while (true) {
+    const sep = current.lastIndexOf("\\");
+    if (sep <= 0) return false;
+    let parent = current.slice(0, sep);
+    if (/^[a-z]:$/.test(parent)) parent = `${parent}\\`;
+    if (parent === current) return false;
+    if (allowedScopeFolders.has(parent)) return true;
+    current = parent;
+  }
 }
 
 /** Scope failures only affect optional features; log once and continue. */
 export async function allowMediaPathSafe(path: string): Promise<void> {
-  if (!path || allowedScopePaths.has(path)) return;
-  const parent = parentDirOf(path);
-  if (parent && allowedScopeFolders.has(parent)) {
-    allowedScopePaths.add(path);
-    return;
-  }
-  // Record before awaiting so concurrent callers do not duplicate the IPC.
-  allowedScopePaths.add(path);
-  try {
-    await allowMediaPath(path);
-    // `allow_media_path` grants the file's parent directory too; cache it so
-    // sibling file switches in the same folder skip redundant IPC round-trips.
-    if (parent) allowedScopeFolders.add(parent);
-    allowedScopeFolders.add(path);
-  } catch (e) {
-    allowedScopePaths.delete(path);
-    if (!scopeWarningLogged) {
-      scopeWarningLogged = true;
-      console.error("Failed to extend media scope:", e);
+  if (!path) return;
+  const key = normalizePathKey(path);
+  if (allowedScopePaths.has(key) || isCoveredByAllowedFolder(key)) return;
+  const inflight = pendingScopePaths.get(key);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    try {
+      const isDir = await allowMediaPath(path);
+      allowedScopePaths.add(key);
+      // Only directories are granted recursively by `allow_media_path`; files
+      // only grant themselves and must never mark their parent folder allowed.
+      if (isDir) allowedScopeFolders.add(key);
+    } catch (e) {
+      if (!scopeWarningLogged) {
+        scopeWarningLogged = true;
+        console.error("Failed to extend media scope:", e);
+      }
+    } finally {
+      pendingScopePaths.delete(key);
     }
-  }
+  })();
+  pendingScopePaths.set(key, task);
+  return task;
 }
 
 const FOLDER_CACHE_MAX = 50;
@@ -244,8 +264,8 @@ export async function readMediaFilesInFolder(
   mode: SortMode = "name",
   desc = false,
 ): Promise<string[]> {
-  const sep = detectSep(path);
-  const folder = path.substring(0, path.lastIndexOf(sep));
+  const folder = getParentFolder(path);
+  if (!folder) return [];
   const key = cacheKey(folder, mode, desc);
   const cached = folderCache.get(key);
   if (cached) return cached;
@@ -254,7 +274,7 @@ export async function readMediaFilesInFolder(
   const entries = await readDir(folder);
   const list = entries
     .filter((e) => !e.isDirectory && ALL_EXTS_SET.has(getFileExt(e.name ?? "")))
-    .map((e) => `${folder}${sep}${e.name}`);
+    .map((e) => joinPath(folder, e.name!));
   const sorted = await sortFileList(list, mode, desc);
   if (currentFolderGeneration(folder) === generation) {
     folderCache.set(key, sorted);
@@ -321,10 +341,9 @@ export async function rescanFolder(
   clearFolderCache(folderPath);
   await allowMediaPathSafe(folderPath);
   const entries = await readDir(folderPath);
-  const sep = detectSep(folderPath + "\\");
   const list = entries
     .filter((e) => !e.isDirectory && ALL_EXTS_SET.has(getFileExt(e.name ?? "")))
-    .map((e) => `${folderPath}${sep}${e.name}`);
+    .map((e) => joinPath(folderPath, e.name!));
   return sortFileList(list, mode, desc);
 }
 
@@ -398,9 +417,9 @@ export function clearFolderCache(folder?: string): void {
 }
 
 export function getParentFolder(filePath: string): string {
-  const sep = detectSep(filePath);
-  if (!filePath.includes(sep)) return "";
-  const folder = filePath.substring(0, filePath.lastIndexOf(sep));
+  const last = Math.max(filePath.lastIndexOf("\\"), filePath.lastIndexOf("/"));
+  if (last < 0) return "";
+  const folder = filePath.substring(0, last);
   return /^[A-Za-z]:$/.test(folder) ? `${folder}\\` : folder;
 }
 
@@ -418,7 +437,7 @@ export function getFileExt(filePath: string): string {
 }
 
 export function samePath(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
+  return normalizePathKey(a) === normalizePathKey(b);
 }
 
 /// Replace a file or folder prefix while preserving the separator and suffix.

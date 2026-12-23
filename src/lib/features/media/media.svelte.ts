@@ -5,6 +5,7 @@ import {
   getFileName,
   getParentFolder,
   clearFolderCache,
+  samePath,
 } from "$lib/services/files";
 import {
   prepareDisplayPath,
@@ -852,11 +853,13 @@ export function createMedia(
     try {
       const { readMediaFilesInFolder } = await import("$lib/services/files");
       let list = await readMediaFilesInFolder(path, sortMode, sortDesc);
-      if (!list.includes(path)) {
+      let idx = list.findIndex((item) => samePath(item, path));
+      if (idx === -1) {
         clearFolderCache(getParentFolder(path));
         list = await readMediaFilesInFolder(path, sortMode, sortDesc);
+        idx = list.findIndex((item) => samePath(item, path));
       }
-      setFileList(list, list.indexOf(path));
+      setFileList(list, idx);
     } catch (e) {
       console.error("readMediaFilesInFolder failed:", e);
     }
