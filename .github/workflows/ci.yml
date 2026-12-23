@@ -43,5 +43,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+      - name: Get FFmpeg
+        shell: pwsh
+        run: ./scripts/dl-ffmpeg.ps1
       - run: cargo check --manifest-path src-tauri/Cargo.toml
       - run: cargo test --manifest-path src-tauri/Cargo.toml

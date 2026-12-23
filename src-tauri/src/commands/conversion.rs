@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::process::Command;
 
+use crate::commands::raw_image::{decode_raw_to_jpeg, is_raw_path, RawTempJpeg};
 use crate::constants::{
     AUDIO_EXTS_RUST, BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, BROWSER_UNSUPPORTED_VIDEO_EXTS_RUST,
     DOCUMENT_EXTS_RUST, IMAGE_EXTS_RUST, VIDEO_EXTS_RUST,
 };
 use crate::util::{
-    ensure_safe_ffmpeg_output, ffmpeg_binary_path, ffmpeg_command, ffmpeg_version,
+    decode_image_bytes, ensure_safe_ffmpeg_output, ffmpeg_binary_path, ffmpeg_command, ffmpeg_version,
     ffprobe_binary_path, ffprobe_command, ffprobe_version, hardware_h264_encoders, hash_path_xxh3,
     open_image_auto, resolve_hardware_h264_encoder, resolve_output_path, unique_path,
     write_staged,
@@ -419,6 +420,13 @@ pub async fn convert_media(
         }
         ensure_safe_ffmpeg_output(&output_path)?;
 
+        let raw = if is_raw_path(&input) {
+            Some(RawTempJpeg::create(&input)?)
+        } else {
+            None
+        };
+        let input = raw.as_ref().map_or(input, |raw| raw.path().to_path_buf());
+
         // PSD encoding: FFmpeg has no PSD encoder, so write it directly using the image crate.
         if ext == "psd" {
             let img =
@@ -748,7 +756,11 @@ pub async fn convert_image_to_pdf(
         }
         ensure_safe_ffmpeg_output(&output_path)?;
 
-        let img = open_image_auto(&input).map_err(|e| format!("Failed to open image: {e}"))?;
+        let img = if is_raw_path(&input) {
+            decode_image_bytes(&decode_raw_to_jpeg(&input)?)?
+        } else {
+            open_image_auto(&input).map_err(|e| format!("Failed to open image: {e}"))?
+        };
         let rgb = img.to_rgb8();
         let (w, h) = rgb.dimensions();
 

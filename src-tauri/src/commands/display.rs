@@ -5,9 +5,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
+use crate::commands::raw_image::{decode_raw_to_jpeg, is_raw_path};
 use crate::constants::{
     BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST, FFMPEG_IMAGE_EXTS_RUST,
-    PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST, PLAYBACK_TRANSCODE_VIDEO_EXTS_RUST, RAW_IMAGE_EXTS_RUST,
+    PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST, PLAYBACK_TRANSCODE_VIDEO_EXTS_RUST,
     REMUX_VIDEO_EXTS_RUST,
 };
 use crate::util::{
@@ -264,8 +265,7 @@ pub async fn prepare_display_image(
     let cached_clone = cached_jpg.clone();
     let temp_clone = temp_jpg.clone();
     let ext_clone = ext.clone();
-    let is_ffmpeg = FFMPEG_IMAGE_EXTS_RUST.contains(&ext.as_str())
-        || RAW_IMAGE_EXTS_RUST.contains(&ext.as_str());
+    let is_ffmpeg = FFMPEG_IMAGE_EXTS_RUST.contains(&ext.as_str());
 
     let _permit = state
         .image_sem
@@ -274,7 +274,16 @@ pub async fn prepare_display_image(
         .map_err(|e| format!("Semaphore error: {e}"))?;
 
     tauri::async_runtime::spawn_blocking(move || {
-        if is_ffmpeg {
+        if is_raw_path(Path::new(&path_clone)) {
+            let jpeg = decode_raw_to_jpeg(Path::new(&path_clone))
+                .map_err(|e| format!("Failed to decode {ext_clone} for display: {e}"))?;
+            fs::write(&temp_clone, &jpeg).map_err(|e| {
+                let _ = fs::remove_file(&temp_clone);
+                format!("Failed to write display cache: {e}")
+            })?;
+            commit_prepared_file(&temp_clone, &cached_clone, &display_dir)?;
+            Ok(Some(cached_clone.to_string_lossy().to_string()))
+        } else if is_ffmpeg {
             let temp_str = temp_clone.to_string_lossy();
             let out = crate::util::run_ffmpeg(
                 &[

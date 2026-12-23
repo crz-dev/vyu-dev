@@ -1,8 +1,9 @@
 use std::fs;
 use std::path::Path;
 
-use crate::constants::{FFMPEG_IMAGE_EXTS_RUST, RAW_IMAGE_EXTS_RUST};
-use crate::util::{ffmpeg_command, hash_path_xxh3, open_image_auto};
+use crate::commands::raw_image::{decode_raw_to_jpeg, is_raw_path};
+use crate::constants::FFMPEG_IMAGE_EXTS_RUST;
+use crate::util::{decode_image_bytes, ffmpeg_command, hash_path_xxh3, open_image_auto};
 
 #[tauri::command]
 pub fn copy_file_to_clipboard(path: String) -> Result<(), String> {
@@ -94,10 +95,12 @@ pub async fn copy_image_to_clipboard(path: String) -> Result<(), String> {
 
 fn decode_clipboard_image(path: &str) -> Result<image::DynamicImage, String> {
     let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
-    // Match the display pipeline: formats the image crate cannot decode (and
-    // RAW camera files) are converted to PNG with FFmpeg first.
-    let needs_ffmpeg = FFMPEG_IMAGE_EXTS_RUST.contains(&ext.as_str())
-        || RAW_IMAGE_EXTS_RUST.contains(&ext.as_str());
+    if is_raw_path(Path::new(path)) {
+        return decode_image_bytes(&decode_raw_to_jpeg(Path::new(path))?);
+    }
+    // Match the display pipeline: formats the image crate cannot decode are
+    // converted to PNG with FFmpeg first.
+    let needs_ffmpeg = FFMPEG_IMAGE_EXTS_RUST.contains(&ext.as_str());
     if needs_ffmpeg {
         let temp_png =
             std::env::temp_dir().join(format!("vyu_clipboard_{}.png", hash_path_xxh3(path)));

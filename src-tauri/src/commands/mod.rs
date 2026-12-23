@@ -16,6 +16,7 @@ pub mod network;
 pub mod optical;
 pub mod pdf_redaction;
 pub mod phone_share;
+pub mod raw_image;
 pub mod system;
 pub mod subtitles;
 pub mod thumbnail;

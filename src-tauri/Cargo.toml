@@ -3,6 +3,7 @@ name = "vyu"
 version = "0.1.0"
 description = "A modern lightweight media viewer for Windows"
 authors = ["crz-dev"]
+license = "MIT"
 edition = "2021"
 
 [lib]

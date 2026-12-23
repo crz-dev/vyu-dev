@@ -256,6 +256,15 @@ fn wic_frame_to_jpeg(
 /// Works for JPEG (with native IDCT downscaling), PNG, BMP, GIF, TIFF, ICO,
 /// and installed Windows codecs (WebP, HEIC, AVIF, RAW).
 pub fn decode_image_wic_to_jpeg(path: &Path, short_side: u32) -> Result<Vec<u8>, String> {
+    decode_file_wic(path, short_side, THUMB_JPEG_QUALITY)
+}
+
+/// Decode a file at its original size, for formats only Windows codecs can read.
+pub fn decode_image_wic_to_full_jpeg(path: &Path, quality: u8) -> Result<Vec<u8>, String> {
+    decode_file_wic(path, u32::MAX, quality)
+}
+
+fn decode_file_wic(path: &Path, short_side: u32, quality: u8) -> Result<Vec<u8>, String> {
     with_wic_factory(|factory| unsafe {
         let wide_path = HSTRING::from(path.as_os_str());
         let decoder = factory
@@ -269,7 +278,7 @@ pub fn decode_image_wic_to_jpeg(path: &Path, short_side: u32) -> Result<Vec<u8>,
         let frame = decoder
             .GetFrame(0)
             .map_err(|e| format!("WIC GetFrame(0): {e}"))?;
-        wic_frame_to_jpeg(factory, &frame, short_side, THUMB_JPEG_QUALITY)
+        wic_frame_to_jpeg(factory, &frame, short_side, quality)
     })
 }
 

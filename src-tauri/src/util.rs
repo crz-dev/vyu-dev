@@ -581,7 +581,11 @@ pub(crate) fn is_jpeg_file(path: &Path) -> bool {
         return false;
     };
     let mut magic = [0u8; 3];
-    file.read_exact(&mut magic).is_ok() && magic == [0xff, 0xd8, 0xff]
+    file.read_exact(&mut magic).is_ok() && is_jpeg_bytes(&magic)
+}
+
+pub(crate) fn is_jpeg_bytes(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xff, 0xd8, 0xff])
 }
 
 /// Extract video segment

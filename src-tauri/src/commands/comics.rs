@@ -15,6 +15,7 @@ use windows::Storage::Streams::DataWriter;
 use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
 
 use crate::commands::display::{display_cache_dir, record_display_cache_write};
+use crate::commands::raw_image::{decode_raw_to_jpeg, is_raw_path};
 use crate::constants::{COMIC_EXTS_RUST, COMIC_PAGE_EXTS_RUST};
 use crate::util::{
     canonicalize_path, decode_image_bytes, ffmpeg_command, hash_path_xxh3, open_image_auto,
@@ -951,10 +952,13 @@ pub async fn ocr_comic_page(
 }
 
 fn decode_image_for_ocr(path: &str) -> Result<image::DynamicImage, String> {
+    if is_raw_path(Path::new(path)) {
+        return decode_image_bytes(&decode_raw_to_jpeg(Path::new(path))?);
+    }
     if let Ok(img) = open_image_auto(Path::new(path)) {
         return Ok(img);
     }
-    // Formats the image crate cannot decode (HEIC, PSD, JXL, RAW) already
+    // Formats the image crate cannot decode (HEIC, PSD, JXL) already
     // render through FFmpeg in the display pipeline, so reuse it here.
     let output = ffmpeg_command()
         .args([

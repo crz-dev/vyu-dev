@@ -31,12 +31,8 @@ export const IMAGE_EXTS = [
   "pef",
   "3fr",
   "fff",
-  "iiq",
   "kdc",
-  "mef",
-  "mos",
   "x3f",
-  "gpr",
 ];
 
 export const VIDEO_EXTS = [
@@ -130,12 +126,8 @@ export const BROWSER_UNSUPPORTED_IMAGE_EXTS = new Set([
   "pef",
   "3fr",
   "fff",
-  "iiq",
   "kdc",
-  "mef",
-  "mos",
   "x3f",
-  "gpr",
 ]);
 
 export const BROWSER_UNSUPPORTED_VIDEO_EXTS = new Set([

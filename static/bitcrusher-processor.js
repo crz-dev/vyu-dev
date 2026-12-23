@@ -1,3 +1,4 @@
+// Based on the Bitcrusher in Tuna.js, Copyright (c) 2012 DinahMoe AB & Oskar Eriksson, MIT License.
 class BitCrusherProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() {
     return [

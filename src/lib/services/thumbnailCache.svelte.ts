@@ -62,12 +62,8 @@ const SLOW_EXTS: ReadonlySet<string> = new Set([
   "pef",
   "3fr",
   "fff",
-  "iiq",
   "kdc",
-  "mef",
-  "mos",
   "x3f",
-  "gpr",
 ]);
 
 export type ThumbPriority = "high" | "low";

@@ -5,12 +5,15 @@
 **A media viewer actually built for this decade. And for you.**
 
 ![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078d4)
-![Version: Dev](https://img.shields.io/badge/Version-Dev-orange)
-![License: Vyu Dev](https://img.shields.io/badge/License-Vyu%20Dev-blueviolet)
+![License: MIT](https://img.shields.io/badge/License-MIT-blueviolet)
+
+[**Download**](https://github.com/vyumedia/vyu/releases/latest) · [Website](https://vyu.bycrz.dev)
 
 </div>
 
 ---
+
+This is where Vyu is developed. Installers are published at [vyumedia/vyu](https://github.com/vyumedia/vyu).
 
 Vyu is a free, fast Windows media viewer for all common media types: images, video, audio, and PDFs. It is meant to replace the usual mix: Windows Photos for images, VLC or mpv for video and audio, and a separate PDF reader. One app, one interface.
 
@@ -18,17 +21,17 @@ It covers the everyday playback workflow of VLC and mpv: broad format support, a
 
 ## Supported formats
 
-| Type      | Formats                                                                                            |
-| --------- | -------------------------------------------------------------------------------------------------- |
-| Images    | JPG/JPEG/JFIF, PNG, GIF, WebP, BMP, ICO, SVG, AVIF, TIFF/TIF, PSD, JXL, HEIC/HEIF                  |
-| RAW       | DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, 3FR, FFF, IIQ, KDC, MEF, MOS, X3F, GPR |
-| Video     | MP4, WebM, MKV, AVI, MOV, WMV, MPEG/MPG, M4V, TS, M2TS                                             |
-| Audio     | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, M4B, Opus, AIFF, ALAC                                          |
-| Documents | PDF                                                                                                |
-| Comics    | CBZ, CBR                                                                                           |
-| Subtitles | Embedded text and PGS/VobSub/DVD bitmap tracks, external SRT/WebVTT/ASS/SUP/IDX                    |
-| Streams   | HTTP(S) media links, HLS, RTSP, RTMP, UDP/RTP, FTP, SMB                                            |
-| Discs     | Audio CD, DVD-Video (VOB), Blu-ray (unencrypted)                                                   |
+| Type      | Formats                                                                           |
+| --------- | --------------------------------------------------------------------------------- |
+| Images    | JPG/JPEG/JFIF, PNG, GIF, WebP, BMP, ICO, SVG, AVIF, TIFF/TIF, PSD, JXL, HEIC/HEIF |
+| RAW       | DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, 3FR, FFF, KDC, X3F    |
+| Video     | MP4, WebM, MKV, AVI, MOV, WMV, MPEG/MPG, M4V, TS, M2TS                            |
+| Audio     | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, M4B, Opus, AIFF, ALAC                         |
+| Documents | PDF                                                                               |
+| Comics    | CBZ, CBR                                                                          |
+| Subtitles | Embedded text and PGS/VobSub/DVD bitmap tracks, external SRT/WebVTT/ASS/SUP/IDX   |
+| Streams   | HTTP(S) media links, HLS, RTSP, RTMP, UDP/RTP, FTP, SMB                           |
+| Discs     | Audio CD, DVD-Video (VOB), Blu-ray (unencrypted)                                  |
 
 Remote streams play in-stream; recents, resume, markers, cut, clips, and track inspection are local-file features. SMB media reuses the local pipeline (folder order, thumbnails, resume); FTP files stream through a loopback byte-range server, and live streams are relayed through FFmpeg.
 
@@ -68,6 +71,7 @@ Vyu is a Tauri 2 app. Rust handles native filesystem operations, FFmpeg, SQLite,
 | Rust tests        | `cargo test --manifest-path src-tauri/Cargo.toml`  |
 | Frontend build    | `pnpm build`                                       |
 | Desktop build     | `pnpm tauri build`                                 |
+| Publish a release | `pnpm release <version>`                           |
 | Format check      | `pnpm prettier --check <paths>`                    |
 | Repair FFmpeg     | `pnpm ffmpeg:ensure`                               |
 
@@ -82,6 +86,14 @@ Vyu is a Tauri 2 app. Rust handles native filesystem operations, FFmpeg, SQLite,
 src/          SvelteKit UI, feature modules, services, shared components, styles
 src-tauri/    Rust commands, SQLite, window and system state, FFmpeg resources
 ```
+
+### Releasing
+
+1. Describe the changes under a `## <version>` heading in `release/CHANGELOG.md` and commit.
+2. Try it with `pnpm release 0.1.1 -DryRun`, which checks and builds everything but publishes nothing.
+3. Run `pnpm release 0.1.1`.
+
+The script sets the version, runs every check, builds the installer, scans it for local paths, pushes this repository, updates [vyumedia/vyu](https://github.com/vyumedia/vyu) from `release/`, and publishes the release there. The website's download button and Vyu's update check both follow the latest release, so neither needs a change. It needs the GitHub CLI, signed in with access to both repositories.
 
 ### Working notes
 
@@ -99,4 +111,6 @@ Bug reports and feature requests are welcome. Code pull requests are not current
 
 ## License
 
-This version of Vyu is in development. The [Vyu Dev License](./LICENSE) lets you read and learn from the source, but modifications, redistribution, and reuse in other projects aren't permitted yet. Moving to GPL-3.0 with the first stable release.
+The code is under the [MIT License](./LICENSE). The Vyu name, logo and icons are not covered by it and stay reserved, so use your own if you publish a modified version. The icon was designed by wamu.
+
+Bundled fonts, libraries and FFmpeg keep their own licenses; see the [third-party notices](./src-tauri/legal/THIRD_PARTY_NOTICES.txt).

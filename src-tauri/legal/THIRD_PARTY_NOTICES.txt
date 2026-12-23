@@ -1,8 +1,11 @@
 VYU - THIRD-PARTY NOTICES
 
-Vyu is distributed under the MIT License (see LICENSE.txt). It includes or is
-shipped with the third-party components below, each under its own license.
+Vyu's own code is distributed under the MIT License. It includes or is shipped
+with the third-party components below, each under its own license.
 Vyu's MIT License does not replace or change any of those licenses.
+
+The Vyu name, logo and icons are not covered by the MIT License and are
+reserved. The icon was designed by wamu.
 
 ================================================================================
 1. FFMPEG (GNU GENERAL PUBLIC LICENSE, VERSION 3)
@@ -15,12 +18,13 @@ the GNU GPL version 3, whose full text is at the end of this section.
   Build:         9.1-essentials_build-www.gyan.dev (64-bit static, GPL v3)
   Build origin:  https://www.gyan.dev/ffmpeg/builds/
   FFmpeg source: https://github.com/FFmpeg/FFmpeg/commit/74e4393595
-  Archive:       https://ffmpeg.org/releases/
+  Source file:   ffmpeg-9.1.tar.xz, attached to each Vyu release at
+                 https://github.com/vyumedia/vyu/releases
 
 You may replace both files with your own compatible builds. FFmpeg is a
 trademark of Fabrice Bellard, originator of the FFmpeg project.
 
-External libraries compiled into this FFmpeg build, with versions:
+External libraries listed by the build's author, with versions:
 
 amf-headers         1.5.3-1
 aom                 v3.15.3-196-ge0425ecc02
@@ -60,6 +64,9 @@ x265                4.3-107-g0aa41217
 xvidcore            1.3.7-5
 zeromq              4.3.5-5
 zimg                release-3.0.6-253-g67e0603
+
+The build configuration also enables fontconfig, gnutls, gmp, iconv, libxml2,
+bzip2, lzma and zlib.
 
 --- GNU General Public License, version 3 ---
 
@@ -1967,6 +1974,12 @@ pdfjs-dist 4.10.38
 @soundtouchjs/core 2.0.4
     License: MPL-2.0
     Source:  https://github.com/cutterbl/SoundTouchJS.git
+@soundtouchjs/interpolation-strategy-lanczos 2.0.4
+    License: MPL-2.0
+    Source:  https://github.com/cutterbl/SoundTouchJS.git
+@soundtouchjs/worklet-base 2.0.4
+    License: MPL-2.0
+    Source:  https://github.com/cutterbl/SoundTouchJS.git
 OpenJPEG (inside pdfjs-dist)
     License: BSD-2-Clause
     Source:  https://github.com/uclouvain/openjpeg
@@ -1988,6 +2001,15 @@ IBM Plex Mono (font)
 Chivo Mono (font)
     License: OFL-1.1
     Source:  https://github.com/google/fonts/tree/main/ofl/chivomono
+Feather (icons)
+    License: MIT
+    Source:  https://github.com/feathericons/feather
+Lucide (icons)
+    License: ISC
+    Source:  https://github.com/lucide-icons/lucide
+Tuna.js (bitcrusher effect)
+    License: MIT
+    Source:  https://github.com/Theodeus/tuna
 SQLite (inside libsqlite3-sys)
     License: Public domain
     Source:  https://www.sqlite.org/
@@ -4971,6 +4993,32 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
+Applies to: Feather (icons)
+--------------------------------------------------------------------------------
+
+The MIT License (MIT)
+
+Copyright (c) 2013-2023 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
 Applies to: file-id 0.2.3, notify-debouncer-full 0.6.0, notify-types 2.1.0
 --------------------------------------------------------------------------------
 
@@ -6221,6 +6269,54 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
+Applies to: Lucide (icons)
+--------------------------------------------------------------------------------
+
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
 Applies to: mac 0.1.1
 --------------------------------------------------------------------------------
 
@@ -7080,7 +7176,7 @@ Applies to: OpenJPEG (inside pdfjs-dist)
  */
 
 --------------------------------------------------------------------------------
-Applies to: @soundtouchjs/audio-worklet 2.0.4, @soundtouchjs/core 2.0.4, option-ext 0.2.0, selectors 0.24.0, selectors 0.38.0
+Applies to: @soundtouchjs/audio-worklet 2.0.4, @soundtouchjs/core 2.0.4, @soundtouchjs/interpolation-strategy-lanczos 2.0.4, @soundtouchjs/worklet-base 2.0.4, option-ext 0.2.0, selectors 0.24.0, selectors 0.38.0
 --------------------------------------------------------------------------------
 
 Mozilla Public License Version 2.0
@@ -9159,6 +9255,24 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+Applies to: Tuna.js (bitcrusher effect)
+--------------------------------------------------------------------------------
+
+Copyright (c) 2012 DinahMoe AB & Oskar Eriksson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
+OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 Applies to: typenum 1.19.0

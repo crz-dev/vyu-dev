@@ -1,6 +1,9 @@
 ; Lists Vyu in Settings > Default apps and tidies its file types on uninstall.
 ; Keep this list in sync with bundle.fileAssociations in tauri.conf.json.
 
+; The header text sits on the left, so the logo goes on the right.
+!define MUI_HEADERIMAGE_RIGHT
+
 !define VYU_CAPABILITIES "Software\${MANUFACTURER}\${PRODUCTNAME}\Capabilities"
 
 !macro VYU_FILE_TYPES ACTION
@@ -34,12 +37,8 @@
   !insertmacro ${ACTION} "pef" "Vyu.Image"
   !insertmacro ${ACTION} "3fr" "Vyu.Image"
   !insertmacro ${ACTION} "fff" "Vyu.Image"
-  !insertmacro ${ACTION} "iiq" "Vyu.Image"
   !insertmacro ${ACTION} "kdc" "Vyu.Image"
-  !insertmacro ${ACTION} "mef" "Vyu.Image"
-  !insertmacro ${ACTION} "mos" "Vyu.Image"
   !insertmacro ${ACTION} "x3f" "Vyu.Image"
-  !insertmacro ${ACTION} "gpr" "Vyu.Image"
   !insertmacro ${ACTION} "mp4" "Vyu.Video"
   !insertmacro ${ACTION} "webm" "Vyu.Video"
   !insertmacro ${ACTION} "mkv" "Vyu.Video"

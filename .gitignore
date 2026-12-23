@@ -13,6 +13,18 @@ node_modules/
 .env
 .env.*
 !.env.example
+.envrc
+
+# Keys and certificates
+*.key
+*.pem
+*.pfx
+*.p12
+
+# Local agent settings
+.claude/settings.local.json
+.opencode/
+.paseo/
 
 # Editor
 **/.idea/
@@ -20,6 +32,9 @@ node_modules/
 *.swp
 *.swo
 *.code-workspace
+*.bak
+*.orig
+*.tmp
 *.local
 
 # OS
@@ -40,6 +55,8 @@ tauri-dev-*.txt
 *.db-shm
 *.sqlite
 *.sqlite3
+*.sqlite-wal
+*.sqlite-shm
 
 # TypeScript
 *.tsbuildinfo

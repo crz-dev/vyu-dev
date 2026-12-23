@@ -44,7 +44,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "publisher": "Vyu",
     "copyright": "Copyright (c) 2026 crz-dev",
     "license": "MIT",
@@ -65,6 +65,9 @@
     ],
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
         "installerHooks": "installer/hooks.nsh"
       }
     },
@@ -101,12 +104,8 @@
           "pef",
           "3fr",
           "fff",
-          "iiq",
           "kdc",
-          "mef",
-          "mos",
-          "x3f",
-          "gpr"
+          "x3f"
         ],
         "name": "Vyu.Image",
         "description": "Image files",

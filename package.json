@@ -1,6 +1,7 @@
 {
   "name": "vyu",
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.17.0",
   "scripts": {
@@ -12,6 +13,7 @@
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "format": "prettier --write .",
     "ffmpeg:ensure": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dl-ffmpeg.ps1",
+    "release": "pwsh -NoProfile -File scripts/release.ps1",
     "tauri": "tauri"
   },
   "dependencies": {

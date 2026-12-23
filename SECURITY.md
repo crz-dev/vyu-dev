@@ -2,12 +2,12 @@
 
 Vyu is a Windows desktop application that processes local media files. Please do
 not post suspected vulnerabilities, exploit details, or sensitive reproduction
-files in public GitHub issues or through the in-app feedback UI.
+files in public GitHub issues.
 
-Use GitHub's **Report a vulnerability** option in the repository's Security tab
-to contact the maintainer privately. If that option is unavailable, open an
-issue asking for a private reporting channel; do not include technical details
-or attach files there.
+[Report a vulnerability privately](https://github.com/vyumedia/vyu/security/advisories/new)
+on GitHub. The Security tab of Vyu's in-app feedback opens the same page. If it
+is unavailable, open an issue asking for a private channel, without technical
+details or attachments.
 
-Vyu is in development, and there is no formal response-time guarantee. Reports
-against the latest development version are most useful.
+Please test against the latest release where you can. There is no guaranteed
+response time.

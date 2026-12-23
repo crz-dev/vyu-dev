@@ -5,7 +5,7 @@ use std::time::Duration;
 pub const IMAGE_EXTS_RUST: &[&str] = &[
     "jpg", "jpeg", "jfif", "png", "gif", "webp", "bmp", "ico", "avif", "tiff", "tif", "psd",
     "jxl", "heic", "heif", "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf", "rw2",
-    "orf", "pef", "3fr", "fff", "iiq", "kdc", "mef", "mos", "x3f", "gpr",
+    "orf", "pef", "3fr", "fff", "kdc", "x3f",
 ];
 pub const VIDEO_EXTS_RUST: &[&str] = &[
     "mp4", "webm", "mkv", "avi", "mov", "wmv", "mpeg", "mpg", "ts", "m2ts", "m4v", "vob",
@@ -29,13 +29,13 @@ pub const FFMPEG_THUMB_TIMEOUT: Duration = Duration::from_secs(4);
 /// Non-native image formats
 pub const BROWSER_UNSUPPORTED_IMAGE_EXTS_RUST: &[&str] = &[
     "tiff", "tif", "psd", "jxl", "heic", "heif", "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf",
-    "sr2", "raf", "rw2", "orf", "pef", "3fr", "fff", "iiq", "kdc", "mef", "mos", "x3f", "gpr",
+    "sr2", "raf", "rw2", "orf", "pef", "3fr", "fff", "kdc", "x3f",
 ];
 
 /// RAW camera formats
 pub const RAW_IMAGE_EXTS_RUST: &[&str] = &[
     "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf", "rw2", "orf", "pef", "3fr",
-    "fff", "iiq", "kdc", "mef", "mos", "x3f", "gpr",
+    "fff", "kdc", "x3f",
 ];
 
 /// Remux video formats
