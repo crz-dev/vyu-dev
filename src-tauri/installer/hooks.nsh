@@ -4,6 +4,8 @@
 ; The header text sits on the left, so the logo goes on the right.
 !define MUI_HEADERIMAGE_RIGHT
 
+!define MUI_UNICON "${__FILEDIR__}\..\icons\icon.ico"
+
 !define MUI_WELCOMEPAGE_TEXT "Photos, videos, music, PDFs and comics in one app.$\r$\n$\r$\nVyu installs for your account only, so it needs no administrator password. If you already have Vyu, this updates it and keeps your settings.$\r$\n$\r$\nClick Next to continue."
 
 ; When an older Vyu is found, Tauri's installer asks whether to uninstall it first
