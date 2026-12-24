@@ -89,6 +89,15 @@ pub fn open_image_auto(path: &Path) -> Result<image::DynamicImage, image::ImageE
     image::DynamicImage::from_decoder(decoder)
 }
 
+/// EXR and Radiance HDR store linear light, which looks far too dark when it is
+/// written to an 8-bit image as is. Returns the FFmpeg filter that converts it.
+pub fn linear_light_filter(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    matches!(ext.as_str(), "exr" | "hdr").then_some(
+        "format=gbrpf32le,zscale=tin=linear:t=iec61966-2-1:pin=bt709:p=bt709:m=gbr:r=full,format=gbrp",
+    )
+}
+
 /// Decode image bytes with the shared safety limits and clear limit errors.
 pub fn decode_image_bytes(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))

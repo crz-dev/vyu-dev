@@ -245,6 +245,7 @@ pub fn run() {
             set_pip_active,
             set_pip_background,
             recover_pip_window,
+            reveal_window,
             set_window_bounds,
             animate_window_bounds,
             get_system_restart_status,
@@ -384,11 +385,7 @@ pub fn run() {
 
             let skip_save = Arc::new(AtomicBool::new(false));
 
-            state::window::restore_window_state(&window, &skip_save);
-
-            if launch_minimized {
-                let _ = window.minimize();
-            }
+            state::window::show_at_startup(&window, &skip_save, launch_minimized);
 
             let window_for_events = window.clone();
             let skip_for_events = skip_save.clone();

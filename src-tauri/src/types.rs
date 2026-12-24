@@ -609,6 +609,9 @@ mod tests {
         assert!(MediaKind::from_ext("jfif").is_image);
         assert!(MediaKind::from_ext("ico").is_image);
         assert!(MediaKind::from_ext("m4b").is_audio);
+        assert!(MediaKind::from_ext("tga").is_ffmpeg_image);
+        assert!(MediaKind::from_ext("rmvb").is_video);
+        assert!(MediaKind::from_ext("ape").is_audio);
     }
 
     #[test]

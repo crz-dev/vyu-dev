@@ -21,17 +21,17 @@ It covers the everyday playback workflow of VLC and mpv: broad format support, a
 
 ## Supported formats
 
-| Type      | Formats                                                                           |
-| --------- | --------------------------------------------------------------------------------- |
-| Images    | JPG/JPEG/JFIF, PNG, GIF, WebP, BMP, ICO, SVG, AVIF, TIFF/TIF, PSD, JXL, HEIC/HEIF |
-| RAW       | DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, 3FR, FFF, KDC, X3F    |
-| Video     | MP4, WebM, MKV, AVI, MOV, WMV, MPEG/MPG, M4V, TS, M2TS                            |
-| Audio     | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, M4B, Opus, AIFF, ALAC                         |
-| Documents | PDF                                                                               |
-| Comics    | CBZ, CBR                                                                          |
-| Subtitles | Embedded text and PGS/VobSub/DVD bitmap tracks, external SRT/WebVTT/ASS/SUP/IDX   |
-| Streams   | HTTP(S) media links, HLS, RTSP, RTMP, UDP/RTP, FTP, SMB                           |
-| Discs     | Audio CD, DVD-Video (VOB), Blu-ray (unencrypted)                                  |
+| Type      | Formats                                                                                                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Images    | JPG/JPEG/JFIF, PNG, GIF, WebP, BMP, ICO, SVG, AVIF, TIFF/TIF, PSD, JXL, HEIC/HEIF, TGA, DDS, EXR, HDR, QOI, JP2, PCX, PPM/PGM/PBM |
+| RAW       | DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, 3FR, FFF, KDC, X3F                                                    |
+| Video     | MP4, WebM, MKV, AVI, MOV, WMV, MPEG/MPG, M4V, TS, M2TS, MTS, VOB, FLV, 3GP, OGV, MXF, RM/RMVB, ASF, DivX                          |
+| Audio     | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, M4B, Opus, AIFF/AIF, ALAC, OGA, APE, WV, AC3, DTS, AMR, CAF, AU, MPC, TTA, DSF                |
+| Documents | PDF                                                                                                                               |
+| Comics    | CBZ, CBR                                                                                                                          |
+| Subtitles | Embedded text and PGS/VobSub/DVD bitmap tracks, external SRT/WebVTT/ASS/SUP/IDX                                                   |
+| Streams   | HTTP(S) media links, HLS, RTSP, RTMP, UDP/RTP, FTP, SMB                                                                           |
+| Discs     | Audio CD, DVD-Video (VOB), Blu-ray (unencrypted)                                                                                  |
 
 Remote streams play in-stream; recents, resume, markers, cut, clips, and track inspection are local-file features. SMB media reuses the local pipeline (folder order, thumbnails, resume); FTP files stream through a loopback byte-range server, and live streams are relayed through FFmpeg.
 

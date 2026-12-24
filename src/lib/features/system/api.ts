@@ -74,6 +74,10 @@ export function invokeRecoverPipWindow(): Promise<boolean> {
   return invoke("recover_pip_window");
 }
 
+export function invokeRevealWindow(): Promise<void> {
+  return invoke("reveal_window");
+}
+
 export function invokeSetWindowBounds(
   x: number,
   y: number,

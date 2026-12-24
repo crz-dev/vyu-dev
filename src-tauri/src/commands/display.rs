@@ -12,7 +12,7 @@ use crate::constants::{
     REMUX_VIDEO_EXTS_RUST,
 };
 use crate::util::{
-    check_cache, ffmpeg_command, flatten_alpha_over_black, hash_path_xxh3,
+    check_cache, ffmpeg_command, flatten_alpha_over_black, hash_path_xxh3, linear_light_filter,
     open_image_auto,
 };
 use crate::types::ThumbState;
@@ -295,6 +295,8 @@ pub async fn prepare_display_image(
                     &path_clone,
                     "-frames:v",
                     "1",
+                    "-vf",
+                    linear_light_filter(&path_clone).unwrap_or("null"),
                     "-c:v",
                     "mjpeg",
                     "-q:v",
@@ -365,7 +367,7 @@ fn video_prepare_mode(ext: &str) -> Option<VideoPrepareMode> {
     }
 }
 
-/// Prepare a browser-playable video rendition. TS/M2TS are remuxed because
+/// Prepare a browser-playable video rendition. TS/M2TS/MTS are remuxed because
 /// WebView2 cannot demux them; containers with unsupported codecs are
 /// transcoded to H.264/AAC MP4.
 #[tauri::command]
@@ -416,7 +418,13 @@ pub async fn prepare_video_display(
 
         match mode {
             VideoPrepareMode::Remux => {
-                command.args(["-c", "copy", "-movflags", "+faststart"]);
+                // AVCHD audio is usually AC-3, which WebView2 plays as silence.
+                let audio = if matches!(ext.as_str(), "mts" | "m2ts") {
+                    "aac"
+                } else {
+                    "copy"
+                };
+                command.args(["-c", "copy", "-c:a", audio, "-movflags", "+faststart"]);
             }
             VideoPrepareMode::Transcode => {
                 command.args([
@@ -466,7 +474,7 @@ pub async fn prepare_video_display(
     .map_err(|e| format!("Thread join error: {e}"))?
 }
 
-/// Transcode audio WebView2 cannot decode (WMA) to a cached AAC M4A rendition.
+/// Transcode audio WebView2 cannot decode (WMA, AIFF, APE...) to a cached AAC M4A rendition.
 #[tauri::command]
 pub async fn prepare_audio_display(
     app: tauri::AppHandle,
@@ -512,6 +520,9 @@ pub async fn prepare_audio_display(
                 "-i",
                 &path_clone,
                 "-vn",
+                // Some sources (TTA) carry no channel layout, which AAC needs.
+                "-af",
+                "aformat=channel_layouts=mono|stereo|5.1|7.1",
                 "-c:a",
                 "aac",
                 "-b:a",
@@ -545,6 +556,8 @@ mod tests {
     fn video_prepare_mode_matches_supported_containers() {
         assert_eq!(video_prepare_mode("ts"), Some(VideoPrepareMode::Remux));
         assert_eq!(video_prepare_mode("m2ts"), Some(VideoPrepareMode::Remux));
+        assert_eq!(video_prepare_mode("mts"), Some(VideoPrepareMode::Remux));
+        assert_eq!(video_prepare_mode("flv"), Some(VideoPrepareMode::Transcode));
         assert_eq!(video_prepare_mode("avi"), Some(VideoPrepareMode::Transcode));
         assert_eq!(video_prepare_mode("wmv"), Some(VideoPrepareMode::Transcode));
         assert_eq!(
@@ -557,7 +570,11 @@ mod tests {
     }
 
     #[test]
-    fn audio_transcode_list_includes_wma() {
+    fn audio_transcode_list_covers_undecodable_formats() {
+        for ext in ["aif", "aiff", "alac", "ape", "dsf"] {
+            assert!(PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST.contains(&ext), "{ext}");
+        }
+        assert!(!PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST.contains(&"oga"));
         assert!(PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST.contains(&"wma"));
         assert!(!PLAYBACK_TRANSCODE_AUDIO_EXTS_RUST.contains(&"mp3"));
     }

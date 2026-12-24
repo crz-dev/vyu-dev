@@ -9,6 +9,7 @@ import { trayPrefs } from "$lib/features/system/tray.svelte";
 import {
   invokeCheckForUpdates,
   invokeRecoverPipWindow,
+  invokeRevealWindow,
   updateStatusMessage,
 } from "$lib/features/system/api";
 import {
@@ -72,6 +73,24 @@ export interface InitState {
   handleGlobalMouseDown: (e: MouseEvent) => void;
 }
 
+// The window starts cloaked. Give the opened file a moment to load so it is the
+// first thing on screen, but never hold the window back for a slow one.
+const REVEAL_MAX_WAIT_MS = 700;
+
+async function revealWindow(ready: Promise<void>) {
+  const delay = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const painted = () =>
+    new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  await Promise.race([ready, delay(REVEAL_MAX_WAIT_MS)]);
+  await Promise.race([painted(), delay(100)]);
+  await invokeRevealWindow().catch((e) => {
+    console.error("Failed to reveal window:", e);
+  });
+}
+
 export function setupInit(s: InitState) {
   onMount(() => {
     s.volume.set(loadVolume());
@@ -94,7 +113,7 @@ export function setupInit(s: InitState) {
     });
     systemPrefs.setAlwaysOnTop(systemPrefs.alwaysOnTop);
 
-    (async () => {
+    const initialView = (async () => {
       try {
         const { invoke } = await import("@tauri-apps/api/core");
         const initial = await invoke<string | null>("get_initial_file");
@@ -119,6 +138,7 @@ export function setupInit(s: InitState) {
         console.error("Failed to load initial file:", e);
       }
     })();
+    void revealWindow(initialView);
 
     // A failed SQLite open only degrades history and saved settings, so keep
     // the app usable and offer a bounded retry instead of blocking startup.

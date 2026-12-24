@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::commands::raw_image::{decode_raw_to_jpeg, is_raw_path};
 use crate::constants::FFMPEG_IMAGE_EXTS_RUST;
-use crate::util::{decode_image_bytes, ffmpeg_command, hash_path_xxh3, open_image_auto};
+use crate::util::{decode_image_bytes, ffmpeg_command, hash_path_xxh3, linear_light_filter, open_image_auto};
 
 #[tauri::command]
 pub fn copy_file_to_clipboard(path: String) -> Result<(), String> {
@@ -112,6 +112,8 @@ fn decode_clipboard_image(path: &str) -> Result<image::DynamicImage, String> {
                 "error",
                 "-i",
                 path,
+                "-vf",
+                linear_light_filter(path).unwrap_or("null"),
                 temp_png.to_str().ok_or("Temp path is not valid UTF-8")?,
             ])
             .status()

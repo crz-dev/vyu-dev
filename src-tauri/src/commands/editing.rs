@@ -25,10 +25,12 @@ fn muxer_for_ext(ext: &str) -> Option<&'static str> {
         "mov" => Some("mov"),
         "mkv" => Some("matroska"),
         "webm" => Some("webm"),
-        "avi" => Some("avi"),
-        "wmv" => Some("asf"),
+        "avi" | "divx" => Some("avi"),
+        "wmv" | "asf" => Some("asf"),
         "mpg" | "mpeg" => Some("mpeg"),
-        "ts" | "m2ts" => Some("mpegts"),
+        "ts" | "m2ts" | "mts" => Some("mpegts"),
+        "flv" => Some("flv"),
+        "3gp" => Some("3gp"),
         _ => None,
     }
 }

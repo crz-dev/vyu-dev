@@ -2,9 +2,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tauri::{LogicalSize, Manager, PhysicalPosition, PhysicalSize, Position, Size};
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Settings3, ICoreWebView2Settings4};
 use windows::core::Interface;
+use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
 
 use crate::constants::WINDOW_STATE_FILE;
 use crate::types::SavedWindowState;
@@ -32,6 +34,53 @@ pub fn disable_browser_ui(window: &tauri::WebviewWindow) {
     if let Err(e) = result {
         eprintln!("Failed to disable WebView2 browser UI: {e}");
     }
+}
+
+/// Longest the window stays cloaked when the frontend never reports ready.
+const REVEAL_TIMEOUT: Duration = Duration::from_secs(4);
+
+/// A cloaked window is laid out and painted but not drawn on screen.
+fn set_cloaked(window: &tauri::WebviewWindow, cloaked: bool) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let value = windows::core::BOOL::from(cloaked);
+    let result = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAK,
+            &value as *const _ as *const _,
+            std::mem::size_of_val(&value) as u32,
+        )
+    };
+    if let Err(e) = result {
+        eprintln!("Failed to change window cloaking: {e}");
+    }
+}
+
+/// The window is created hidden (tauri.conf.json) so its default size never
+/// appears. This restores the saved bounds and shows it cloaked, so the webview
+/// can paint its first frame before `reveal` puts it on screen.
+pub fn show_at_startup(window: &tauri::WebviewWindow, skip: &Arc<AtomicBool>, minimized: bool) {
+    restore_window_state(window, skip);
+    set_cloaked(window, true);
+    let _ = window.show();
+
+    if minimized {
+        let _ = window.minimize();
+        reveal(window);
+        return;
+    }
+
+    let window = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(REVEAL_TIMEOUT);
+        reveal(&window);
+    });
+}
+
+pub fn reveal(window: &tauri::WebviewWindow) {
+    set_cloaked(window, false);
 }
 
 /// Set while the window is in picture-in-picture mode. The mini geometry must

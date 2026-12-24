@@ -20,7 +20,8 @@
         "dragDropEnabled": true,
         "decorations": false,
         "resizable": true,
-        "center": true
+        "center": true,
+        "visible": false
       }
     ],
     "security": {
@@ -105,7 +106,17 @@
           "3fr",
           "fff",
           "kdc",
-          "x3f"
+          "x3f",
+          "tga",
+          "dds",
+          "exr",
+          "hdr",
+          "qoi",
+          "jp2",
+          "pcx",
+          "ppm",
+          "pgm",
+          "pbm"
         ],
         "name": "Vyu.Image",
         "description": "Image files",
@@ -123,7 +134,15 @@
           "mpg",
           "m2ts",
           "m4v",
-          "vob"
+          "vob",
+          "flv",
+          "3gp",
+          "ogv",
+          "mxf",
+          "rm",
+          "rmvb",
+          "asf",
+          "divx"
         ],
         "name": "Vyu.Video",
         "description": "Video files",
@@ -141,7 +160,19 @@
           "m4b",
           "opus",
           "aiff",
-          "alac"
+          "alac",
+          "oga",
+          "aif",
+          "ape",
+          "wv",
+          "ac3",
+          "dts",
+          "amr",
+          "caf",
+          "au",
+          "mpc",
+          "tta",
+          "dsf"
         ],
         "name": "Vyu.Audio",
         "description": "Audio files",

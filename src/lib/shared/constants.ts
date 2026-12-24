@@ -1,3 +1,7 @@
+// ── Links ──
+
+export const SUPPORT_URL = "https://bycrz.dev";
+
 // ── File extensions ──
 
 export const IMAGE_EXTS = [
@@ -33,6 +37,16 @@ export const IMAGE_EXTS = [
   "fff",
   "kdc",
   "x3f",
+  "tga",
+  "dds",
+  "exr",
+  "hdr",
+  "qoi",
+  "jp2",
+  "pcx",
+  "ppm",
+  "pgm",
+  "pbm",
 ];
 
 export const VIDEO_EXTS = [
@@ -48,6 +62,15 @@ export const VIDEO_EXTS = [
   "m2ts",
   "m4v",
   "vob",
+  "mts",
+  "flv",
+  "3gp",
+  "ogv",
+  "mxf",
+  "rm",
+  "rmvb",
+  "asf",
+  "divx",
 ];
 
 export const AUDIO_EXTS = [
@@ -62,6 +85,18 @@ export const AUDIO_EXTS = [
   "opus",
   "aiff",
   "alac",
+  "oga",
+  "aif",
+  "ape",
+  "wv",
+  "ac3",
+  "dts",
+  "amr",
+  "caf",
+  "au",
+  "mpc",
+  "tta",
+  "dsf",
 ];
 
 export const DOCUMENT_EXTS = ["pdf"];
@@ -128,6 +163,16 @@ export const BROWSER_UNSUPPORTED_IMAGE_EXTS = new Set([
   "fff",
   "kdc",
   "x3f",
+  "tga",
+  "dds",
+  "exr",
+  "hdr",
+  "qoi",
+  "jp2",
+  "pcx",
+  "ppm",
+  "pgm",
+  "pbm",
 ]);
 
 export const BROWSER_UNSUPPORTED_VIDEO_EXTS = new Set([
@@ -139,6 +184,14 @@ export const BROWSER_UNSUPPORTED_VIDEO_EXTS = new Set([
   "mpg",
   "m4v",
   "vob",
+  "flv",
+  "3gp",
+  "ogv",
+  "mxf",
+  "rm",
+  "rmvb",
+  "asf",
+  "divx",
 ]);
 
 // ── Playback preparation ──
@@ -151,12 +204,35 @@ export const PLAYBACK_TRANSCODE_VIDEO_EXTS = new Set([
   "mpeg",
   "mpg",
   "vob",
+  "flv",
+  "3gp",
+  "ogv",
+  "mxf",
+  "rm",
+  "rmvb",
+  "asf",
+  "divx",
 ]);
-export const PLAYBACK_TRANSCODE_AUDIO_EXTS = new Set(["wma"]);
+export const PLAYBACK_TRANSCODE_AUDIO_EXTS = new Set([
+  "wma",
+  "aiff",
+  "alac",
+  "aif",
+  "ape",
+  "wv",
+  "ac3",
+  "dts",
+  "amr",
+  "caf",
+  "au",
+  "mpc",
+  "tta",
+  "dsf",
+]);
 
 // ── Remux formats ──
 
-export const REMUX_VIDEO_EXTS = new Set(["ts", "m2ts"]);
+export const REMUX_VIDEO_EXTS = new Set(["ts", "m2ts", "mts"]);
 
 // ── Playback and viewer ──
 

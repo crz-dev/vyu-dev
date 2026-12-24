@@ -35,15 +35,15 @@ It is free, with no ads, no account and no telemetry.
 
 ## Supported formats
 
-| Type       | Formats                                                                        |
-| ---------- | ------------------------------------------------------------------------------ |
-| Images     | JPG, PNG, GIF, WebP, BMP, ICO, SVG, AVIF, TIFF, PSD, JXL, HEIC                 |
-| Camera RAW | DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, 3FR, FFF, KDC, X3F |
-| Video      | MP4, WebM, MKV, AVI, MOV, WMV, MPEG, M4V, TS, M2TS, VOB                        |
-| Audio      | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, M4B, Opus, AIFF, ALAC                      |
-| Documents  | PDF                                                                            |
-| Comics     | CBZ, CBR                                                                       |
-| Subtitles  | SRT, WebVTT, ASS, SUP, VobSub, and tracks embedded in the video                |
+| Type       | Formats                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| Images     | JPG, PNG, GIF, WebP, BMP, ICO, SVG, AVIF, TIFF, PSD, JXL, HEIC, TGA, DDS, EXR, HDR, QOI, JP2, PCX, PPM, PGM, PBM |
+| Camera RAW | DNG, CR2, CR3, NEF, NRW, ARW, SRF, SR2, RAF, RW2, ORF, PEF, 3FR, FFF, KDC, X3F                                   |
+| Video      | MP4, WebM, MKV, AVI, MOV, WMV, MPEG, M4V, TS, M2TS, MTS, VOB, FLV, 3GP, OGV, MXF, RM, RMVB, ASF, DivX            |
+| Audio      | MP3, WAV, FLAC, OGG, AAC, WMA, M4A, M4B, Opus, AIFF, ALAC, OGA, APE, WV, AC3, DTS, AMR, CAF, AU, MPC, TTA, DSF   |
+| Documents  | PDF                                                                                                              |
+| Comics     | CBZ, CBR                                                                                                         |
+| Subtitles  | SRT, WebVTT, ASS, SUP, VobSub, and tracks embedded in the video                                                  |
 
 ## Install
 

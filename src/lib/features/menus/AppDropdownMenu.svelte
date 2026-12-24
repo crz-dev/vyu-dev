@@ -1,6 +1,9 @@
 <script lang="ts">
   import { fly } from "svelte/transition";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { showToast } from "$lib/components/toast.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
+  import { SUPPORT_URL } from "$lib/shared/constants";
 
   const t = locale.t;
 
@@ -27,6 +30,19 @@
     libraryOpen?: boolean;
     onCloseLibrary?: () => void;
   } = $props();
+
+  async function openSupport() {
+    try {
+      await openUrl(SUPPORT_URL);
+    } catch (error) {
+      showToast({
+        message: t("dialogs.about.toast.openFailed", {
+          error: String(error),
+        }),
+        color: "red",
+      });
+    }
+  }
 </script>
 
 {#if visible}
@@ -161,6 +177,28 @@
       {t("menus.dropdown.help")}
     </button>
     <div class="app-dropdown-separator"></div>
+    <button
+      class="app-dropdown-item"
+      onclick={() => {
+        void openSupport();
+        onClose();
+      }}
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        ><path
+          d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"
+        /></svg
+      >
+      {t("menus.dropdown.support")}
+    </button>
     <button
       class="app-dropdown-item"
       onclick={() => {

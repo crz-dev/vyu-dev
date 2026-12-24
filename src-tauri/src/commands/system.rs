@@ -132,6 +132,12 @@ pub fn recover_pip_window(window: tauri::WebviewWindow) -> bool {
     crate::state::window::recover_pip_window(&window)
 }
 
+/// Puts the startup window on screen once the frontend has painted.
+#[tauri::command]
+pub fn reveal_window(window: tauri::WebviewWindow) {
+    crate::state::window::reveal(&window);
+}
+
 /// Keeps the surface behind the webview black while PiP transitions run, so the
 /// geometry animation does not flash the default background between frames.
 #[tauri::command]

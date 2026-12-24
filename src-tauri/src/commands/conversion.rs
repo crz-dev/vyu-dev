@@ -12,7 +12,7 @@ use crate::constants::{
 use crate::util::{
     decode_image_bytes, ensure_safe_ffmpeg_output, ffmpeg_binary_path, ffmpeg_command, ffmpeg_version,
     ffprobe_binary_path, ffprobe_command, ffprobe_version, hardware_h264_encoders, hash_path_xxh3,
-    open_image_auto, resolve_hardware_h264_encoder, resolve_output_path, unique_path,
+    linear_light_filter, open_image_auto, resolve_hardware_h264_encoder, resolve_output_path, unique_path,
     write_staged,
 };
 
@@ -107,6 +107,9 @@ fn convert_for_browser(path: &str) -> Result<Option<String>, String> {
         "webp" => {
             args.push("-c:v".into());
             args.push("libwebp".into());
+            if let Some(filter) = linear_light_filter(path) {
+                args.extend(["-vf".into(), filter.into()]);
+            }
             args.push("-quality".into());
             args.push("80".into());
         }
@@ -344,6 +347,12 @@ fn build_convert_args(
     if let Some(subtitle) = subtitle_path {
         if matches!(ext, "mp4" | "mkv" | "webm") {
             args.extend(["-vf".into(), subtitle_filter(subtitle)]);
+        }
+    }
+
+    if ext != "gif" {
+        if let Some(filter) = linear_light_filter(&input.to_string_lossy()) {
+            args.extend(["-vf".into(), filter.into()]);
         }
     }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade } from "svelte/transition";
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import { SUPPORT_URL } from "$lib/shared/constants";
   import { menuOut } from "$lib/features/menus/menuTransition";
   import { showToast } from "$lib/components/toast.svelte";
   import { locale } from "$lib/features/i18n/locale.svelte";
@@ -49,6 +50,16 @@
         "HEIC",
         "HEIF",
         "RAW",
+        "TGA",
+        "DDS",
+        "EXR",
+        "HDR",
+        "QOI",
+        "JP2",
+        "PCX",
+        "PPM",
+        "PGM",
+        "PBM",
       ],
     },
     {
@@ -67,6 +78,15 @@
         "M2TS",
         "M4V",
         "VOB",
+        "MTS",
+        "FLV",
+        "3GP",
+        "OGV",
+        "MXF",
+        "RM",
+        "RMVB",
+        "ASF",
+        "DivX",
       ],
     },
     {
@@ -84,6 +104,18 @@
         "Opus",
         "AIFF",
         "ALAC",
+        "OGA",
+        "AIF",
+        "APE",
+        "WV",
+        "AC3",
+        "DTS",
+        "AMR",
+        "CAF",
+        "AU",
+        "MPC",
+        "TTA",
+        "DSF",
       ],
     },
     {
@@ -123,9 +155,9 @@
     }
   }
 
-  async function openGithub() {
+  async function openLink(url: string) {
     try {
-      await openUrl(GITHUB_URL);
+      await openUrl(url);
     } catch (error) {
       showToast({
         message: t("dialogs.about.toast.openFailed", {
@@ -282,7 +314,10 @@
             {t("dialogs.about.links.title")}
           </div>
           <div class="about-panel-body about-panel-body-center">
-            <button class="about-link-btn" onclick={() => void openGithub()}>
+            <button
+              class="about-link-btn"
+              onclick={() => void openLink(GITHUB_URL)}
+            >
               <svg
                 width="12"
                 height="12"
@@ -320,6 +355,26 @@
                 /></svg
               >
               {t("dialogs.about.links.reportIssue")}
+            </button>
+            <button
+              class="about-link-btn"
+              onclick={() => void openLink(SUPPORT_URL)}
+            >
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="color: var(--red)"
+                ><path
+                  d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"
+                /></svg
+              >
+              {t("dialogs.about.links.support")}
             </button>
           </div>
         </div>

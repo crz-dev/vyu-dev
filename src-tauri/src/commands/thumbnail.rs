@@ -22,7 +22,7 @@ use crate::constants::{
 };
 use crate::types::{MediaKind, ThumbState};
 use crate::util::{
-    canonicalize_path, decode_image_bytes, format_data_url, hash_path_xxh3, is_jpeg_file,
+    canonicalize_path, decode_image_bytes, format_data_url, hash_path_xxh3, is_jpeg_file, linear_light_filter,
     open_image_auto, run_ffmpeg, run_ffmpeg_low_priority, IMAGE_MAX_ALLOC, IMAGE_MAX_DIMENSION,
 };
 
@@ -301,7 +301,10 @@ fn generate_ffmpeg_image_frame(
     thumb_path: &Path,
     size: u32,
 ) -> Result<Option<String>, String> {
-    let scale = format!("scale={size}:{size}:force_original_aspect_ratio=decrease:flags=area");
+    let mut scale = format!("scale={size}:{size}:force_original_aspect_ratio=decrease:flags=area");
+    if let Some(filter) = linear_light_filter(path) {
+        scale = format!("{scale},{filter}");
+    }
     run_ffmpeg_low_priority(
         &[
             "-y",
